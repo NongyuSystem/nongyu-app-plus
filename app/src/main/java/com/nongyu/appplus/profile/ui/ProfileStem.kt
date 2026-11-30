@@ -4,10 +4,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,6 +26,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -73,6 +76,8 @@ fun ProfileStem(
     uiScale: Float = 1f,
     /** 真实画像快照（来自 ProfileStore / `/identity/me`）；为空时才回落 debug demo。 */
     profile: ProfileSnapshot? = null,
+    /** 点击某颗果实或其左侧文字胶囊时回调对应字段。 */
+    onFieldClick: ((com.nongyu.appplus.profile.model.ProfileFieldItem) -> Unit)? = null,
     durationMillis: Int = 1400,
 ) {
     val context = LocalContext.current
@@ -94,6 +99,7 @@ fun ProfileStem(
         val bmp = AvatarImageLoader.load(context, effectiveProfile?.avatarUrl)
         avatarImageBitmap = bmp?.asImageBitmap()
     }
+    val hitBoxes = remember { mutableStateListOf<StemGrowth.FruitHitBox>() }
 
     LaunchedEffect(Unit) {
         progress.animateTo(
@@ -131,7 +137,32 @@ fun ProfileStem(
         color = colors.surface.colorText,
     )
 
-    Canvas(modifier = modifier.fillMaxSize()) {
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .then(
+                if (onFieldClick != null) {
+                    Modifier.pointerInput(effectiveProfile, onFieldClick) {
+                        detectTapGestures { tapOffset ->
+                            val hit = StemGrowth.hitTestFruitOrPill(
+                                tapX = tapOffset.x,
+                                tapY = tapOffset.y,
+                                hitBoxes = hitBoxes,
+                            )
+                            if (hit != null) {
+                                val item = com.nongyu.appplus.profile.logic.ProfileFields.toFieldItem(
+                                    fruitField = hit,
+                                    profile = effectiveProfile,
+                                )
+                                onFieldClick(item)
+                            }
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
@@ -211,6 +242,7 @@ fun ProfileStem(
         val slideOffsetPx = 12.dp.toPx() * uiScale
         val topY = endY
         val bottomY = startY
+        val currentHitBoxes = ArrayList<StemGrowth.FruitHitBox>(StemGrowth.FRUIT_COUNT)
 
         for (i in 0 until StemGrowth.FRUIT_COUNT) {
             val isAvatarFruit = (i == 0)
@@ -344,6 +376,18 @@ fun ProfileStem(
                         ),
                         alpha = linearScale,
                     )
+                    currentHitBoxes.add(
+                        StemGrowth.FruitHitBox(
+                            field = field,
+                            fruitCenterX = fruitX,
+                            fruitCenterY = fruitY,
+                            fruitRadiusPx = currentR,
+                            pillLeft = minOf(nickX, subTagLeft),
+                            pillTop = blockTop,
+                            pillRight = anchorRight,
+                            pillBottom = subTagTop + subTagH,
+                        ),
+                    )
                 } else {
                     // 班级 / 学号 / 专业：轻白底 + 细淡绿描边胶囊，上方小标签 + 下方主值
                     val innerMaxW = (maxAvailableW - pillPadH * 2f).coerceAtLeast(60f).roundToInt()
@@ -418,9 +462,23 @@ fun ProfileStem(
                         ),
                         alpha = linearScale,
                     )
+                    currentHitBoxes.add(
+                        StemGrowth.FruitHitBox(
+                            field = field,
+                            fruitCenterX = fruitX,
+                            fruitCenterY = fruitY,
+                            fruitRadiusPx = currentR,
+                            pillLeft = pillLeft,
+                            pillTop = pillTop,
+                            pillRight = pillLeft + pillW,
+                            pillBottom = pillTop + pillH,
+                        ),
+                    )
                 }
             }
         }
+        hitBoxes.clear()
+        hitBoxes.addAll(currentHitBoxes)
     }
 }
 
