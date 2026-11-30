@@ -71,8 +71,8 @@ import com.nongyu.appplus.shell.bar.DetailCardContent
 import com.nongyu.appplus.shell.bar.AddScheduleCardContent
 import com.nongyu.appplus.shell.bar.ScheduleDetailCardContent
 import com.nongyu.appplus.shell.bar.InputBarContent
+import com.nongyu.appplus.shell.bar.MorphingBottomBar
 import com.nongyu.appplus.shell.bar.NavRowContent
-import com.nongyu.appplus.shell.bar.featheredEdge
 import com.nongyu.appplus.shell.orb.OrbHost
 import com.nongyu.appplus.shell.BarMetrics
 import com.nongyu.appplus.shell.BarMode
@@ -147,31 +147,6 @@ fun MainShell() {
             withContext(Dispatchers.IO) { NetHolder.api(context.applicationContext).me() }
             profileSnapshot = withContext(Dispatchers.IO) { profileStore.read() }
         }
-    }
-
-    // 详情卡形态（简介 / 详情），拖横杠在两者间吸附。每次打开卡片回到简介态。
-    var detailStage by remember { mutableStateOf(DetailStage.Brief) }
-    // 拖拽中的实时高度偏移（dp，正值=往上拉高）。松手后清零，由动画接管。
-    var detailDragDp by remember { mutableStateOf(0f) }
-    // 是否正在拖拽。**独立于 detailDragDp**：拖拽结束时两者在同一次重组里都变，
-    // 若用 `detailDragDp != 0f` 当动画开关，松手那帧取到的仍是拖拽期状态，
-    // 导致吸附动画被 tween(0) 吞掉 —— 这就是「上划/下降没有动画」的根因。
-    var isDragging by remember { mutableStateOf(false) }
-    // 退出时先收拢高度、再切内容；为 true 期间卡片仍在但目标高度降到 navHeight。
-    var isCollapsing by remember { mutableStateOf(false) }
-    // 打开课程时复位到简介态
-    LaunchedEffect(detailCourse?.id) {
-        if (detailCourse != null) {
-            detailStage = DetailStage.Brief
-            detailDragDp = 0f
-            isDragging = false
-            isCollapsing = false
-        }
-    }
-
-    /** 统一的退出：先收拢高度，动画走完再切内容。点空白、拖到底、返回都走它。 */
-    fun collapseDetail() {
-        if (detailCourse != null && !isCollapsing) isCollapsing = true
     }
 
     // 日程表单 + 明细卡：已搬到 ScheduleFormState（行为未改）。
@@ -309,26 +284,34 @@ fun MainShell() {
         val navCorner = s(20.dp)
         // 详见 docs/specs/界面层.md §8.6 B 球体也必须参与缩放
         val orbSize = s(78.dp)
-        // 输入框与导航栏完全同步（高/圆角/边距全部跟随 uiScale）
-        val inputHeight by animateDpAsState(
-            targetValue = navHeight,
-            animationSpec = tween(420),
-            label = "inputHeight",
-        )
-        val inputCorner by animateDpAsState(
-            targetValue = if (mode == OrbMode.Input) navCorner else s(66.dp),
-            animationSpec = tween(420),
-            label = "inputCorner",
-        )
         val iconSize = s(30.dp)
         val labelSize = (8f * uiScale).sp
+        val density = LocalDensity.current
 
-        // 详见 docs/specs/界面层.md §8.4 B 占位上报的是底栏自身高度，不是顶边坐标
-        var navOccupiedHeight by remember { mutableStateOf<Float?>(null) }
+        // 详情卡三档高度：简介 128 / 详情 340 / 详情+删除 384（多出删除按钮一行 44dp）。
+        val barMetrics = BarMetrics(
+            brief = s(128.dp),
+            full = s(340.dp),
+            fullDelete = s(384.dp),
+            addSchedule = s(392.dp),
+            scheduleDetail = s(210.dp),
+        )
+        // 底部导航栏原地变形状态（高度动画、三档吸附、退出收拢、圆角与常态占位上报）：已抽离到 BarMorphState
+        val barMorph = rememberBarMorphState(
+            barMode = barMode,
+            detailKey = detailCourse?.id,
+            navHeight = navHeight,
+            navCorner = navCorner,
+            cardCorner = s(26.dp),
+            barMetrics = barMetrics,
+            onCollapseFinished = { detailCourse = null },
+        )
 
-        // barMode 已在 BoxWithConstraints 之前定义（内容区分层与星云球溶解都要它）。
+        fun collapseDetail() {
+            barMorph.requestCollapse(hasActiveDetail = detailCourse != null)
+        }
 
-        // 四个页面：目前只有「课表」有实体内容（地图 #11），其余仍为占位。
+        // 四个页面：目前只有「课表」与「个人」有实体内容。
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -377,11 +360,11 @@ fun MainShell() {
                         }
                         ClickIntent.DismissDetailImmediately -> {
                             detailCourse = null
-                            isCollapsing = false
+                            barMorph.isCollapsing = false
                         }
                         is ClickIntent.OpenDetail -> {
                             detailCourse = intent.course
-                            isCollapsing = false
+                            barMorph.isCollapsing = false
                         }
                         is ClickIntent.OpenAddSchedule -> {
                             scheduleForm.openAt(intent.day, intent.period, intent.week)
@@ -390,8 +373,8 @@ fun MainShell() {
                 }
 
                 TimetableScreen(
-                    navOccupiedPx = navOccupiedHeight,
-                        reloadSignal = timetableReloadKey,
+                    navOccupiedPx = barMorph.navOccupiedHeightPx,
+                    reloadSignal = timetableReloadKey,
                     deletedIds = detailState.deletedIds,
                     schedules = scheduleForm.addedSchedules,
                     onCourseClick = { course ->
@@ -424,9 +407,6 @@ fun MainShell() {
                 )
             }
 
-            // 个人主页（规格 #111）：当前只做第 1 步 —— 开页「茎」从底部长出。
-            // 后续步骤（中段圆形 → 圆变头像 → 右上角小果实、左上角二维码、右下拉按钮）
-            // 逐个装机确认后再加，见 AGENTS.md 的「UI 实施纪律」。
             if (selectedTab == 3) {
                 ProfileStem(
                     modifier = Modifier.fillMaxSize(),
@@ -464,169 +444,37 @@ fun MainShell() {
             )
         }
 
-        // 详见 docs/specs/界面层.md §8.2 底栏原地变形与星云球溶解/汇聚的完整说明
-        val dissolve = remember { Animatable(0f) }
-        LaunchedEffect(barMode) {
-            if (barMode == BarMode.Normal) {
-                dissolve.animateTo(0f, tween(420))   // 汇聚
-            } else {
-                dissolve.animateTo(1f, tween(280))   // 溶解
-            }
-        }
-        // 球体可见度：溶解时同时缩小并变透明，配合下面的粒子外散
-        val orbDissolveAlpha = 1f - dissolve.value
-        val orbDissolveScale = 1f + dissolve.value * 0.55f
-
-        // 详情卡三档高度：简介 128 / 详情 340 / 详情+删除 384（多出删除按钮一行 44dp）。
-        // 数值集中在 BarMetrics，计算规则在 shell/BarHeight.kt（有单测）。
-        val barMetrics = BarMetrics(
-            brief = s(128.dp),
-            full = s(340.dp),
-            fullDelete = s(384.dp),
-            // 添加日程表单卡高度：六字段＋底部固定按钮，取比详情态略高的值。
-            // 内容区内部可滚动，这里不需要精确等于内容高度。
-            addSchedule = s(392.dp),
-            // 日程展开卡：只展示明细，比课程详情矮
-            scheduleDetail = s(210.dp),
-        )
-        val targetDetailHeight = barTargetHeight(
+        // 底部导航栏原地变形容器：外壳与动画已抽离到 MorphingBottomBar + BarMorphState
+        MorphingBottomBar(
             barMode = barMode,
-            isCollapsing = isCollapsing,
-            detailStage = detailStage,
-            dragDp = detailDragDp,
-            metrics = barMetrics,
-            navHeight = navHeight,
-        )
-
-        // 详见 docs/specs/界面层.md §8.2 A 必须用显式 Animatable，不能用 animateDpAsState
-        val density = LocalDensity.current
-        val targetPx = with(density) { targetDetailHeight.toPx() }
-        val barHeightPx = remember { Animatable(with(density) { navHeight.toPx() }) }
-        // 详见 docs/specs/界面层.md §8.2 B effect 的 key 必须含 detailStage，且只含真正的输入
-        LaunchedEffect(barMode, isCollapsing, detailStage, isDragging) {
-            // 形态切换 / 吸附 / 开始退出：走弹簧动画（拖拽中除外）
-            if (!isDragging) {
-                barHeightPx.animateTo(
-                    targetValue = targetPx,
-                    animationSpec = spring(
-                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
-                        stiffness = androidx.compose.animation.core.Spring.StiffnessLow,
-                    ),
-                )
-                if (isCollapsing) {
-                    // 收拢动画走完才真正切回常态内容
-                    detailCourse = null
-                    isCollapsing = false
-                }
-            }
-        }
-        LaunchedEffect(targetPx, isDragging) {
-            if (isDragging) barHeightPx.snapTo(targetPx)   // 拖拽中跟手，不动画
-        }
-        val barHeight = with(density) { barHeightPx.value.toDp() }
-
-        // 详见 docs/specs/界面层.md §8.2 C 形态进度在 brief -> full 这段归一化
-        val expandProgress = with(density) {
-            val briefPx = barMetrics.brief.toPx()
-            val fullPx = barMetrics.full.toPx()
-            ((barHeightPx.value - briefPx) / (fullPx - briefPx)).coerceIn(0f, 1f)
-        }
-
-        val barCorner by animateDpAsState(
-            targetValue = when (barMode) {
-                BarMode.Detail -> s(26.dp)
-                BarMode.AddSchedule -> s(26.dp)
-                BarMode.ScheduleDetail -> s(26.dp)
-                BarMode.Input -> navCorner
-                BarMode.Normal -> navCorner
-            },
-            animationSpec = spring(
-                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
-            ),
-            label = "barCorner",
-        )
-
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                // 输入态才让键盘顶起底栏；其它形态不跟随（整页不动，只输入条上移）。
-                // 配合 AndroidManifest 的 adjustNothing：窗口不 resize，页面整体不上移，
-                // 只有这条底栏被 imePadding 推上去。
-                .then(if (barMode == BarMode.Input) Modifier.imePadding() else Modifier)
-                .padding(horizontal = navPadding, vertical = s(18.dp))
-                .fillMaxWidth()
-                .height(barHeight)
-                // 详见 docs/specs/界面层.md §8.4 A 不能用 .alpha(navAlpha) 作用于整个容器
-                .featheredEdge(colors.navBar.colorItem, barCorner)
-                .clip(RoundedCornerShape(barCorner))
-                .background(colors.navBar.colorContainer)
-                // 详见 docs/specs/界面层.md §8.1 C 底栏容器自己消费点击（卡片外退出层不能接管）
-                .then(
-                    if (barMode != BarMode.Normal && barMode != BarMode.Input) {
-                        Modifier.clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
-                        ) { /* 只消费，不动作 */ }
-                    } else {
-                        Modifier
-                    },
-                )
-                // 详见 docs/specs/界面层.md §8.4 B 上报底栏自身高度，不做坐标换算
-                .onGloballyPositioned { coords ->
-                    // 详见 docs/specs/界面层.md §8.4 C 只在常态 + 高度动画稳定时上报占位
-                    if (barMode == BarMode.Normal && barHeight == navHeight) {
-                        val h = coords.size.height.toFloat()
-                        if (h > 0f && h != navOccupiedHeight) navOccupiedHeight = h
-                    }
-                },
-        ) {
-            AnimatedContent(
-                targetState = barMode,
-                transitionSpec = {
-                    (fadeIn(tween(200)) + scaleIn(tween(240), initialScale = 0.96f))
-                        .togetherWith(fadeOut(tween(120)))
-                },
-                label = "navMorph",
-            ) { showing ->
-                when (showing) {
+            morphState = barMorph,
+            horizontalPadding = navPadding,
+            verticalPadding = s(18.dp),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) { showing ->
+            when (showing) {
                 BarMode.AddSchedule -> {
                     val slot = scheduleForm.adding
                     if (slot != null) {
-                        // 表单布线已搬到 shell/bar/ScheduleCards.kt（行为未改）。
                         AddScheduleCardContent(
                             day = slot.first,
                             startPeriod = slot.second,
                             week = slot.third,
                             uiScale = uiScale,
-                            // 先关表单、再收日程：两个状态分开写。
-                            // 之前写在同一个回调里时，AnimatedContent 的 targetState
-                            // 没有及时重算，导致表单保存后不关闭（实测）。
-                            onSave = { entry ->
-                                scheduleForm.save(entry)
-                            },
+                            onSave = { entry -> scheduleForm.save(entry) },
                             onCancel = { scheduleForm.cancelAdd() },
-                            // 横杠下拉：跟手记录位移。
                             onDrag = { deltaDp -> scheduleForm.onAddDrag(deltaDp) },
-                            // 松手时超过阈值（72 * uiScale）就关闭表单。
-                            onDragEnd = { threshold ->
-                                scheduleForm.onAddDragEnd(threshold)
-                            },
+                            onDragEnd = { threshold -> scheduleForm.onAddDragEnd(threshold) },
                         )
                     }
                 }
                 BarMode.ScheduleDetail -> {
                     val sc = scheduleForm.addedSchedules.firstOrNull { it.id == scheduleForm.detailId }
                     if (sc != null) {
-                        // 明细卡布线已搬到 shell/bar/ScheduleCards.kt（行为未改）。
                         ScheduleDetailCardContent(
                             entry = sc,
                             uiScale = uiScale,
-                            // 行内编辑即时落库：直接替换列表里同 id 的那条。
-                            // detailId 不变，卡片保持打开状态不闪。
-                            onUpdate = { updated ->
-                                scheduleForm.updateEntry(updated)
-                            },
+                            onUpdate = { updated -> scheduleForm.updateEntry(updated) },
                             onClose = { scheduleForm.closeDetail() },
                         )
                     }
@@ -634,13 +482,11 @@ fun MainShell() {
                 BarMode.Detail -> {
                     val course = detailCourse
                     if (course != null) {
-                        // 详情卡的参数布线已搬到 shell/bar/DetailCardContent.kt（行为未改）。
-                        // 规则（删除落盘 / 考勤翻转 / 三档吸附）仍留在本函数里。
                         DetailCardContent(
                             course = course,
-                            detailStage = detailStage,
-                            expandProgress = expandProgress,
-                            isCollapsing = isCollapsing,
+                            detailStage = barMorph.detailStage,
+                            expandProgress = barMorph.expandProgress,
+                            isCollapsing = barMorph.isCollapsing,
                             uiScale = uiScale,
                             location = detailState.locDay ?: detailState.locGeneral ?: course.room,
                             teacher = detailState.teacherOverride ?: course.teacher,
@@ -666,26 +512,13 @@ fun MainShell() {
                             onWeekEdit = { showWeekEdit = true },
                             onLocationEdit = { showLocationEdit = true },
                             onLocationNav = { showLocationNav = true },
-                            onDragStart = { isDragging = true },
-                            onDragDelta = { deltaDp -> detailDragDp += deltaDp },
-                            onDragEnd = {
-                                // 三档吸附：规则住在 shell/BarHeight.kt 的 snapDetailStage（有单测）。
-                                // 阈值取相邻两档中点；低于简介档 55% 视为拖到底 → 退出。
-                                when (val snap = snapDetailStage(detailStage, detailDragDp, barMetrics)) {
-                                    // 拖到底：不立刻清 detailCourse，否则 AnimatedContent
-                                    // 当帧就把内容换成导航栏、收拢动画根本来不及跑。
-                                    DetailSnap.Collapse -> isCollapsing = true
-                                    is DetailSnap.To -> detailStage = snap.stage
-                                }
-                                detailDragDp = 0f
-                                isDragging = false
-                            },
+                            onDragStart = { barMorph.onDragStart() },
+                            onDragDelta = { deltaDp -> barMorph.onDragDelta(deltaDp) },
+                            onDragEnd = { barMorph.onDragEnd(allowDeleteStage = true) },
                         )
                     }
                 }
                 BarMode.Input -> {
-                    // 输入态：导航栏**原地**变成输入栏，不再浮一个独立输入框。
-                    // 内容与自动聚焦时序已搬到 shell/bar/InputBarContent.kt（行为未改）。
                     InputBarContent(
                         inputText = inputText,
                         onInputChange = { inputText = it },
@@ -694,7 +527,6 @@ fun MainShell() {
                     )
                 }
                 BarMode.Normal -> {
-                    // 2+2 导航行已搬到 shell/bar/NavRowContent.kt（行为未改）。
                     NavRowContent(
                         selectedTab = selectedTab,
                         onTabSelected = { selectedTab = it },
@@ -708,7 +540,6 @@ fun MainShell() {
                         iconImages = iconImages,
                         s = ::s,
                     )
-                }
                 }
             }
         }
