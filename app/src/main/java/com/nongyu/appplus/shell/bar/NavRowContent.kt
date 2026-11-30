@@ -1,5 +1,6 @@
 package com.nongyu.appplus.shell.bar
 
+import com.nongyu.appplus.shell.geometry.shellDp
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -65,7 +66,6 @@ fun NavRowContent(
     iconStrokes: Map<NavIconKey, Float>,
     /** 图标名 → 包内位图**绝对路径**（ADR-0009）；缺项 = 该项走几何绘制。 */
     iconImages: Map<NavIconKey, String> = emptyMap(),
-    s: (Dp) -> Dp,
 ) {
     Row(
         modifier = Modifier
@@ -77,7 +77,7 @@ fun NavRowContent(
     ) {
         NavItem(TAB_LABELS[0], NavIconKey.Grid, selectedTab == 0, itemColor, indicatorColor, iconSize, labelSize, iconStrokes.getValue(NavIconKey.Grid), Modifier.weight(1f), iconImage = iconImages[NavIconKey.Grid]) { onTabSelected(0) }
         NavItem(TAB_LABELS[1], NavIconKey.Calendar, selectedTab == 1, itemColor, indicatorColor, iconSize, labelSize, iconStrokes.getValue(NavIconKey.Calendar), Modifier.weight(1f), fillProgress = if (selectedTab == 1) iconFillProgress else 0f, iconImage = iconImages[NavIconKey.Calendar]) { onTabSelected(1) }
-        Spacer(modifier = Modifier.width(s(96.dp)))
+        Spacer(modifier = Modifier.width(shellDp(96.dp)))
         NavItem(TAB_LABELS[2], NavIconKey.Compass, selectedTab == 2, itemColor, indicatorColor, iconSize, labelSize, iconStrokes.getValue(NavIconKey.Compass), Modifier.weight(1f), iconImage = iconImages[NavIconKey.Compass]) { onTabSelected(2) }
         NavItem(TAB_LABELS[3], NavIconKey.Person, selectedTab == 3, itemColor, indicatorColor, iconSize, labelSize, iconStrokes.getValue(NavIconKey.Person), Modifier.weight(1f), iconImage = iconImages[NavIconKey.Person]) { onTabSelected(3) }
     }

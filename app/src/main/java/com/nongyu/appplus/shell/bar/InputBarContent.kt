@@ -1,5 +1,6 @@
 package com.nongyu.appplus.shell.bar
 
+import com.nongyu.appplus.shell.geometry.shellDp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -51,7 +52,6 @@ fun InputBarContent(
     inputText: String,
     onInputChange: (String) -> Unit,
     uiScale: Float,
-    s: (Dp) -> Dp,
 ) {
     val colors = NongyuTheme.colors
 
@@ -78,7 +78,7 @@ fun InputBarContent(
             .fillMaxSize()
             // 内边距左右 20dp + 上下 8dp：输入框不再贴住容器边缘，
             // 白色圆角与文字不会被容器的 clip/featheredEdge 裁掉一截。
-            .padding(horizontal = s(20.dp), vertical = s(8.dp)),
+            .padding(horizontal = shellDp(20.dp), vertical = shellDp(8.dp)),
         contentAlignment = Alignment.CenterStart,
     ) {
         // 占位提示必须画在 EditText**之上或同层但不可交互**，
@@ -93,7 +93,7 @@ fun InputBarContent(
                     // 输入框自己必须有可点的命中区：AnimatedContent 切换时
                     // 旧内容可能仍在树上抢点击，给它在垂直方向留出整块可点区域，
                     // 避免点边缘时落到外层容器、表现为「点了没反应」。
-                    .heightIn(min = s(24.dp))
+                    .heightIn(min = shellDp(24.dp))
                     .clickable(
                         indication = null,
                         interactionSource = remember { MutableInteractionSource() },

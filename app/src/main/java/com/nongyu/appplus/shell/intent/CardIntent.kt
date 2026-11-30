@@ -86,3 +86,44 @@ fun currentOpenCard(
     hasDetailCourse -> OpenCard.DetailCourse
     else -> OpenCard.None
 }
+
+/**
+ * 把点击意图落到「该退出哪张卡」上（纯函数，可测）。
+ *
+ * 从 `MainShell` 的 `applyIntent` 搬出。这个 `when` 里两层语义都在，
+ * 只有真正的状态写入留在壳里，避免把规则和副作用混在一起。
+ *
+ * **两处退出语义不同**（维护者既有行为，不要合并）：
+ * - 点**课程盒子**退详情 → 走收拢动画
+ * - 点**空白格**退详情 → 立即清空
+ */
+sealed interface CardAction {
+    /** 关添加日程表单。 */
+    data object CancelAdd : CardAction
+
+    /** 关日程明细卡。 */
+    data object CloseScheduleDetail : CardAction
+
+    /** 课程详情走收拢动画退出。 */
+    data object CollapseDetail : CardAction
+
+    /** 课程详情立即清空（不走动画）。 */
+    data object ClearDetail : CardAction
+}
+
+/**
+ * 从 [ClickIntent] 推导出该执行哪个 [CardAction]；`null` = 无事发生。
+ *
+ * @param openCard 点击发生时正开着哪张卡
+ */
+fun cardActionOf(intent: ClickIntent, openCard: OpenCard): CardAction? = when (intent) {
+    ClickIntent.Dismiss -> when (openCard) {
+        OpenCard.AddSchedule -> CardAction.CancelAdd
+        OpenCard.ScheduleDetail -> CardAction.CloseScheduleDetail
+        OpenCard.DetailCourse -> CardAction.CollapseDetail
+        OpenCard.None -> null
+    }
+    ClickIntent.DismissDetailImmediately -> CardAction.ClearDetail
+    is ClickIntent.OpenDetail -> null
+    is ClickIntent.OpenAddSchedule -> null
+}
