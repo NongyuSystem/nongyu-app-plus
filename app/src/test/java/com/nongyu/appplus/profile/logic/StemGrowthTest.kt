@@ -200,5 +200,17 @@ class StemGrowthTest {
         assertEquals("计科 2026-1 班", StemGrowth.valueOf(StemGrowth.FruitField.CLASS_NAME, snap))
         assertEquals("20260001", StemGrowth.valueOf(StemGrowth.FruitField.STUDENT_NO, snap))
         assertEquals("计算机科学与技术", StemGrowth.valueOf(StemGrowth.FruitField.MAJOR, snap))
+
+        assertNull(StemGrowth.labelOf(StemGrowth.FruitField.NAME))
+        assertEquals("班级", StemGrowth.labelOf(StemGrowth.FruitField.CLASS_NAME))
+        assertEquals("学号", StemGrowth.labelOf(StemGrowth.FruitField.STUDENT_NO))
+        assertEquals("专业", StemGrowth.labelOf(StemGrowth.FruitField.MAJOR))
+    }
+
+    @Test
+    fun `果实弹性缓动首尾归位且中段略微回弹`() {
+        assertEquals(0f, StemGrowth.fruitPopScale(0f), 0.0001f)
+        assertEquals(1f, StemGrowth.fruitPopScale(1f), 0.0001f)
+        assertTrue("中后段应略微超过 1.0 体现弹性", StemGrowth.fruitPopScale(0.75f) > 1f)
     }
 }

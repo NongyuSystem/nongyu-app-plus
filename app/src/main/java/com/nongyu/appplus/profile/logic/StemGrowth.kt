@@ -263,6 +263,27 @@ object StemGrowth {
         NAME, CLASS_NAME, STUDENT_NO, MAJOR,
     }
 
+    /** 字段展示标签（用于次级信息的细小标签行，姓名作为主视觉不需要标签）。 */
+    fun labelOf(field: FruitField): String? = when (field) {
+        FruitField.NAME -> null
+        FruitField.CLASS_NAME -> "班级"
+        FruitField.STUDENT_NO -> "学号"
+        FruitField.MAJOR -> "专业"
+    }
+
+    /**
+     * 果实出现时的弹性缓动（Overshoot / EaseOutBack）：
+     * 0 → 0，1 → 1，中段略微弹过 1.0 再回落，让果实有「冒出来」的生命感。
+     */
+    fun fruitPopScale(linearScale: Float): Float {
+        val t = linearScale.coerceIn(0f, 1f)
+        if (t <= 0f || t >= 1f) return t
+        val c1 = 1.70158f
+        val c3 = c1 + 1f
+        val u = t - 1f
+        return 1f + c3 * u * u * u + c1 * u * u
+    }
+
     /**
      * 字段在画像快照里的内容。空值回落为「—」，避免文字空缺。
      */
