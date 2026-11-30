@@ -17,6 +17,7 @@ object ProfileCodec {
     private data class Wire(
         val studentNo: String? = null,
         val name: String? = null,
+        val nickname: String? = null,
         val college: String? = null,
         val major: String? = null,
         val className: String? = null,
@@ -39,6 +40,7 @@ object ProfileCodec {
         Wire(
             studentNo = profile.studentNo,
             name = profile.name,
+            nickname = profile.nickname,
             college = profile.college,
             major = profile.major,
             className = profile.className,
@@ -60,6 +62,7 @@ object ProfileCodec {
             ProfileSnapshot(
                 studentNo = w.studentNo,
                 name = w.name,
+                nickname = w.nickname,
                 college = w.college,
                 major = w.major,
                 className = w.className,
