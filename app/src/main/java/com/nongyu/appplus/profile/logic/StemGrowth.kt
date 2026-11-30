@@ -294,4 +294,56 @@ object StemGrowth {
             FruitField.STUDENT_NO -> profile?.studentNo
             FruitField.MAJOR -> profile?.major
         }?.takeIf { it.isNotBlank() } ?: "—"
+
+    // ---------- 第 5 步：第 1 颗果实升级为「预选真实插画圆形头像主果」+ 双行身份（昵称大 / 姓名小） ----------
+
+    /** 第 1 颗果实（圆形头像主果）半径（dp），比普通果实 [FRUIT_RADIUS_DP]（20dp）大一圈，清晰展现插画细节。 */
+    const val AVATAR_FRUIT_RADIUS_DP: Float = 32f
+
+    /** 内置预选默认头像插画数量（治愈萌宠系列：柴犬 / 小橘猫 / 小狐狸 / 小白兔）。 */
+    const val PRESET_AVATAR_COUNT: Int = 4
+
+    /** 缺省昵称：后端未返回 nickname 时的安全兜底，绝不带真实姓名或学号。 */
+    const val DEFAULT_NICKNAME_FALLBACK: String = "农屿用户"
+
+    /**
+     * 第 [fruitIndex] 颗果实的最终半径（dp）。
+     * - `fruitIndex == 0`（最上方第 1 颗）：头像主果，半径 [AVATAR_FRUIT_RADIUS_DP]（32dp）；
+     * - 其余果实（`1..3`）：普通信息果实，半径 [FRUIT_RADIUS_DP]（20dp）。
+     */
+    fun fruitRadiusDpFor(fruitIndex: Int): Float =
+        if (fruitIndex == 0) AVATAR_FRUIT_RADIUS_DP else FRUIT_RADIUS_DP
+
+    /**
+     * 提取对外展示的用户昵称：只读取 [com.nongyu.appplus.profile.model.ProfileSnapshot.nickname]
+     * （后端默认生成 `"用户" + userID`），**绝不回落真实姓名或学号**。
+     */
+    fun nicknameOf(profile: com.nongyu.appplus.profile.model.ProfileSnapshot?): String =
+        profile?.nickname?.trim()?.takeIf { it.isNotBlank() } ?: DEFAULT_NICKNAME_FALLBACK
+
+    /**
+     * 根据画像稳定映射一张内置预选头像的索引（`0 until [presetCount]`）。
+     *
+     * - 若用户 `avatarUrl` 指定了 `"preset:N"`（1-based 或 0-based），优先使用；
+     * - 若 `nickname` 含数字后缀（如 `"用户570"`），取末尾数字对 [presetCount] 取模；
+     * - 否则按 `nickname` 的确定性正哈希取模，同一用户每次打开恒定命中同一张预选头像。
+     */
+    fun presetAvatarIndexOf(
+        profile: com.nongyu.appplus.profile.model.ProfileSnapshot?,
+        presetCount: Int = PRESET_AVATAR_COUNT,
+    ): Int {
+        val count = presetCount.coerceAtLeast(1)
+        val url = profile?.avatarUrl?.trim().orEmpty()
+        if (url.startsWith("preset:")) {
+            val raw = url.removePrefix("preset:").trim().toIntOrNull()
+            if (raw != null) return ((raw % count) + count) % count
+        }
+        val nick = nicknameOf(profile)
+        val trailingNum = nick.takeLastWhile { it.isDigit() }.toLongOrNull()
+        if (trailingNum != null) {
+            return ((trailingNum % count).toInt() + count) % count
+        }
+        val hash = nick.fold(0) { acc, c -> acc * 31 + c.code } and 0x7fffffff
+        return hash % count
+    }
 }

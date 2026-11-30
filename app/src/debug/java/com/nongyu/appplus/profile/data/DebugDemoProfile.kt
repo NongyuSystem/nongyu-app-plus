@@ -15,6 +15,7 @@ object DebugDemoProfile {
     val snapshot: ProfileSnapshot = ProfileSnapshot(
         studentNo = "20260001",
         name = "演示同学",
+        nickname = "用户1",
         college = "信息学院",
         major = "计算机科学与技术",
         className = "计科 2026-1 班",

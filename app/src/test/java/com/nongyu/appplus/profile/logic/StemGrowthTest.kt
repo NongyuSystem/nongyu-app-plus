@@ -213,4 +213,55 @@ class StemGrowthTest {
         assertEquals(1f, StemGrowth.fruitPopScale(1f), 0.0001f)
         assertTrue("中后段应略微超过 1.0 体现弹性", StemGrowth.fruitPopScale(0.75f) > 1f)
     }
+
+    // ---------- 第 5 步：第 1 颗预选插画圆形头像主果与双行身份（昵称 + 姓名） ----------
+
+    @Test
+    fun `第 1 颗果实为放大的头像主果，其余 3 颗保持标准果实半径`() {
+        assertEquals(32f, StemGrowth.fruitRadiusDpFor(0), 0.0001f)
+        assertEquals(20f, StemGrowth.fruitRadiusDpFor(1), 0.0001f)
+        assertEquals(20f, StemGrowth.fruitRadiusDpFor(2), 0.0001f)
+        assertEquals(20f, StemGrowth.fruitRadiusDpFor(3), 0.0001f)
+        assertTrue(
+            "头像主果半径应明显大于普通果实",
+            StemGrowth.fruitRadiusDpFor(0) > StemGrowth.fruitRadiusDpFor(1),
+        )
+    }
+
+    @Test
+    fun `预选头像索引根据用户 ID 或 preset 协议稳定落在 0 到 3 之间`() {
+        val u570 = com.nongyu.appplus.profile.model.ProfileSnapshot(nickname = "用户570")
+        assertEquals(570 % 4, StemGrowth.presetAvatarIndexOf(u570))
+
+        val explicitPreset = com.nongyu.appplus.profile.model.ProfileSnapshot(
+            nickname = "用户570",
+            avatarUrl = "preset:1",
+        )
+        assertEquals(1, StemGrowth.presetAvatarIndexOf(explicitPreset))
+
+        val customNick = com.nongyu.appplus.profile.model.ProfileSnapshot(nickname = "麦田守望者")
+        val idx = StemGrowth.presetAvatarIndexOf(customNick)
+        assertTrue("自定义昵称也应稳定命中合法预选索引（实际 $idx）", idx in 0 until 4)
+        assertEquals(idx, StemGrowth.presetAvatarIndexOf(customNick))
+    }
+
+    @Test
+    fun `昵称提取只用 nickname 字段，绝不回落真实姓名或学号`() {
+        val withNick = com.nongyu.appplus.profile.model.ProfileSnapshot(
+            studentNo = "202502204",
+            name = "姚一飞",
+            nickname = "用户570",
+        )
+        assertEquals("用户570", StemGrowth.nicknameOf(withNick))
+
+        val withoutNick = com.nongyu.appplus.profile.model.ProfileSnapshot(
+            studentNo = "202502204",
+            name = "姚一飞",
+            nickname = "  ",
+        )
+        val fallback = StemGrowth.nicknameOf(withoutNick)
+        assertFalse("缺省昵称绝不能包含真实姓名", fallback.contains("姚一飞"))
+        assertFalse("缺省昵称绝不能包含学号", fallback.contains("202502204"))
+        assertEquals("农屿用户", fallback)
+    }
 }

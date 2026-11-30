@@ -48,12 +48,13 @@ class ProfileLogicTest {
 
     @Test
     fun `同字段两边都有时 me 优先覆盖登录响应`() {
-        val login = ProfileSnapshot(name = "旧名字", major = "旧专业")
-        val me = ProfileSnapshot(name = "新名字", major = "新专业")
+        val login = ProfileSnapshot(name = "旧名字", nickname = "用户570", major = "旧专业")
+        val me = ProfileSnapshot(name = "新名字", nickname = "新昵称", major = "新专业")
 
         val merged = ProfileLogic.merge(login, me)
 
         assertEquals("新名字", merged.name)
+        assertEquals("新昵称", merged.nickname)
         assertEquals("新专业", merged.major)
     }
 
@@ -134,6 +135,86 @@ class ProfileLogicTest {
         assertTrue(
             "只有学号也算非空",
             ProfileLogic.isCacheNonEmpty(ProfileSnapshot(studentNo = "20260001")),
+        )
+    }
+
+    @Test
+    fun `shouldRefreshMe：未缓存、未拉过 me、缺专业或缺昵称或缺头像地址时都需补拉`() {
+        assertTrue(ProfileLogic.shouldRefreshMe(null))
+        assertTrue(
+            "还没拿过 me 响应需补拉",
+            ProfileLogic.shouldRefreshMe(
+                ProfileSnapshot(
+                    hasMeResponse = false,
+                    major = "大数据",
+                    nickname = "用户570",
+                    avatarUrl = "/identity/avatars/default/3.png",
+                ),
+            ),
+        )
+        assertTrue(
+            "缺专业需补拉",
+            ProfileLogic.shouldRefreshMe(
+                ProfileSnapshot(
+                    hasMeResponse = true,
+                    major = "",
+                    nickname = "用户570",
+                    avatarUrl = "/identity/avatars/default/3.png",
+                ),
+            ),
+        )
+        assertTrue(
+            "缺昵称需补拉",
+            ProfileLogic.shouldRefreshMe(
+                ProfileSnapshot(
+                    hasMeResponse = true,
+                    major = "大数据",
+                    nickname = "  ",
+                    avatarUrl = "/identity/avatars/default/3.png",
+                ),
+            ),
+        )
+        assertTrue(
+            "缺头像地址需补拉",
+            ProfileLogic.shouldRefreshMe(
+                ProfileSnapshot(
+                    hasMeResponse = true,
+                    major = "大数据",
+                    nickname = "用户570",
+                    avatarUrl = null,
+                ),
+            ),
+        )
+        assertFalse(
+            "专业、昵称、头像地址齐全且已拿过 me 响应则无需补拉",
+            ProfileLogic.shouldRefreshMe(
+                ProfileSnapshot(
+                    hasMeResponse = true,
+                    major = "大数据",
+                    nickname = "用户570",
+                    avatarUrl = "/identity/avatars/default/3.png",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveAvatarHttpUrl：相对路径拼接 baseUrl，绝对 URL 原样返回，空值返回 null`() {
+        assertNull(ProfileLogic.resolveAvatarHttpUrl(null, "http://127.0.0.1:3000/"))
+        assertNull(ProfileLogic.resolveAvatarHttpUrl("   ", "http://127.0.0.1:3000/"))
+        assertEquals(
+            "http://127.0.0.1:3000/identity/avatars/default/3.png",
+            ProfileLogic.resolveAvatarHttpUrl(
+                "/identity/avatars/default/3.png",
+                "http://127.0.0.1:3000/",
+            ),
+        )
+        assertEquals(
+            "https://cdn.example.com/a.png",
+            ProfileLogic.resolveAvatarHttpUrl(
+                "https://cdn.example.com/a.png",
+                "http://127.0.0.1:3000/",
+            ),
         )
     }
 

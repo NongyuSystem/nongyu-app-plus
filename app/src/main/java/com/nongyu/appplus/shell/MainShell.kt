@@ -136,14 +136,14 @@ fun MainShell() {
     // 详见 docs/specs/界面层.md §8.5 状态与副作用 / 为何课程详情状态必须提升到 Shell
     var detailCourse by remember { mutableStateOf<CourseEntry?>(null) }
 
-    // 画像缓存快照：先读本地 ProfileStore，切到「个人」Tab 时若仍缺关键字段（姓名/班级/专业），
+    // 画像缓存快照：先读本地 ProfileStore，切到「个人」Tab 时若仍缺关键字段（姓名/昵称/班级/专业），
     // 再经唯一 /me 出口（NongyuGateWay.me()，成功自动合并落盘）拉取一次并重读缓存。
     var profileSnapshot by remember { mutableStateOf<ProfileSnapshot?>(null) }
     val profileStore = remember { NetHolder.profileStore(context.applicationContext) }
     LaunchedEffect(selectedTab) {
         val cached = withContext(Dispatchers.IO) { profileStore.read() }
         profileSnapshot = cached
-        if (selectedTab == 3 && (cached == null || !cached.hasMeResponse || cached.major.isNullOrBlank())) {
+        if (selectedTab == 3 && com.nongyu.appplus.profile.logic.ProfileLogic.shouldRefreshMe(cached)) {
             withContext(Dispatchers.IO) { NetHolder.api(context.applicationContext).me() }
             profileSnapshot = withContext(Dispatchers.IO) { profileStore.read() }
         }

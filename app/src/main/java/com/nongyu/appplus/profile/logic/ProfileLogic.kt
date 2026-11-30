@@ -32,6 +32,7 @@ object ProfileLogic {
         return ProfileSnapshot(
             studentNo = prefer(m.studentNo, l.studentNo),
             name = prefer(m.name, l.name),
+            nickname = prefer(m.nickname, l.nickname),
             college = prefer(m.college, l.college),
             major = prefer(m.major, l.major),
             className = prefer(m.className, l.className),
@@ -53,6 +54,7 @@ object ProfileLogic {
     fun mergeForStorage(old: ProfileSnapshot, patch: ProfileSnapshot): ProfileSnapshot = old.copy(
         studentNo = prefer(patch.studentNo, old.studentNo),
         name = prefer(patch.name, old.name),
+        nickname = prefer(patch.nickname, old.nickname),
         college = prefer(patch.college, old.college),
         major = prefer(patch.major, old.major),
         className = prefer(patch.className, old.className),
@@ -67,9 +69,40 @@ object ProfileLogic {
     fun isCacheNonEmpty(profile: ProfileSnapshot?): Boolean {
         if (profile == null) return false
         return listOf(
-            profile.studentNo, profile.name, profile.college, profile.major,
+            profile.studentNo, profile.name, profile.nickname, profile.college, profile.major,
             profile.className, profile.grade, profile.avatarUrl, profile.qq,
         ).any { it != null && it.isNotBlank() }
+    }
+
+    /**
+     * 切到个人主页时，是否需要经 `/identity/me` 补拉一次画像。
+     *
+     * 规则：未缓存、未曾拿到 `/me` 成功响应、或缺少主页展示必需字段（专业 / 昵称 / 头像地址）时返回 `true`。
+     */
+    fun shouldRefreshMe(cached: ProfileSnapshot?): Boolean =
+        cached == null ||
+            !cached.hasMeResponse ||
+            cached.major.isNullOrBlank() ||
+            cached.nickname.isNullOrBlank() ||
+            cached.avatarUrl.isNullOrBlank()
+
+    /**
+     * 将画像里的 [avatarUrl] 解析为完整的 HTTP(S) 请求地址。
+     * - 空串 / 空白 → 返回 `null`；
+     * - 已是 `http://` 或 `https://` → 原样返回；
+     * - 相对路径（如 `"/identity/avatars/default/3.png"`）→ 拼接 [baseUrl]。
+     */
+    fun resolveAvatarHttpUrl(avatarUrl: String?, baseUrl: String): String? {
+        val raw = avatarUrl?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        if (raw.startsWith("http://", ignoreCase = true) ||
+            raw.startsWith("https://", ignoreCase = true)
+        ) {
+            return raw
+        }
+        val cleanBase = baseUrl.trim().trimEnd('/')
+        if (cleanBase.isEmpty()) return null
+        val cleanPath = if (raw.startsWith("/")) raw else "/$raw"
+        return "$cleanBase$cleanPath"
     }
 
     /**
