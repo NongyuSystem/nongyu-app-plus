@@ -22,9 +22,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import com.nongyu.appplus.design.NongyuTheme
-import com.nongyu.appplus.shell.BarMode
-import com.nongyu.appplus.shell.BarMorphState
-
+import com.nongyu.appplus.shell.model.BarMode
+import com.nongyu.appplus.shell.state.BarMorphState
 /**
  * 底部导航栏**原地变形容器**。
  *

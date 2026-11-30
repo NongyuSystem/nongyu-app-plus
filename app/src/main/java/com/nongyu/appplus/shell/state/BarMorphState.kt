@@ -1,5 +1,4 @@
-package com.nongyu.appplus.shell
-
+package com.nongyu.appplus.shell.state
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -14,6 +13,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import com.nongyu.appplus.shell.geometry.BarMetrics
+import com.nongyu.appplus.shell.geometry.DetailSnap
+import com.nongyu.appplus.shell.geometry.barTargetHeight
+import com.nongyu.appplus.shell.geometry.snapDetailStage
+import com.nongyu.appplus.shell.model.BarMode
+import com.nongyu.appplus.shell.model.DetailStage
 
 /**
  * 底部导航栏**原地变形**的状态与高度/圆角动画持有者。

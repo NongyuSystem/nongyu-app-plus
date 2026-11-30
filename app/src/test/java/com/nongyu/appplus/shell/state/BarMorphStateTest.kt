@@ -1,11 +1,17 @@
-package com.nongyu.appplus.shell
-
+package com.nongyu.appplus.shell.state
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.nongyu.appplus.shell.geometry.BarMetrics
+import com.nongyu.appplus.shell.geometry.barTargetHeight
+import com.nongyu.appplus.shell.geometry.snapDetailStage
+import com.nongyu.appplus.shell.model.BarMode
+import com.nongyu.appplus.shell.model.DetailStage
+import com.nongyu.appplus.shell.state.BarMorphState
+import com.nongyu.appplus.shell.state.rememberBarMorphState
 
 /**
  * [BarMorphState] 的纯状态转移与占位高度上报守卫单测。

@@ -1,7 +1,11 @@
-package com.nongyu.appplus.shell
-
+package com.nongyu.appplus.shell.model
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.nongyu.appplus.shell.model.BarMode
+import com.nongyu.appplus.shell.model.DismissTarget
+import com.nongyu.appplus.shell.model.OrbMode
+import com.nongyu.appplus.shell.model.deriveBarMode
+import com.nongyu.appplus.shell.model.dismissTargetOf
 
 /**
  * 底部条形态推导与卡片外退出归属。

@@ -1,7 +1,8 @@
-package com.nongyu.appplus.shell
-
+package com.nongyu.appplus.shell.geometry
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nongyu.appplus.shell.model.BarMode
+import com.nongyu.appplus.shell.model.DetailStage
 
 /**
  * 底部条的**目标高度计算**（纯逻辑，零 Compose 运行时依赖，可纯 JVM 测）。

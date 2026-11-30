@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.nongyu.appplus.shell.model.BarMode
+import com.nongyu.appplus.shell.model.OrbMode
 
 /**
  * 星云球的**动画参数团**：雷达波（pulse）、溶解/汇聚（dissolve）、以及随 [OrbMode]

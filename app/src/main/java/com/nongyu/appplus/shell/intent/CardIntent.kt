@@ -1,5 +1,4 @@
-package com.nongyu.appplus.shell
-
+package com.nongyu.appplus.shell.intent
 import com.nongyu.appplus.timetable.model.CourseEntry
 
 /**
