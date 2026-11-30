@@ -75,10 +75,12 @@ data class UserDto(
     val id: Long? = null,
     val studentNo: String? = null,
     val name: String? = null,
+    val nickname: String? = null,
     val college: String? = null,
     val major: String? = null,
     val className: String? = null,
     val grade: String? = null,
+    val avatarUrl: String? = null,
 )
 
 /**
@@ -146,6 +148,7 @@ data class LogoutAllAckDto(
 data class ProfileDto(
     val studentNo: String? = null,
     val name: String? = null,
+    val nickname: String? = null,
     val college: String? = null,
     val major: String? = null,
     val className: String? = null,

@@ -16,6 +16,7 @@ object ProfileAdapters {
     fun fromMe(dto: ProfileDto): ProfileSnapshot = ProfileSnapshot(
         studentNo = dto.studentNo,
         name = dto.name,
+        nickname = dto.nickname,
         college = dto.college,
         major = dto.major,
         className = dto.className,
@@ -29,10 +30,12 @@ object ProfileAdapters {
     fun fromLogin(dto: LoginDto): ProfileSnapshot = ProfileSnapshot(
         studentNo = dto.user?.studentNo,
         name = dto.user?.name,
+        nickname = dto.user?.nickname,
         college = dto.user?.college,
         major = dto.user?.major,
         className = dto.user?.className,
         grade = dto.user?.grade,
+        avatarUrl = dto.user?.avatarUrl,
         expiresAtUnixSeconds = dto.expiresAt,
         hasMeResponse = false,
     )

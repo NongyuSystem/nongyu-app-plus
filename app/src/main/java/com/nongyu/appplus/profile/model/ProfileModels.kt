@@ -22,6 +22,7 @@ import kotlinx.serialization.Serializable
 data class ProfileSnapshot(
     val studentNo: String? = null,
     val name: String? = null,
+    val nickname: String? = null,
     val college: String? = null,
     val major: String? = null,
     val className: String? = null,

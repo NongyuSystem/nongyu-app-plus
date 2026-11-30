@@ -15,6 +15,7 @@ class ProfileCodecTest {
         val original = ProfileSnapshot(
             studentNo = "20260001",
             name = "张三",
+            nickname = "用户570",
             college = "信息学院",
             major = "计算机",
             className = "计科1班",
