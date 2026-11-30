@@ -1,9 +1,13 @@
-package com.nongyu.appplus.shell
-
+package com.nongyu.appplus.shell.intent
 import com.nongyu.appplus.timetable.model.CourseEntry
 import com.nongyu.appplus.timetable.model.WeekRange
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.nongyu.appplus.shell.intent.ClickIntent
+import com.nongyu.appplus.shell.intent.OpenCard
+import com.nongyu.appplus.shell.intent.currentOpenCard
+import com.nongyu.appplus.shell.intent.resolveBlankSlotClick
+import com.nongyu.appplus.shell.intent.resolveCourseClick
 
 /**
  * 课表点击的卡片互斥规则。

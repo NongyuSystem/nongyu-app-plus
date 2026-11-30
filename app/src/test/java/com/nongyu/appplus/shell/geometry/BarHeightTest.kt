@@ -1,8 +1,13 @@
-package com.nongyu.appplus.shell
-
+package com.nongyu.appplus.shell.geometry
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.nongyu.appplus.shell.geometry.BarMetrics
+import com.nongyu.appplus.shell.geometry.DetailSnap
+import com.nongyu.appplus.shell.geometry.barTargetHeight
+import com.nongyu.appplus.shell.geometry.snapDetailStage
+import com.nongyu.appplus.shell.model.BarMode
+import com.nongyu.appplus.shell.model.DetailStage
 
 /**
  * 底部条目标高度。

@@ -18,8 +18,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.nongyu.appplus.shell.OrbMode
-
+import com.nongyu.appplus.shell.model.OrbMode
 /**
  * 星云球宿主：**全屏 dim + 雷达波 + 正中凸起的球体 + 手势状态机**。
  *

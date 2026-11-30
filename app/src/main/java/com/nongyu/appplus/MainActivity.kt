@@ -13,7 +13,6 @@ import com.nongyu.appplus.net.NetHolder
 import com.nongyu.appplus.net.NetStartupProbe
 import com.nongyu.appplus.webvpn.data.WebVpnErrorDispatcher
 import com.nongyu.appplus.skin.FileSkinSource
-import com.nongyu.appplus.NongyuApp
 import com.nongyu.appplus.design.NongyuAppPlusTheme
 
 /**
