@@ -1,0 +1,102 @@
+package com.nongyu.appplus.shell.content
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.nongyu.appplus.shell.intent.ClickIntent
+import com.nongyu.appplus.shell.model.BarMode
+import com.nongyu.appplus.shell.model.DismissTarget
+import com.nongyu.appplus.shell.model.dismissTargetOf
+import com.nongyu.appplus.shell.overlay.RulerState
+import com.nongyu.appplus.shell.state.BarMorphState
+import com.nongyu.appplus.shell.state.CourseDetailState
+import com.nongyu.appplus.shell.state.ScheduleFormState
+import com.nongyu.appplus.shell.state.SettingsPanelState
+import com.nongyu.appplus.timetable.model.CourseEntry
+
+/**
+ * 内容区：课表 / 个人两个页面 + 卡片外退出层 + 输入态覆盖层。
+ *
+ * 从 `MainShell` 原样搬出，行为一行未改。搬出的只是**内容区这一个 `Box`** 的四个孩子；
+ * 它们在壳里的位置（底栏之前）由调用方保证，见 `界面层.md` §8.1 B。
+ *
+ * ⚠️ 孩子顺序不能换：
+ * 1. [CardDismissLayer] 全屏但必须声明在任何页面之前（先声明 = 后命中）
+ * 2. 页面本体
+ * 3. 输入态覆盖层必须盖在页面**之上**（连课程盒子一起覆盖，点哪都退出）
+ */
+@Composable
+fun ShellContentArea(
+    selectedTab: Int,
+    barMode: BarMode,
+    rulerState: RulerState,
+    detailCourse: CourseEntry?,
+    detailState: CourseDetailState,
+    scheduleForm: ScheduleFormState,
+    barMorph: BarMorphState,
+    settingsState: SettingsPanelState,
+    reloadSignal: Int,
+    gearRotation: Float,
+    onCollapseDetail: () -> Unit,
+    onSettings: () -> Unit,
+    onGearCenterChange: (Offset?) -> Unit,
+    onUpdateSchedule: () -> Unit,
+    onOpenFromToolbar: (week: Int, day: Int) -> Unit,
+    onToggleScheduleDetail: (id: String) -> Unit,
+    onPeriodColumnBounds: (top: Float, height: Float) -> Unit,
+    onIntent: (ClickIntent) -> Unit,
+    onExitInputMode: () -> Unit,
+    profile: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            // 量出本 Box 在整窗里的纵向偏移（= 全局 systemBars 避让吃掉的顶部高度）。
+            .onGloballyPositioned { coords ->
+                rulerState.onRootOffset(coords.localToRoot(Offset.Zero).y)
+            },
+    ) {
+        // 详见 §8.1 B：卡片外退出层必须是「全屏 + 声明在底栏之前」
+        CardDismissLayer(
+            onDismiss = when (dismissTargetOf(barMode)) {
+                DismissTarget.Detail -> ({ onCollapseDetail() })
+                DismissTarget.ScheduleDetail -> ({ scheduleForm.closeDetail() })
+                DismissTarget.AddSchedule -> ({ scheduleForm.cancelAdd() })
+                DismissTarget.None -> null
+            },
+        )
+
+        if (selectedTab == 1) {
+            TimetableTab(
+                barMorph = barMorph,
+                settingsState = settingsState,
+                detailState = detailState,
+                scheduleForm = scheduleForm,
+                hasDetailCourse = detailCourse != null,
+                reloadSignal = reloadSignal,
+                gearRotation = gearRotation,
+                onSettings = onSettings,
+                onGearCenterChange = onGearCenterChange,
+                onUpdateSchedule = onUpdateSchedule,
+                onOpenFromToolbar = onOpenFromToolbar,
+                onToggleScheduleDetail = onToggleScheduleDetail,
+                onRulerDragStateChange = { rulerState.dragging = it },
+                onPeriodColumnBounds = onPeriodColumnBounds,
+                onRulerFocusChange = { rulerState.focus = it },
+                onIntent = onIntent,
+            )
+        }
+
+        if (selectedTab == 3) {
+            profile()
+        }
+
+        // 【输入态】除输入框外所有区域都是空白：盖在课表之上，点哪都退出。
+        if (barMode == BarMode.Input) {
+            InputScrim(onDismiss = onExitInputMode)
+        }
+    }
+}
