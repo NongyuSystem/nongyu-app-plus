@@ -7,8 +7,7 @@ import com.nongyu.appplus.timetable.data.MOCK_COURSES
 import com.nongyu.appplus.timetable.model.CourseEntry
 import com.nongyu.appplus.timetable.ui.CourseDetailContent
 import com.nongyu.appplus.timetable.ui.weeksLabelOf
-import com.nongyu.appplus.shell.DetailStage
-
+import com.nongyu.appplus.shell.model.DetailStage
 /**
  * 底部条的**课程详情卡内容**（`BarMode.Detail` 分支）。
  *

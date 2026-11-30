@@ -6,8 +6,6 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
-import com.nongyu.appplus.timetable.model.PERIOD_COUNT
-import com.nongyu.appplus.timetable.model.TOTAL_WEEKS
 import com.nongyu.appplus.timetable.data.weekOfTerm
 import com.nongyu.appplus.timetable.data.mondayOfWeek
 import com.nongyu.appplus.timetable.data.MOCK_COURSES

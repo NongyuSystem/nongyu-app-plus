@@ -1,5 +1,4 @@
-package com.nongyu.appplus.shell
-
+package com.nongyu.appplus.shell.model
 /**
  * 星云球三态（维护者 #10 定义）。
  *

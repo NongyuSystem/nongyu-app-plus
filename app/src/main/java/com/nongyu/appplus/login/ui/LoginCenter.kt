@@ -16,8 +16,6 @@ import com.nongyu.appplus.login.model.LoginFailurePolicy
 import com.nongyu.appplus.login.model.LoginFailureAction
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.rememberCoroutineScope
-import com.nongyu.appplus.login.ui.NebulaBackdrop
-import com.nongyu.appplus.login.ui.LoginFormBox
 import com.nongyu.appplus.login.model.ContactValidator
 import com.nongyu.appplus.login.model.LocalCaptcha
 import com.nongyu.appplus.login.model.LoginMethod
