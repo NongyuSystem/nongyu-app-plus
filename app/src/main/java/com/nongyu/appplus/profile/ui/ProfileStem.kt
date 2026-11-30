@@ -1,7 +1,7 @@
 package com.nongyu.appplus.profile.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,14 +9,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -24,6 +29,7 @@ import com.nongyu.appplus.design.NongyuTheme
 import com.nongyu.appplus.profile.data.DemoProfileHolder
 import com.nongyu.appplus.profile.logic.StemGrowth
 import com.nongyu.appplus.profile.model.ProfileSnapshot
+import kotlin.math.roundToInt
 
 /** 茎的线宽（dp）。维护者「线条加粗」：8dp。 */
 private const val STEM_WIDTH_DP = 8f
@@ -31,45 +37,74 @@ private const val STEM_WIDTH_DP = 8f
 /** 果实半径（dp）。与 [StemGrowth.FRUIT_RADIUS_DP] 一致。 */
 private const val FRUIT_RADIUS_DP_UI = StemGrowth.FRUIT_RADIUS_DP
 
-/** 文字与果实之间的水平间隙（dp）。 */
-private const val TEXT_GAP_DP = 12f
+/** 胶囊/文字与果实之间的水平间隙（dp）。 */
+private const val TEXT_GAP_DP = 14f
+
+/** 左侧安全边距（dp），防止超长专业名贴死屏幕左边缘。 */
+private const val LEFT_SAFE_MARGIN_DP = 20f
 
 /**
- * 第 1~2 步：开页「茎」+ 4 颗绑定用户信息的果实。
+ * 第 1~4 步：开页「茎」+ 4 颗绑定用户信息的果实（视觉打磨版）。
  *
- * 视觉（维护者 2026-11-27 多轮修订后定稿）：
- * - 茎：真圆弧，起点=底部星云球心，最右点距右边缘 5~15px，终点贴左、距顶 1/5；
- * - 线宽 8dp，黄绿 #8BC34A；
- * - 4 颗黄色果实沿茎按 y 等差排列，往茎内侧偏移 14dp，茎长到位置时变大显现；
- * - **每颗果实绑定一条用户信息**（姓名 / 班级 / 学号 / 专业），果实出现时
- *   对应文字出现在果实**左侧**，与果实同步显现。
- *
- * 驱动：单条显式 [Animatable]，只驱动茎的扫角；果实缩放与文字透明度都由该进度推导，
- * 三者永远同步。进度只在 draw 阶段读，不触发父级重组。
+ * 视觉（维护者 2026-11-27~30 修订）：
+ * - 茎：真圆弧，起点=底部星云球心，最右点距右边缘 10px，终点贴左、距顶 1/5；
+ *   底端品牌绿 → 向上过渡到嫩黄绿的柔和渐变 + 极淡柔光底层，带植物呼吸感；
+ * - 4 颗暖黄果实沿茎按 y 等差排列、向圆心内偏 14dp，带暖光径向渐变 + 高光 + 柔和阴影，
+ *   茎长过位置时带轻微弹性（EaseOutBack）弹出；
+ * - **信息层级**：
+ *   - 第 1 颗（姓名）：大字主标题（28sp Bold），醒目聚焦；
+ *   - 第 2~4 颗（班级 / 学号 / 专业）：轻质白底细描边胶囊，上方小号淡色标签 + 主体文字，
+ *     随对应果实同步浮现并带轻微向右滑入。
  */
 @Composable
 fun ProfileStem(
     modifier: Modifier = Modifier,
     /** 星云球直径（已乘 uiScale），用于定位起点。 */
     orbSize: Dp,
+    uiScale: Float = 1f,
+    /** 真实画像快照（来自 ProfileStore / `/identity/me`）；为空时才回落 debug demo。 */
+    profile: ProfileSnapshot? = null,
     durationMillis: Int = 1400,
 ) {
     val colors = NongyuTheme.colors
     val progress = remember { Animatable(0f) }
     val textMeasurer = rememberTextMeasurer()
-    // debug 源集提供演示画像；release 无 demo，显示占位「—」。
-    val profile: ProfileSnapshot? = DemoProfileHolder.demo
+    // 优先使用真实画像快照；仅当真实快照完全为空且 debug demo 开启时回落 demo。
+    val effectiveProfile: ProfileSnapshot? = remember(profile) {
+        com.nongyu.appplus.profile.logic.ProfileFields.demoFallback(
+            real = profile,
+            demo = DemoProfileHolder.demo,
+            enabled = DemoProfileHolder.enabled,
+        )
+    }
 
     LaunchedEffect(Unit) {
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = durationMillis, easing = LinearEasing),
+            animationSpec = tween(durationMillis = durationMillis, easing = FastOutSlowInEasing),
         )
     }
 
-    val textStyle = TextStyle(
-        fontSize = 17.sp,
+    val nameStyle = TextStyle(
+        fontSize = (28f * uiScale).sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (1.5f * uiScale).sp,
+        color = colors.surface.colorText,
+    )
+    val labelStyle = TextStyle(
+        fontSize = (11f * uiScale).sp,
         fontWeight = FontWeight.Medium,
+        letterSpacing = (0.8f * uiScale).sp,
+        color = colors.brand.colorBrand.copy(alpha = 0.78f),
+    )
+    val valueStyle = TextStyle(
+        fontSize = (18f * uiScale).sp,
+        fontWeight = FontWeight.SemiBold,
+        color = colors.surface.colorText,
+    )
+    val longValueStyle = TextStyle(
+        fontSize = (16f * uiScale).sp,
+        fontWeight = FontWeight.SemiBold,
         color = colors.surface.colorText,
     )
 
@@ -106,21 +141,52 @@ fun ProfileStem(
         if (growth <= 0f) return@Canvas
         val sweepNow = total * growth
 
-        // 茎（黄绿真圆弧）
+        val arcTopLeft = Offset(cx - r, cy - r)
+        val arcSize = Size(r * 2f, r * 2f)
+        val stemWidthPx = STEM_WIDTH_DP.dp.toPx()
+        val sweepSigned = if (ccw) -sweepNow else sweepNow
+
+        // 茎底层极淡柔光（增加空间层次，不抢主体）
         drawArc(
-            color = colors.brand.colorBrandFresh,
+            color = colors.brand.colorBrandFresh.copy(alpha = 0.16f),
             startAngle = startDeg,
-            sweepAngle = if (ccw) -sweepNow else sweepNow,
+            sweepAngle = sweepSigned,
             useCenter = false,
-            topLeft = Offset(cx - r, cy - r),
-            size = Size(r * 2f, r * 2f),
-            style = Stroke(width = STEM_WIDTH_DP.dp.toPx(), cap = StrokeCap.Round),
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = Stroke(width = stemWidthPx * 2.1f, cap = StrokeCap.Round),
         )
 
-        // 果实 + 绑定文字
-        val fruitRadiusPx = FRUIT_RADIUS_DP_UI.dp.toPx()
+        // 茎主体：底部从星云球品牌绿过渡到中上段嫩黄绿，柔和自然
+        val stemBrush = Brush.linearGradient(
+            colors = listOf(
+                colors.brand.colorBrand.copy(alpha = 0.85f),
+                colors.brand.colorBrandFresh,
+                Color(0xFFAAD86B),
+            ),
+            start = Offset(startX, startY),
+            end = Offset(0f, endY),
+        )
+        drawArc(
+            brush = stemBrush,
+            startAngle = startDeg,
+            sweepAngle = sweepSigned,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = Stroke(width = stemWidthPx, cap = StrokeCap.Round),
+        )
+
+        // 果实 + 绑定信息卡片/标题
+        val fruitRadiusPx = FRUIT_RADIUS_DP_UI.dp.toPx() * uiScale
         val insetPx = StemGrowth.FRUIT_INWARD_INSET_DP.dp.toPx()
-        val gapPx = TEXT_GAP_DP.dp.toPx()
+        val gapPx = TEXT_GAP_DP.dp.toPx() * uiScale
+        val leftSafePx = LEFT_SAFE_MARGIN_DP.dp.toPx()
+        val pillPadH = 14.dp.toPx() * uiScale
+        val pillPadV = 8.dp.toPx() * uiScale
+        val pillRadius = 16.dp.toPx() * uiScale
+        val labelGap = 2.dp.toPx() * uiScale
+        val slideOffsetPx = 12.dp.toPx() * uiScale
         val topY = endY
         val bottomY = startY
 
@@ -130,8 +196,10 @@ fun ProfileStem(
                 ?: continue
             val fAngle = StemGrowth.angleOf(cx, cy, fx, fy)
             val fProgress = StemGrowth.progressOfAngle(startDeg, total, ccw, fAngle)
-            val scale = StemGrowth.fruitScaleAt(growth, fProgress)
-            if (scale <= 0f) continue
+            val linearScale = StemGrowth.fruitScaleAt(growth, fProgress)
+            if (linearScale <= 0f) continue
+
+            val popScale = StemGrowth.fruitPopScale(linearScale)
 
             // 沿半径朝圆心内偏，避开右边缘裁切
             val toCenterX = cx - fx
@@ -139,27 +207,152 @@ fun ProfileStem(
             val len = kotlin.math.hypot(toCenterX, toCenterY).takeIf { it > 0f }
             val fruitX = fx + (if (len != null) toCenterX / len * insetPx else 0f)
             val fruitY = fy + (if (len != null) toCenterY / len * insetPx else 0f)
+            val currentR = (fruitRadiusPx * popScale).coerceAtLeast(1f)
 
+            // 1) 果实柔和底影
             drawCircle(
-                color = colors.aiOrb.colorNebulaYellow,
-                radius = fruitRadiusPx * scale,
+                color = Color(0x227A5A1A),
+                radius = currentR * 1.16f,
+                center = Offset(fruitX, fruitY + currentR * 0.18f),
+                alpha = linearScale,
+            )
+
+            // 2) 果实本体：暖光径向渐变（左上受光、右下暖琥珀），告别纯平黄圆
+            val highlightCenter = Offset(fruitX - currentR * 0.30f, fruitY - currentR * 0.30f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFFFF3C4),
+                        colors.aiOrb.colorNebulaYellow,
+                        Color(0xFFD69F3E),
+                    ),
+                    center = highlightCenter,
+                    radius = currentR * 1.55f,
+                ),
+                radius = currentR,
                 center = Offset(fruitX, fruitY),
             )
 
-            // 绑定文字：出现在果实左侧，与果实同步显现
+            // 3) 果实左上角小高光点（温润立体感）
+            drawCircle(
+                color = Color.White.copy(alpha = 0.52f * linearScale),
+                radius = currentR * 0.24f,
+                center = Offset(fruitX - currentR * 0.32f, fruitY - currentR * 0.32f),
+            )
+
+            // 4) 绑定信息：姓名做大标题，班级/学号/专业做轻质胶囊卡片
             if (i < StemGrowth.FRUIT_FIELDS.size) {
                 val field = StemGrowth.FRUIT_FIELDS[i]
-                val text = StemGrowth.valueOf(field, profile)
-                val layout = textMeasurer.measure(text, textStyle)
-                val textX = (fruitX - fruitRadiusPx - gapPx - layout.size.width)
-                    .coerceAtLeast(8f)
-                val textY = fruitY - layout.size.height / 2f
-                drawText(
-                    textLayoutResult = layout,
-                    topLeft = Offset(textX, textY),
-                    color = colors.surface.colorText,
-                    alpha = scale,
-                )
+                val text = StemGrowth.valueOf(field, effectiveProfile)
+                val label = StemGrowth.labelOf(field)
+                val anchorRight = fruitX - fruitRadiusPx - gapPx
+                val maxAvailableW = (anchorRight - leftSafePx).coerceAtLeast(80f)
+                // 随线性进度轻微向右到位（从偏左 12dp 滑向果实侧）
+                val slideX = -(1f - linearScale) * slideOffsetPx
+
+                if (label == null) {
+                    // 姓名：无胶囊，大字粗体直接做整页视觉重心，下方配一条极短的嫩绿装饰细线
+                    val nameLayout = textMeasurer.measure(
+                        text = text,
+                        style = nameStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        constraints = Constraints(maxWidth = maxAvailableW.roundToInt()),
+                    )
+                    val textX = (anchorRight - nameLayout.size.width + slideX).coerceAtLeast(leftSafePx)
+                    val textY = fruitY - nameLayout.size.height / 2f
+                    drawText(
+                        textLayoutResult = nameLayout,
+                        topLeft = Offset(textX, textY),
+                        alpha = linearScale,
+                    )
+                    // 姓名下方轻盈的短装饰条
+                    val accentW = (nameLayout.size.width * 0.42f).coerceIn(24.dp.toPx(), 48.dp.toPx())
+                    val accentH = 3.dp.toPx() * uiScale
+                    drawRoundRect(
+                        color = colors.brand.colorBrandFresh.copy(alpha = 0.65f * linearScale),
+                        topLeft = Offset(
+                            x = textX + nameLayout.size.width - accentW,
+                            y = textY + nameLayout.size.height + 4.dp.toPx() * uiScale,
+                        ),
+                        size = Size(accentW, accentH),
+                        cornerRadius = CornerRadius(accentH / 2f, accentH / 2f),
+                    )
+                } else {
+                    // 班级 / 学号 / 专业：轻白底 + 细淡绿描边胶囊，上方小标签 + 下方主值
+                    val innerMaxW = (maxAvailableW - pillPadH * 2f).coerceAtLeast(60f).roundToInt()
+                    val labelLayout = textMeasurer.measure(
+                        text = label,
+                        style = labelStyle,
+                        maxLines = 1,
+                    )
+                    var valLayout = textMeasurer.measure(
+                        text = text,
+                        style = valueStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        constraints = Constraints(maxWidth = innerMaxW),
+                    )
+                    // 超长字段（如 10 字专业名）若溢出则自动降一档字号，确保完整展示不截断
+                    if (valLayout.hasVisualOverflow) {
+                        valLayout = textMeasurer.measure(
+                            text = text,
+                            style = longValueStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            constraints = Constraints(maxWidth = innerMaxW),
+                        )
+                    }
+
+                    val contentW = maxOf(labelLayout.size.width, valLayout.size.width).toFloat()
+                    val contentH = labelLayout.size.height + labelGap + valLayout.size.height
+                    val pillW = contentW + pillPadH * 2f
+                    val pillH = contentH + pillPadV * 2f
+                    val pillLeft = (anchorRight - pillW + slideX).coerceAtLeast(leftSafePx)
+                    val pillTop = fruitY - pillH / 2f
+
+                    // 胶囊极淡阴影
+                    drawRoundRect(
+                        color = colors.brand.colorBrand.copy(alpha = 0.06f * linearScale),
+                        topLeft = Offset(pillLeft, pillTop + 2.dp.toPx()),
+                        size = Size(pillW, pillH),
+                        cornerRadius = CornerRadius(pillRadius, pillRadius),
+                    )
+                    // 胶囊白底
+                    drawRoundRect(
+                        color = colors.surface.colorCard.copy(alpha = 0.94f * linearScale),
+                        topLeft = Offset(pillLeft, pillTop),
+                        size = Size(pillW, pillH),
+                        cornerRadius = CornerRadius(pillRadius, pillRadius),
+                    )
+                    // 胶囊细描边
+                    drawRoundRect(
+                        color = colors.surface.colorOutline.copy(alpha = 0.85f * linearScale),
+                        topLeft = Offset(pillLeft, pillTop),
+                        size = Size(pillW, pillH),
+                        cornerRadius = CornerRadius(pillRadius, pillRadius),
+                        style = Stroke(width = 1.dp.toPx()),
+                    )
+
+                    // 标签与主值右对齐（贴近右侧果实，视觉连贯）
+                    val contentRight = pillLeft + pillW - pillPadH
+                    drawText(
+                        textLayoutResult = labelLayout,
+                        topLeft = Offset(
+                            x = contentRight - labelLayout.size.width,
+                            y = pillTop + pillPadV,
+                        ),
+                        alpha = linearScale,
+                    )
+                    drawText(
+                        textLayoutResult = valLayout,
+                        topLeft = Offset(
+                            x = contentRight - valLayout.size.width,
+                            y = pillTop + pillPadV + labelLayout.size.height + labelGap,
+                        ),
+                        alpha = linearScale,
+                    )
+                }
             }
         }
     }

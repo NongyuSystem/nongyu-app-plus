@@ -103,6 +103,10 @@ import com.nongyu.appplus.timetable.ui.WeekEditDialog
 import com.nongyu.appplus.timetable.ui.LocationNavDialog
 import com.nongyu.appplus.timetable.ui.TimetableScreen
 import com.nongyu.appplus.profile.ui.ProfileStem
+import com.nongyu.appplus.profile.model.ProfileSnapshot
+import com.nongyu.appplus.net.NetHolder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 主框架与导航壳。
@@ -131,6 +135,19 @@ fun MainShell() {
 
     // 详见 docs/specs/界面层.md §8.5 状态与副作用 / 为何课程详情状态必须提升到 Shell
     var detailCourse by remember { mutableStateOf<CourseEntry?>(null) }
+
+    // 画像缓存快照：先读本地 ProfileStore，切到「个人」Tab 时若仍缺关键字段（姓名/班级/专业），
+    // 再经唯一 /me 出口（NongyuGateWay.me()，成功自动合并落盘）拉取一次并重读缓存。
+    var profileSnapshot by remember { mutableStateOf<ProfileSnapshot?>(null) }
+    val profileStore = remember { NetHolder.profileStore(context.applicationContext) }
+    LaunchedEffect(selectedTab) {
+        val cached = withContext(Dispatchers.IO) { profileStore.read() }
+        profileSnapshot = cached
+        if (selectedTab == 3 && (cached == null || !cached.hasMeResponse || cached.major.isNullOrBlank())) {
+            withContext(Dispatchers.IO) { NetHolder.api(context.applicationContext).me() }
+            profileSnapshot = withContext(Dispatchers.IO) { profileStore.read() }
+        }
+    }
 
     // 详情卡形态（简介 / 详情），拖横杠在两者间吸附。每次打开卡片回到简介态。
     var detailStage by remember { mutableStateOf(DetailStage.Brief) }
@@ -411,7 +428,12 @@ fun MainShell() {
             // 后续步骤（中段圆形 → 圆变头像 → 右上角小果实、左上角二维码、右下拉按钮）
             // 逐个装机确认后再加，见 AGENTS.md 的「UI 实施纪律」。
             if (selectedTab == 3) {
-                ProfileStem(modifier = Modifier.fillMaxSize(), orbSize = orbSize)
+                ProfileStem(
+                    modifier = Modifier.fillMaxSize(),
+                    orbSize = orbSize,
+                    uiScale = uiScale,
+                    profile = profileSnapshot,
+                )
             }
 
             // 【输入态】维护者定义「除输入框外所有区域都是空白」。
