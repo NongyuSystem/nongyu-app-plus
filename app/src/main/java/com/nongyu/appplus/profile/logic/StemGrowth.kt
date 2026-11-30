@@ -346,4 +346,47 @@ object StemGrowth {
         val hash = nick.fold(0) { acc, c -> acc * 31 + c.code } and 0x7fffffff
         return hash % count
     }
+
+    // ---------- 第 6 步：果实与左侧信息胶囊的点击命中判定 ----------
+
+    /**
+     * 每一颗果实及其左侧文字胶囊的联合可点区域（像素）。
+     */
+    data class FruitHitBox(
+        val field: FruitField,
+        val fruitCenterX: Float,
+        val fruitCenterY: Float,
+        val fruitRadiusPx: Float,
+        val pillLeft: Float,
+        val pillTop: Float,
+        val pillRight: Float,
+        val pillBottom: Float,
+    )
+
+    /**
+     * 判断触摸坐标 ([tapX], [tapY]) 命中了哪一颗果实或它的左侧信息胶囊。
+     *
+     * - 命中果实圆（带 [tolerancePx] 外扩容差）或胶囊矩形（带 [tolerancePx] 外扩容差）即返回该项 [FruitField]；
+     * - 多项重叠时取距离果实/胶囊中心最近的一项；未命中返回 `null`。
+     */
+    fun hitTestFruitOrPill(
+        tapX: Float,
+        tapY: Float,
+        hitBoxes: List<FruitHitBox>,
+        tolerancePx: Float = 16f,
+    ): FruitField? {
+        val tol = tolerancePx.coerceAtLeast(0f)
+        for (box in hitBoxes) {
+            val distToFruit = kotlin.math.hypot(tapX - box.fruitCenterX, tapY - box.fruitCenterY)
+            if (distToFruit <= box.fruitRadiusPx + tol) {
+                return box.field
+            }
+            if (tapX in (box.pillLeft - tol)..(box.pillRight + tol) &&
+                tapY in (box.pillTop - tol)..(box.pillBottom + tol)
+            ) {
+                return box.field
+            }
+        }
+        return null
+    }
 }

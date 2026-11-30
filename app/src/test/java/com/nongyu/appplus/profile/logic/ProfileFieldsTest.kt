@@ -134,6 +134,16 @@ class ProfileFieldsTest {
         )
     }
 
+    @Test
+    fun `果实字段可一对一映射为详情卡字段模型`() {
+        val item = ProfileFields.toFieldItem(StemGrowth.FruitField.STUDENT_NO, full)
+        assertEquals(ProfileFieldKey.STUDENT_NO, item.key)
+        assertEquals("学号", item.label)
+        assertEquals("20260001", item.value)
+        assertEquals("学号详情", ProfileFields.detailTitleOf(item))
+        assertEquals("已复制学号", ProfileFields.copyToastOf(item))
+    }
+
     // ---------- 详情拖拽退出 ----------
 
     @Test
