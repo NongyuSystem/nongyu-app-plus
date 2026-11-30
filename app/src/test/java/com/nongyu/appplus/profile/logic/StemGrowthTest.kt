@@ -264,4 +264,43 @@ class StemGrowthTest {
         assertFalse("缺省昵称绝不能包含学号", fallback.contains("202502204"))
         assertEquals("农屿用户", fallback)
     }
+
+    @Test
+    fun `点击果实圆或左侧信息胶囊均可命中对应字段，空白处返回 null`() {
+        val boxes = listOf(
+            StemGrowth.FruitHitBox(
+                field = StemGrowth.FruitField.NAME,
+                fruitCenterX = 950f,
+                fruitCenterY = 660f,
+                fruitRadiusPx = 88f,
+                pillLeft = 580f,
+                pillTop = 600f,
+                pillRight = 830f,
+                pillBottom = 720f,
+            ),
+            StemGrowth.FruitHitBox(
+                field = StemGrowth.FruitField.STUDENT_NO,
+                fruitCenterX = 1015f,
+                fruitCenterY = 1230f,
+                fruitRadiusPx = 55f,
+                pillLeft = 630f,
+                pillTop = 1170f,
+                pillRight = 935f,
+                pillBottom = 1290f,
+            ),
+        )
+
+        // 点第 1 颗头像果实中心
+        assertEquals(
+            StemGrowth.FruitField.NAME,
+            StemGrowth.hitTestFruitOrPill(950f, 660f, boxes),
+        )
+        // 点学号胶囊内部
+        assertEquals(
+            StemGrowth.FruitField.STUDENT_NO,
+            StemGrowth.hitTestFruitOrPill(750f, 1230f, boxes),
+        )
+        // 点左上空白区
+        assertNull(StemGrowth.hitTestFruitOrPill(120f, 300f, boxes))
+    }
 }

@@ -32,6 +32,26 @@ object ProfileFields {
     fun fieldByKey(fields: List<ProfileFieldItem>, key: ProfileFieldKey): ProfileFieldItem? =
         fields.firstOrNull { it.key == key }
 
+    /**
+     * 将茎上的第 `1..4` 颗果实字段映射为画像字段详情卡的模型。
+     */
+    fun toFieldItem(
+        fruitField: StemGrowth.FruitField,
+        profile: ProfileSnapshot?,
+    ): ProfileFieldItem {
+        val key = when (fruitField) {
+            StemGrowth.FruitField.NAME -> ProfileFieldKey.NAME
+            StemGrowth.FruitField.CLASS_NAME -> ProfileFieldKey.CLASS_NAME
+            StemGrowth.FruitField.STUDENT_NO -> ProfileFieldKey.STUDENT_NO
+            StemGrowth.FruitField.MAJOR -> ProfileFieldKey.MAJOR
+        }
+        return ProfileFieldItem(
+            key = key,
+            label = labelOf(key),
+            value = StemGrowth.valueOf(fruitField, profile),
+        )
+    }
+
     /** 从画像快照抽出可上卡的字段，跳过 null / 空 / 纯空白值。 */
     fun of(profile: ProfileSnapshot?): List<ProfileFieldItem> {
         if (profile == null) return emptyList()
