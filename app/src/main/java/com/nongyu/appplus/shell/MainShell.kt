@@ -31,17 +31,8 @@ import androidx.compose.ui.unit.sp
 import com.nongyu.appplus.design.NongyuAppPlusTheme
 import com.nongyu.appplus.design.NongyuTheme
 import com.nongyu.appplus.design.uiScaleFor
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
-import com.nongyu.appplus.profile.logic.FieldBackdropLogic
 import com.nongyu.appplus.profile.model.ProfileFieldItem
-import com.nongyu.appplus.profile.ui.ProfileFieldBackdrop
-import com.nongyu.appplus.profile.ui.ProfileStem
-import com.nongyu.appplus.profile.ui.ProfileSunToggleHotspot
-import com.nongyu.appplus.profile.ui.ProfileWeatherBadge
-import com.nongyu.appplus.profile.ui.rememberProfileWeatherSnapshot
-import com.nongyu.appplus.profile.ui.rememberResolvedProfileBackdrop
+import com.nongyu.appplus.profile.ui.ProfileHome
 import com.nongyu.appplus.settings.ui.SETTINGS_GEAR_DEGREES
 import com.nongyu.appplus.shell.bar.ShellBottomBar
 import com.nongyu.appplus.shell.content.ShellContentArea
@@ -104,21 +95,8 @@ fun MainShell() {
         if (selectedTab != com.nongyu.appplus.shell.state.PROFILE_TAB) detailProfileField = null
     }
 
-    // ---- 画像快照与个人页昼夜/天气/开场动画 ----
+    // ---- 个人画像快照 ----
     val profileSnapshot = rememberProfileSnapshot(selectedTab)
-    val weatherSnapshot = rememberProfileWeatherSnapshot(selectedTab)
-    val customProfileBackdrop = rememberResolvedProfileBackdrop()
-    var profileNightMode by rememberSaveable { mutableStateOf(false) }
-    val profileIntroProgress = remember { Animatable(0f) }
-    LaunchedEffect(selectedTab) {
-        if (selectedTab == com.nongyu.appplus.shell.state.PROFILE_TAB) {
-            profileIntroProgress.snapTo(0f)
-            profileIntroProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 2400, easing = LinearEasing),
-            )
-        }
-    }
 
     // ---- 各状态持有者 ----
     val scheduleForm = rememberScheduleFormState()
@@ -246,45 +224,21 @@ fun MainShell() {
             onIntent = ::applyIntent,
             onExitInputMode = { mode = OrbMode.Idle },
             profile = {
-                val orbSize = scaledDp(78.dp, uiScale)
-                val introP = profileIntroProgress.value
-                Box(modifier = Modifier.fillMaxSize()) {
-                    ProfileFieldBackdrop(
-                        orbSize = orbSize,
-                        weather = weatherSnapshot.weather,
-                        isNight = profileNightMode,
-                        introProgress = introP,
-                        customBackdrop = customProfileBackdrop,
-                        uiScale = uiScale,
-                    )
-                    ProfileStem(
-                        modifier = Modifier.fillMaxSize(),
-                        orbSize = orbSize,
-                        uiScale = uiScale,
-                        profile = profileSnapshot,
-                        growthOverride = FieldBackdropLogic.stemGrowthAt(introP),
-                        isNight = profileNightMode,
-                        onFieldClick = { clickedField ->
-                            if (detailProfileField?.key == clickedField.key && !barMorph.isCollapsing) {
-                                collapseDetail()
-                            } else {
-                                detailCourse = null
-                                detailProfileField = clickedField
-                                barMorph.isCollapsing = false
-                            }
-                        },
-                    )
-                    ProfileWeatherBadge(
-                        snapshot = weatherSnapshot,
-                        isNight = profileNightMode,
-                        uiScale = uiScale,
-                    )
-                    ProfileSunToggleHotspot(
-                        isNight = profileNightMode,
-                        onToggle = { profileNightMode = !profileNightMode },
-                        uiScale = uiScale,
-                    )
-                }
+                ProfileHome(
+                    selectedTab = selectedTab,
+                    orbSize = scaledDp(78.dp, uiScale),
+                    uiScale = uiScale,
+                    profileSnapshot = profileSnapshot,
+                    onFieldClick = { clickedField ->
+                        if (detailProfileField?.key == clickedField.key && !barMorph.isCollapsing) {
+                            collapseDetail()
+                        } else {
+                            detailCourse = null
+                            detailProfileField = clickedField
+                            barMorph.isCollapsing = false
+                        }
+                    },
+                )
             },
         )
 
