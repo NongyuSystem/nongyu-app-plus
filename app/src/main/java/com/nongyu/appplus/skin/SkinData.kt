@@ -111,6 +111,8 @@ data class ResourcePayload(
      * 项才会进这张表 —— 逐资源回落，ADR-0005 Q5=A。
      */
     val iconImages: Map<NavIconKey, String> = emptyMap(),
+    /** 个人主页田野背景覆盖图（包内位图路径）。`null` = 使用内置田野天气绘制。 */
+    val profileBackdrop: String? = null,
     val meta: PayloadMeta,
 ) {
     /** 取某个图标的线宽系数，缺失则回落 [fallback]（逐资源回落，ADR-0005 Q5=A）。 */

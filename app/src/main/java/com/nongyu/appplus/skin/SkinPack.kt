@@ -63,6 +63,7 @@ data class SkinPackManifest(
      * 防止夹带未校验文件）。
      */
     val iconImages: Map<NavIconKey, String> = emptyMap(),
+    val profileBackdrop: String? = null,
     val warnings: List<String> = emptyList(),
 ) {
 
@@ -306,6 +307,7 @@ data class LoadedResources(
     val meta: PayloadMeta,
     /** 图标名 → 包内位图相对路径（ADR-0009）。空表 = 全部走内置几何绘制。 */
     val iconImages: Map<NavIconKey, String> = emptyMap(),
+    val profileBackdrop: String? = null,
     val warnings: List<String> = emptyList(),
 ) {
     /** 组装成皮肤数据源要的资源段。字体取不到时是 [SkinFont.SystemDefault]，两条路径一致。 */
@@ -313,6 +315,7 @@ data class LoadedResources(
         iconStrokes = iconStrokes,
         font = fontFileName?.let { SkinFont.FromPack(it) } ?: SkinFont.SystemDefault,
         iconImages = iconImages,
+        profileBackdrop = profileBackdrop,
         meta = meta,
     )
 
@@ -400,6 +403,7 @@ object SkinPackPlanner {
             // 图标位图（ADR-0009）：合法性已在 parseMap 挡过，这里原样带出；
             // 渲染层逐图标取用，缺失/解码失败回落内置几何。
             iconImages = manifest.iconImages,
+            profileBackdrop = manifest.profileBackdrop,
             warnings = warnings,
         )
     }

@@ -129,6 +129,9 @@ object SkinManifestParser {
             entries = entries,
             signature = signature,
             iconImages = images,
+            profileBackdrop = raw.profileBackdrop?.takeIf { rel ->
+                entries.any { it.path == rel }
+            },
             warnings = warnings,
         )
     }
@@ -201,6 +204,9 @@ object SkinManifestParser {
                         }
                     }
                 },
+                profileBackdrop = payload?.optString("profileBackdrop", "")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() },
                 format = format,
             ),
         )
@@ -254,5 +260,7 @@ data class ManifestRaw(
     val entries: List<SkinPackEntry>?,
     /** 图标名 → 包内位图相对路径（ADR-0009）。`null` = 未声明该段。 */
     val iconImages: Map<String, String>? = null,
+    /** 个人主页自定义背景相对路径。`null` = 未声明。 */
+    val profileBackdrop: String? = null,
     val format: ManifestFormat = ManifestFormat.FLAT,
 )
