@@ -1,9 +1,11 @@
 package com.nongyu.appplus.profile.ui
 
 import android.Manifest
+import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,10 +20,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nongyu.appplus.skin.LocalSkinResolution
 import com.nongyu.appplus.net.NetHolder
 import com.nongyu.appplus.profile.data.CampusLocationProvider
 import com.nongyu.appplus.profile.data.ProfileWeatherRepository
@@ -79,13 +84,24 @@ fun rememberProfileWeatherSnapshot(selectedTab: Int): ProfileWeatherSnapshot {
     return snapshot
 }
 
-/** 个人页左上角轻量化校区与天气胶囊，日夜模式自适应底色。 */
+/** 从当前皮肤包资源解析个人主页背景图；无覆盖时返回 null（回落内置田野天空）。 */
+@Composable
+fun rememberResolvedProfileBackdrop(): ImageBitmap? {
+    val path = LocalSkinResolution.current.resourcePayload().profileBackdrop
+    return remember(path) {
+        if (path.isNullOrBlank()) null
+        else runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
+    }
+}
+
+/** 个人页左上角轻量化校区与天气胶囊，日夜模式自适应底色，支持点击切换预览天气。 */
 @Composable
 fun ProfileWeatherBadge(
     snapshot: ProfileWeatherSnapshot,
     isNight: Boolean,
     uiScale: Float,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
 ) {
     val bgColor = if (isNight) Color(0x66182A44) else Color(0x99FFFFFF)
     val textColor = if (isNight) Color(0xFFEAF2FA) else Color(0xFF1F382C)
@@ -94,6 +110,7 @@ fun ProfileWeatherBadge(
             .padding(top = (46f * uiScale).dp, start = (18f * uiScale).dp)
             .clip(RoundedCornerShape((16f * uiScale).dp))
             .background(bgColor)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = (12f * uiScale).dp, vertical = (6f * uiScale).dp),
     ) {
         Text(
