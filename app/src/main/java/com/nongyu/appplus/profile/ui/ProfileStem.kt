@@ -78,6 +78,10 @@ fun ProfileStem(
     profile: ProfileSnapshot? = null,
     /** 点击某颗果实或其左侧文字胶囊时回调对应字段。 */
     onFieldClick: ((com.nongyu.appplus.profile.model.ProfileFieldItem) -> Unit)? = null,
+    /** 可选外部生长进度覆盖（用于与太阳开场动画第 3 阶段同步）；为 null 时内部自驱动。 */
+    growthOverride: Float? = null,
+    /** 夜间模式下将无胶囊的主标题适配为月光白。 */
+    isNight: Boolean = false,
     durationMillis: Int = 1400,
 ) {
     val context = LocalContext.current
@@ -101,24 +105,26 @@ fun ProfileStem(
     }
     val hitBoxes = remember { mutableStateListOf<StemGrowth.FruitHitBox>() }
 
-    LaunchedEffect(Unit) {
-        progress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = durationMillis, easing = FastOutSlowInEasing),
-        )
+    LaunchedEffect(growthOverride == null) {
+        if (growthOverride == null) {
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = durationMillis, easing = FastOutSlowInEasing),
+            )
+        }
     }
 
     val nicknameTitleStyle = TextStyle(
         fontSize = (24f * uiScale).sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (0.8f * uiScale).sp,
-        color = colors.surface.colorText,
+        color = if (isNight) Color(0xFFF3F6F4) else colors.surface.colorText,
     )
     val realNameSubStyle = TextStyle(
         fontSize = (14f * uiScale).sp,
         fontWeight = FontWeight.Medium,
         letterSpacing = (1.2f * uiScale).sp,
-        color = colors.brand.colorBrand.copy(alpha = 0.86f),
+        color = if (isNight) Color(0xFFA3E3C2) else colors.brand.colorBrand.copy(alpha = 0.86f),
     )
     val labelStyle = TextStyle(
         fontSize = (11f * uiScale).sp,
@@ -191,7 +197,7 @@ fun ProfileStem(
         val ccw = ccwToRight <= sweepCcw
         val total = if (ccw) sweepCcw else sweepCw
 
-        val growth = StemGrowth.clampProgress(progress.value)
+        val growth = StemGrowth.clampProgress(growthOverride ?: progress.value)
         if (growth <= 0f) return@Canvas
         val sweepNow = total * growth
 
