@@ -88,6 +88,39 @@ class SessionInvalidRulesTest {
         )
     }
 
+    // ---------- 天气域（2026-12-01）：需 Bearer，401 与 identity 同语义 ----------
+
+    @Test
+    fun `weather 域的 session_expired 401 清登录态`() {
+        val r = d("/weather", 401, ApiErrorCode.SESSION_EXPIRED)
+        assertEquals(SessionInvalidRules.Decision.CLEAR_SESSION, r)
+        assertTrue(SessionInvalidRules.shouldClearSession(r))
+    }
+
+    @Test
+    fun `weather 域的 unauthorized 401 清登录态`() {
+        assertEquals(
+            SessionInvalidRules.Decision.CLEAR_SESSION,
+            d("/weather", 401, ApiErrorCode.UNAUTHORIZED),
+        )
+    }
+
+    @Test
+    fun `weather 域 503 auth_unavailable 不清登录态`() {
+        assertEquals(
+            SessionInvalidRules.Decision.KEEP_SESSION_RETRYABLE,
+            d("/weather", 503, ApiErrorCode.AUTH_UNAVAILABLE),
+        )
+    }
+
+    @Test
+    fun `weather 域非法校区 404 not_found 不清登录态`() {
+        assertEquals(
+            SessionInvalidRules.Decision.KEEP_SESSION_UNKNOWN,
+            d("/weather", 404, ApiErrorCode.NOT_FOUND),
+        )
+    }
+
     // ---------- 兜底保守 ----------
 
     @Test
