@@ -3,6 +3,7 @@ package com.nongyu.appplus.shell.bar
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import com.nongyu.appplus.timetable.data.MOCK_COURSES
 import com.nongyu.appplus.timetable.model.CourseEntry
 import com.nongyu.appplus.timetable.ui.CourseDetailContent
@@ -70,6 +71,7 @@ fun DetailCardContent(
     onDragStart: () -> Unit,
     onDragDelta: (Float) -> Unit,
     onDragEnd: () -> Unit,
+    onMeasureHeights: (briefDp: Dp?, fullDp: Dp?) -> Unit = { _, _ -> },
 ) {
     CourseDetailContent(
         course = course,
@@ -109,6 +111,7 @@ fun DetailCardContent(
             onDragDelta(deltaDp)
         },
         onHandleDragEnd = { onDragEnd() },
+        onMeasureHeights = onMeasureHeights,
         // 见类注释第 1 条：这里刻意不挂消费点击的 clickable。
         modifier = Modifier.fillMaxSize(),
     )
