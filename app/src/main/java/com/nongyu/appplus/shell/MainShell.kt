@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.nongyu.appplus.design.NongyuAppPlusTheme
 import com.nongyu.appplus.design.NongyuTheme
 import com.nongyu.appplus.design.uiScaleFor
+import com.nongyu.appplus.profile.model.ProfileFieldItem
 import com.nongyu.appplus.profile.ui.ProfileStem
 import com.nongyu.appplus.settings.ui.SETTINGS_GEAR_DEGREES
 import com.nongyu.appplus.shell.bar.ShellBottomBar
@@ -84,8 +85,15 @@ fun MainShell() {
     var mode by rememberSaveable { mutableStateOf(OrbMode.Idle) }
     var inputText by rememberSaveable { mutableStateOf("") }
 
-    // 详见 docs/specs/界面层.md §8.5：课程详情状态必须提升到 Shell（卡片住在底栏里）
+    // 详见 docs/specs/界面层.md §8.5：课程详情与画像字段详情状态提升到 Shell（共用底栏 BarMode.Detail）
     var detailCourse by remember { mutableStateOf<CourseEntry?>(null) }
+    var detailProfileField by remember { mutableStateOf<ProfileFieldItem?>(null) }
+
+    // 切换 Tab 时关闭另一页残留的详情卡
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != TIMETABLE_TAB) detailCourse = null
+        if (selectedTab != com.nongyu.appplus.shell.state.PROFILE_TAB) detailProfileField = null
+    }
 
     // ---- 画像快照：切到「个人」Tab 且缺关键字段时，经唯一 /me 出口拉一次 ----
     val profileSnapshot = rememberProfileSnapshot(selectedTab)
@@ -109,15 +117,16 @@ fun MainShell() {
     val (iconStrokes, iconImages) = rememberResolvedNavIcons()
 
     // 形态推导提前到 BoxWithConstraints 之前：内容区空白点击分层与球溶解都依赖它。
+    val hasActiveDetail = detailCourse != null || detailProfileField != null
     val barMode = deriveBarMode(
         addingSchedule = scheduleForm.adding,
         scheduleDetailId = scheduleForm.detailId,
-        hasDetailCourse = detailCourse != null,
+        hasDetailCourse = hasActiveDetail,
         orbMode = mode,
     )
     val orbState = rememberOrbShellState(mode, barMode)
 
-    // 退出激活态：返回键优先，其次再次点按。
+    // 退出激活态或收起底栏详情卡：返回键优先
     BackHandler(enabled = mode != OrbMode.Idle) { mode = OrbMode.Idle }
 
     BoxWithConstraints(
@@ -138,12 +147,15 @@ fun MainShell() {
         )
         val barMorph = rememberBarMorphState(
             barMode = barMode,
-            detailKey = detailCourse?.id,
+            detailKey = detailCourse?.id ?: detailProfileField?.key,
             navHeight = scaledDp(62.dp, uiScale),
             navCorner = scaledDp(20.dp, uiScale),
             cardCorner = scaledDp(26.dp, uiScale),
             barMetrics = barMetrics,
-            onCollapseFinished = { detailCourse = null },
+            onCollapseFinished = {
+                detailCourse = null
+                detailProfileField = null
+            },
         )
 
         /** 「更新课表」的唯一实现（住在 shell/state/UpdateTimetableState，含限流与防连点）。 */
@@ -155,7 +167,11 @@ fun MainShell() {
         )
 
         fun collapseDetail() {
-            barMorph.requestCollapse(hasActiveDetail = detailCourse != null)
+            barMorph.requestCollapse(hasActiveDetail = hasActiveDetail)
+        }
+
+        BackHandler(enabled = hasActiveDetail && mode == OrbMode.Idle) {
+            collapseDetail()
         }
 
         /** 点击意图落地：判定在 `shell/intent/CardIntent.kt`（纯函数、可测），这里只写状态。 */
@@ -212,6 +228,15 @@ fun MainShell() {
                     orbSize = scaledDp(78.dp, uiScale),
                     uiScale = uiScale,
                     profile = profileSnapshot,
+                    onFieldClick = { clickedField ->
+                        if (detailProfileField?.key == clickedField.key && !barMorph.isCollapsing) {
+                            collapseDetail()
+                        } else {
+                            detailCourse = null
+                            detailProfileField = clickedField
+                            barMorph.isCollapsing = false
+                        }
+                    },
                 )
             },
         )
@@ -230,6 +255,8 @@ fun MainShell() {
             barMode = barMode,
             barMorph = barMorph,
             detailCourse = detailCourse,
+            detailProfileField = detailProfileField,
+            profileSnapshot = profileSnapshot,
             detailState = detailState,
             scheduleForm = scheduleForm,
             orbState = orbState,
@@ -248,7 +275,10 @@ fun MainShell() {
             onTabSelected = { selectedTab = it },
             onCollapse = ::collapseDetail,
             // 详情卡「立即退出」：不走收拢动画，只清数据（与原版 onDismiss 一致）
-            onDismissImmediately = { detailCourse = null },
+            onDismissImmediately = {
+                detailCourse = null
+                detailProfileField = null
+            },
             onCancelCollapse = { barMorph.isCollapsing = false },
             onWeekEdit = { dialogToggles.weekEdit = true },
             onLocationEdit = { dialogToggles.locationEdit = true },

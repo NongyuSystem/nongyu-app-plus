@@ -86,13 +86,11 @@ fun ProfileFieldDetailContent(
         }
     }
 
+    // 注意：不要在此处再挂消费点击的 clickable（底栏容器 MorphingBottomBar 已经消费点击，
+    // 见 docs/specs/界面层.md §8.1 C / §8.3 D）。
     Column(
         modifier = modifier
             .fillMaxSize()
-            .clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() },
-            ) { /* 消费卡片内部点击，防止穿透到底层退出遮罩 */ }
             .padding(horizontal = s(18.dp), vertical = s(4.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

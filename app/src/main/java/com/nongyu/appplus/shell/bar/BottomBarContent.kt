@@ -1,13 +1,22 @@
 package com.nongyu.appplus.shell.bar
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import com.nongyu.appplus.shell.geometry.shellDp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.nongyu.appplus.design.showTextToast
+import com.nongyu.appplus.profile.data.DemoProfileHolder
+import com.nongyu.appplus.profile.logic.ProfileFields
+import com.nongyu.appplus.profile.model.ProfileFieldItem
+import com.nongyu.appplus.profile.model.ProfileSnapshot
+import com.nongyu.appplus.profile.ui.ProfileFieldDetailContent
 import com.nongyu.appplus.shell.model.BarMode
 import com.nongyu.appplus.shell.orb.OrbShellState
 import com.nongyu.appplus.shell.state.BarMorphState
@@ -30,6 +39,8 @@ fun ShellBottomBar(
     barMode: BarMode,
     barMorph: BarMorphState,
     detailCourse: CourseEntry?,
+    detailProfileField: ProfileFieldItem? = null,
+    profileSnapshot: ProfileSnapshot? = null,
     detailState: CourseDetailState,
     scheduleForm: ScheduleFormState,
     orbState: OrbShellState,
@@ -64,6 +75,8 @@ fun ShellBottomBar(
             showing = showing,
             barMorph = barMorph,
             detailCourse = detailCourse,
+            detailProfileField = detailProfileField,
+            profileSnapshot = profileSnapshot,
             detailState = detailState,
             scheduleForm = scheduleForm,
             inputText = inputText,
@@ -109,6 +122,8 @@ fun BottomBarContent(
     showing: BarMode,
     barMorph: BarMorphState,
     detailCourse: CourseEntry?,
+    detailProfileField: ProfileFieldItem? = null,
+    profileSnapshot: ProfileSnapshot? = null,
     detailState: CourseDetailState,
     scheduleForm: ScheduleFormState,
     inputText: String,
@@ -164,8 +179,9 @@ fun BottomBarContent(
 
         BarMode.Detail -> {
             val course = detailCourse
+            val profileField = detailProfileField
+            val context = LocalContext.current
             if (course != null) {
-                val context = LocalContext.current
                 DetailCardContent(
                     course = course,
                     detailStage = barMorph.detailStage,
@@ -199,6 +215,38 @@ fun BottomBarContent(
                     onDragStart = { barMorph.onDragStart() },
                     onDragDelta = { deltaDp -> barMorph.onDragDelta(deltaDp) },
                     onDragEnd = { barMorph.onDragEnd(allowDeleteStage = true) },
+                )
+            } else if (profileField != null) {
+                val effectiveProfile = remember(profileSnapshot) {
+                    ProfileFields.demoFallback(
+                        real = profileSnapshot,
+                        demo = DemoProfileHolder.demo,
+                        enabled = DemoProfileHolder.enabled,
+                    )
+                }
+                val nowEpochSeconds = remember(profileField, effectiveProfile) {
+                    System.currentTimeMillis() / 1000L
+                }
+                ProfileFieldDetailContent(
+                    field = profileField,
+                    profile = effectiveProfile,
+                    uiScale = uiScale,
+                    expandProgress = barMorph.expandProgress,
+                    collapsing = barMorph.isCollapsing,
+                    nowEpochSeconds = nowEpochSeconds,
+                    onCopyField = { item ->
+                        val toast = ProfileFields.copyToastOf(item)
+                        if (toast != null) {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText(item.label, item.value))
+                            showTextToast(context, toast, uiScale = uiScale)
+                        }
+                    },
+                    onHandleDrag = { deltaDp ->
+                        barMorph.onDragStart()
+                        barMorph.onDragDelta(deltaDp)
+                    },
+                    onHandleDragEnd = { barMorph.onDragEnd(allowDeleteStage = false) },
                 )
             }
         }
