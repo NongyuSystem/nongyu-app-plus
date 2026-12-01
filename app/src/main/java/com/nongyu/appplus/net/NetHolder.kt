@@ -189,6 +189,20 @@ object NetHolder {
     }
 
     /**
+     * 校区天气查询（后端 `internal/extras/weather/`，2026-12-01 新增）。
+     *
+     * **需 Bearer**（后端挂在 sessionGroup），与 [api] / [cache] 共享同一个 Retrofit
+     * 与拦截器，401 由既有失效分流统一处理。独立入口，不并入 [NongyuGateWay]。
+     * 惰性装配：首次调用才建 client，不在冷启动路径上。
+     */
+    fun weather(context: Context): com.nongyu.appplus.net.api.WeatherApi {
+        val r = retrofitRef ?: synchronized(this) {
+            retrofitRef ?: buildRetrofit(context.applicationContext).also { retrofitRef = it }
+        }
+        return r.create(com.nongyu.appplus.net.api.WeatherApi::class.java)
+    }
+
+    /**
      * 高德密钥池（后端 `internal/apikey/`）。**需 Bearer**。
      *
      * ⚠️ 返回的是明文 Key，调用方**不要落盘、不要打日志**。

@@ -42,11 +42,17 @@ object SessionInvalidRules {
      * `#52` 的表里写的 `/presence` 是简写，真实路径是 `/school/presence`
      * （`presence.Register` 挂在 `/school` 下）。若顺序写反，presence 规则永远命不中 ——
      * 行为上恰好不致命（落到「未匹配 → 不清登录态」也是对的），但那属于碰巧对，不能留。
+     *
+     * `/weather`（2026-12-01）与三域平级、路径不重叠，放最后即可；
+     * 它需 Bearer，401 与 identity 同语义（清登录态），不与 school 的教务会话失效混。
      */
     private val PREFIXES_LONGEST_FIRST: List<String> = listOf(
         "/school/presence",
         "/school/",
         "/identity/",
+        // 天气查询（2026-12-01）：挂在 sessionGroup 需 Bearer，401 与 identity 同语义
+        // ——App 会话真的失效，应清登录态。单独列出，避免落进「未匹配 → 不清」的保守默认。
+        "/weather",
     )
 
     /**
@@ -80,6 +86,15 @@ object SessionInvalidRules {
             // presence：invalid_presence 既用于 400 也用于 401，两种情况都不代表 App 登录失效。
             // 单独列出来是为了让「为什么 presence 不走 school 那条规则」可见，而不是靠巧合。
             "/school/presence" -> Decision.KEEP_SESSION_UNKNOWN
+
+            // 天气查询：挂在 sessionGroup（ScopeApp + RevocableAuth），
+            // 401 是「App 会话失效」，与 identity 域同语义 —— 清登录态。
+            // 与 school/jiaowu 的 401（上游教务会话失效）区分开，绝不能混。
+            "/weather" -> when {
+                status == 401 && code in SESSION_ENDED_CODES -> Decision.CLEAR_SESSION
+                status == 503 && code == ApiErrorCode.AUTH_UNAVAILABLE -> Decision.KEEP_SESSION_RETRYABLE
+                else -> Decision.KEEP_SESSION_UNKNOWN
+            }
 
             else -> Decision.KEEP_SESSION_UNKNOWN
         }
