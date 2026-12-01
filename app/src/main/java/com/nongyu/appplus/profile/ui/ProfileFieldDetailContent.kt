@@ -20,14 +20,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,12 +70,32 @@ fun ProfileFieldDetailContent(
     onCopyField: (ProfileFieldItem) -> Unit,
     onHandleDrag: (deltaDp: Float) -> Unit,
     onHandleDragEnd: () -> Unit,
+    onMeasureHeights: (briefDp: Dp?, fullDp: Dp?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val colors = NongyuTheme.colors
     val density = LocalDensity.current
     fun s(dp: Dp): Dp = (dp.value * uiScale).dp
     fun t(size: Float): TextUnit = (size * uiScale).sp
+
+    var headerHeightPx by remember(field.key) { mutableIntStateOf(0) }
+    var briefRowHeightPx by remember(field.key) { mutableIntStateOf(0) }
+    var fullContentHeightPx by remember(field.key) { mutableIntStateOf(0) }
+    LaunchedEffect(headerHeightPx, briefRowHeightPx, fullContentHeightPx, uiScale) {
+        if (headerHeightPx <= 0) return@LaunchedEffect
+        val outerVerticalPadDp = 14f * uiScale // top 4dp + bottom 10dp
+        val briefDp = if (briefRowHeightPx > 0) {
+            with(density) { (headerHeightPx + briefRowHeightPx).toDp() } + outerVerticalPadDp.dp
+        } else {
+            null
+        }
+        val fullDp = if (fullContentHeightPx > 0) {
+            with(density) { (headerHeightPx + fullContentHeightPx).toDp() } + (outerVerticalPadDp + 6f * uiScale).dp
+        } else {
+            null
+        }
+        onMeasureHeights(briefDp, fullDp)
+    }
 
     val exitFade = if (collapsing) 0f else 1f
     val briefProgress = ((1f - expandProgress) * exitFade).coerceIn(0f, 1f)
@@ -91,74 +118,102 @@ fun ProfileFieldDetailContent(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = s(18.dp), vertical = s(4.dp)),
+            .padding(start = s(18.dp), end = s(18.dp), top = s(4.dp), bottom = s(10.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // ---- 顶部可拖拽横杠（命中区 56×18，视觉 40×4，与课表详情卡完全同构） ----
-        Box(
+        Column(
             modifier = Modifier
-                .width(s(56.dp))
-                .height(s(18.dp))
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures(
-                        onVerticalDrag = { _, dy -> onHandleDrag(-dy / density.density) },
-                        onDragEnd = onHandleDragEnd,
-                        onDragCancel = onHandleDragEnd,
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(
+                        constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
                     )
+                    if (headerHeightPx != placeable.height) {
+                        headerHeightPx = placeable.height
+                    }
+                    layout(placeable.width, placeable.height) {
+                        placeable.placeRelative(0, 0)
+                    }
                 },
-            contentAlignment = Alignment.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // ---- 顶部可拖拽横杠（命中区 56×18，视觉 40×4，与课表详情卡完全同构） ----
             Box(
                 modifier = Modifier
-                    .width(s(40.dp))
-                    .height(s(4.dp))
-                    .clip(RoundedCornerShape(s(2.dp)))
-                    .background(colors.surface.colorOutline.copy(alpha = 0.55f)),
+                    .width(s(56.dp))
+                    .height(s(18.dp))
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onVerticalDrag = { _, dy -> onHandleDrag(-dy / density.density) },
+                            onDragEnd = onHandleDragEnd,
+                            onDragCancel = onHandleDragEnd,
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(s(40.dp))
+                        .height(s(4.dp))
+                        .clip(RoundedCornerShape(s(2.dp)))
+                        .background(colors.surface.colorOutline.copy(alpha = 0.55f)),
+                )
+            }
+
+            Spacer(Modifier.height(s(2.dp)))
+
+            // ---- 标题行（如「学号详情」「专业详情」「姓名详情」）+ 副标（昵称 / 学院 · 年级） ----
+            Text(
+                text = title,
+                color = colors.surface.colorText,
+                fontSize = t(15f),
+                lineHeight = t(18f),
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
+            Spacer(Modifier.height(s(2.dp)))
+            val subLine = remember(field.key, profile, nickname, remainingLabel) {
+                buildList {
+                    if (field.key == ProfileFieldKey.NAME) {
+                        add("昵称：$nickname")
+                    }
+                    profile?.college?.takeIf { it.isNotBlank() }?.let { add(it) }
+                    profile?.grade?.takeIf { it.isNotBlank() }?.let { add("${it}级") }
+                    remainingLabel?.let { add(it) }
+                }.joinToString(" · ").ifEmpty { "上滑查看完整学籍档案 · 下拉收起" }
+            }
+            Text(
+                text = subLine,
+                color = colors.brand.colorBrand,
+                fontSize = t(9.5f),
+                lineHeight = t(12f),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(Modifier.height(s(8.dp)))
         }
-
-        Spacer(Modifier.height(s(2.dp)))
-
-        // ---- 标题行（如「学号详情」「专业详情」「姓名详情」）+ 副标（昵称 / 学院 · 年级） ----
-        Text(
-            text = title,
-            color = colors.surface.colorText,
-            fontSize = t(15f),
-            lineHeight = t(18f),
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(s(2.dp)))
-        val subLine = remember(field.key, profile, nickname, remainingLabel) {
-            buildList {
-                if (field.key == ProfileFieldKey.NAME) {
-                    add("昵称：$nickname")
-                }
-                profile?.college?.takeIf { it.isNotBlank() }?.let { add(it) }
-                profile?.grade?.takeIf { it.isNotBlank() }?.let { add("${it}级") }
-                remainingLabel?.let { add(it) }
-            }.joinToString(" · ").ifEmpty { "上滑查看完整学籍档案 · 下拉收起" }
-        }
-        Text(
-            text = subLine,
-            color = colors.brand.colorBrand,
-            fontSize = t(9.5f),
-            lineHeight = t(12f),
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
-
-        Spacer(Modifier.height(s(8.dp)))
 
         // ---- 简介态：当前点击字段完整值 + 一键复制胶囊按钮 ----
         if (briefProgress > 0.01f) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(
+                            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
+                        )
+                        if (briefRowHeightPx != placeable.height) {
+                            briefRowHeightPx = placeable.height
+                        }
+                        layout(placeable.width, placeable.height) {
+                            placeable.placeRelative(0, 0)
+                        }
+                    }
                     .graphicsLayer {
                         alpha = briefProgress
                         translationY = -(1f - briefProgress) * 12f * density.density
@@ -170,7 +225,7 @@ fun ProfileFieldDetailContent(
                         color = colors.surface.colorOutline.copy(alpha = 0.85f),
                         shape = RoundedCornerShape(s(14.dp)),
                     )
-                    .padding(horizontal = s(14.dp), vertical = s(10.dp)),
+                    .padding(horizontal = s(14.dp), vertical = s(8.dp)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -218,80 +273,88 @@ fun ProfileFieldDetailContent(
 
         // ---- 详情态（上滑横杠展开）：完整学籍档案 K-V 列表，每项可单独复制 ----
         if (detailProgress > 0.01f) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
                     .graphicsLayer {
                         alpha = detailProgress
                         translationY = (1f - detailProgress) * 16f * density.density
                     }
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(s(6.dp)),
             ) {
-                allFields.forEach { item ->
-                    val isSelected = item.key == field.key
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(s(12.dp)))
-                            .background(
-                                if (isSelected) {
-                                    colors.brand.colorBrandMuted.copy(alpha = 0.55f)
-                                } else {
-                                    colors.surface.colorCard
-                                },
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) {
-                                    colors.brand.colorBrandFresh.copy(alpha = 0.85f)
-                                } else {
-                                    colors.surface.colorOutline.copy(alpha = 0.7f)
-                                },
-                                shape = RoundedCornerShape(s(12.dp)),
-                            )
-                            .padding(horizontal = s(12.dp), vertical = s(8.dp)),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = item.label,
-                            color = colors.brand.colorBrand,
-                            fontSize = t(11.5f),
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.width(s(48.dp)),
-                        )
-                        Text(
-                            text = item.value,
-                            color = colors.surface.colorText,
-                            fontSize = t(13.5f),
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { fullContentHeightPx = it.height }
+                        .padding(bottom = s(6.dp)),
+                    verticalArrangement = Arrangement.spacedBy(s(6.dp)),
+                ) {
+                    allFields.forEach { item ->
+                        val isSelected = item.key == field.key
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = s(8.dp)),
-                        )
-                        if (ProfileFields.isCopyable(item)) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(s(999.dp)))
-                                    .background(
-                                        if (isSelected) {
-                                            colors.brand.colorBrand
-                                        } else {
-                                            colors.brand.colorBrandMuted
-                                        },
-                                    )
-                                    .clickable { onCopyField(item) }
-                                    .padding(horizontal = s(10.dp), vertical = s(4.dp)),
-                            ) {
-                                Text(
-                                    text = "复制",
-                                    color = if (isSelected) Color.White else colors.brand.colorBrand,
-                                    fontSize = t(10.5f),
-                                    fontWeight = FontWeight.SemiBold,
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(s(12.dp)))
+                                .background(
+                                    if (isSelected) {
+                                        colors.brand.colorBrandMuted.copy(alpha = 0.55f)
+                                    } else {
+                                        colors.surface.colorCard
+                                    },
                                 )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSelected) {
+                                        colors.brand.colorBrandFresh.copy(alpha = 0.85f)
+                                    } else {
+                                        colors.surface.colorOutline.copy(alpha = 0.7f)
+                                    },
+                                    shape = RoundedCornerShape(s(12.dp)),
+                                )
+                                .padding(horizontal = s(12.dp), vertical = s(8.dp)),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = item.label,
+                                color = colors.brand.colorBrand,
+                                fontSize = t(11.5f),
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.width(s(48.dp)),
+                            )
+                            Text(
+                                text = item.value,
+                                color = colors.surface.colorText,
+                                fontSize = t(13.5f),
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = s(8.dp)),
+                            )
+                            if (ProfileFields.isCopyable(item)) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(s(999.dp)))
+                                        .background(
+                                            if (isSelected) {
+                                                colors.brand.colorBrand
+                                            } else {
+                                                colors.brand.colorBrandMuted
+                                            },
+                                        )
+                                        .clickable { onCopyField(item) }
+                                        .padding(horizontal = s(10.dp), vertical = s(4.dp)),
+                                ) {
+                                    Text(
+                                        text = "复制",
+                                        color = if (isSelected) Color.White else colors.brand.colorBrand,
+                                        fontSize = t(10.5f),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                             }
                         }
                     }
