@@ -215,6 +215,9 @@ fun BottomBarContent(
                     onDragStart = { barMorph.onDragStart() },
                     onDragDelta = { deltaDp -> barMorph.onDragDelta(deltaDp) },
                     onDragEnd = { barMorph.onDragEnd(allowDeleteStage = true) },
+                    onMeasureHeights = { briefDp, fullDp ->
+                        barMorph.updateDynamicHeights(briefDp, fullDp)
+                    },
                 )
             } else if (profileField != null) {
                 val effectiveProfile = remember(profileSnapshot) {
@@ -247,6 +250,9 @@ fun BottomBarContent(
                         barMorph.onDragDelta(deltaDp)
                     },
                     onHandleDragEnd = { barMorph.onDragEnd(allowDeleteStage = false) },
+                    onMeasureHeights = { briefDp, fullDp ->
+                        barMorph.updateDynamicHeights(briefDp, fullDp)
+                    },
                 )
             }
         }

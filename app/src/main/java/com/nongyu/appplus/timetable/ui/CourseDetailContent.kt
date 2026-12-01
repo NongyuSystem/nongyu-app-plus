@@ -21,7 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,7 +32,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -107,12 +112,32 @@ fun CourseDetailContent(
     /** 打开导航占位子窗体。 */
     onLocationNav: () -> Unit,
     otherSlots: List<CourseEntry> = emptyList(),
+    onMeasureHeights: (briefDp: Dp?, fullDp: Dp?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val colors = NongyuTheme.colors
     val density = LocalDensity.current
     fun s(dp: Dp): Dp = (dp.value * uiScale).dp
     fun t(size: Float): androidx.compose.ui.unit.TextUnit = (size * uiScale).sp
+
+    var headerHeightPx by remember(course.id) { mutableIntStateOf(0) }
+    var briefRowHeightPx by remember(course.id) { mutableIntStateOf(0) }
+    var fullContentHeightPx by remember(course.id) { mutableIntStateOf(0) }
+    LaunchedEffect(headerHeightPx, briefRowHeightPx, fullContentHeightPx, uiScale) {
+        if (headerHeightPx <= 0) return@LaunchedEffect
+        val outerVerticalPadDp = 14f * uiScale // top 4dp + bottom 10dp
+        val briefDp = if (briefRowHeightPx > 0) {
+            with(density) { (headerHeightPx + briefRowHeightPx).toDp() } + outerVerticalPadDp.dp
+        } else {
+            null
+        }
+        val fullDp = if (fullContentHeightPx > 0) {
+            with(density) { (headerHeightPx + fullContentHeightPx).toDp() } + outerVerticalPadDp.dp
+        } else {
+            null
+        }
+        onMeasureHeights(briefDp, fullDp)
+    }
 
     Column(
         modifier = modifier
@@ -128,56 +153,73 @@ fun CourseDetailContent(
                 indication = null,
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
             ) { /* 只消费，不动作 */ }
-            .padding(horizontal = s(18.dp), vertical = s(4.dp)),
+            .padding(start = s(18.dp), end = s(18.dp), top = s(4.dp), bottom = s(10.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // ---- 可拖拽的横杠（命中区 56×18，视觉 40×4）----
-        Box(
+        Column(
             modifier = Modifier
-                .width(s(56.dp))
-                .height(s(18.dp))
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures(
-                        onVerticalDrag = { _, dy -> onHandleDrag(-dy / density.density) },
-                        onDragEnd = onHandleDragEnd,
-                        onDragCancel = onHandleDragEnd,
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(
+                        constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
                     )
+                    if (headerHeightPx != placeable.height) {
+                        headerHeightPx = placeable.height
+                    }
+                    layout(placeable.width, placeable.height) {
+                        placeable.placeRelative(0, 0)
+                    }
                 },
-            contentAlignment = Alignment.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // ---- 可拖拽的横杠（命中区 56×18，视觉 40×4）----
             Box(
                 modifier = Modifier
-                    .width(s(40.dp))
-                    .height(s(4.dp))
-                    .clip(RoundedCornerShape(s(2.dp)))
-                    .background(colors.surface.colorOutline.copy(alpha = 0.55f)),
+                    .width(s(56.dp))
+                    .height(s(18.dp))
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onVerticalDrag = { _, dy -> onHandleDrag(-dy / density.density) },
+                            onDragEnd = onHandleDragEnd,
+                            onDragCancel = onHandleDragEnd,
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(s(40.dp))
+                        .height(s(4.dp))
+                        .clip(RoundedCornerShape(s(2.dp)))
+                        .background(colors.surface.colorOutline.copy(alpha = 0.55f)),
+                )
+            }
+
+            Spacer(Modifier.height(s(4.dp)))
+
+            // ---- 课名 ----
+            Text(
+                text = course.name,
+                color = colors.surface.colorText,
+                fontSize = t(15f),
+                lineHeight = t(18f),
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
+            Spacer(Modifier.height(s(2.dp)))
+            Text(
+                text = timeLine(course),
+                color = colors.brand.colorBrand,
+                fontSize = t(9.5f),
+                lineHeight = t(12f),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(s(8.dp)))
         }
-
-        Spacer(Modifier.height(s(4.dp)))
-
-        // ---- 课名 ----
-        Text(
-            text = course.name,
-            color = colors.surface.colorText,
-            fontSize = t(15f),
-            lineHeight = t(18f),
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(s(2.dp)))
-        Text(
-            text = timeLine(course),
-            color = colors.brand.colorBrand,
-            fontSize = t(9.5f),
-            lineHeight = t(12f),
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(s(8.dp)))
 
         // ---- 形态切换：全部由 expandProgress 驱动（跟随高度的弹簧动画逐帧变化）----
         //
@@ -198,6 +240,17 @@ fun CourseDetailContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(
+                            constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
+                        )
+                        if (briefRowHeightPx != placeable.height) {
+                            briefRowHeightPx = placeable.height
+                        }
+                        layout(placeable.width, placeable.height) {
+                            placeable.placeRelative(0, 0)
+                        }
+                    }
                     .graphicsLayer {
                         alpha = briefProgress
                         translationY = -(1f - briefProgress) * 12f * density.density
@@ -216,7 +269,7 @@ fun CourseDetailContent(
         }
 
         if (detailProgress > 0.01f) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     // 占满剩余高度但不强制撑高：否则内容按全高测量，
@@ -229,6 +282,11 @@ fun CourseDetailContent(
                         translationY = (1f - detailProgress) * 28f * density.density
                     },
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { fullContentHeightPx = it.height },
+                ) {
                 KeyValueRow("地点", location, uiScale, onClick = onLocationEdit) {
                     LocationNavButton(uiScale, onLocationNav)
                 }
@@ -275,6 +333,8 @@ fun CourseDetailContent(
                 Spacer(Modifier.height(s(6.dp)))
                 StagedSlideIn(progress = expandProgress, threshold = 0.74f, density = density) {
                     NoteSection(note, onNoteChange, uiScale)
+                }
+                Spacer(Modifier.height(s(6.dp)))
                 }
             }
         }

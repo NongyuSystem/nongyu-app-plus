@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.nongyu.appplus.shell.geometry.BarMetrics
 import com.nongyu.appplus.shell.geometry.DetailSnap
 import com.nongyu.appplus.shell.geometry.barTargetHeight
@@ -69,6 +70,18 @@ class BarMorphState internal constructor(
     var barCorner by mutableStateOf(navHeight)
         internal set
 
+    /** 动态实测的简介态目标高度（null 时回落 [barMetrics.brief]）。 */
+    var dynamicBriefHeight by mutableStateOf<Dp?>(null)
+        internal set
+
+    /** 动态实测的详情态目标高度（null 时回落 [barMetrics.full]）。 */
+    var dynamicFullHeight by mutableStateOf<Dp?>(null)
+        internal set
+
+    /** 允许卡片上升的最大高度（由壳按屏幕可用高度注入）。 */
+    var maxCardHeight by mutableStateOf(560.dp)
+        internal set
+
     /**
      * 简介态 → 详情态的归一化展开进度（`0f..1f`）。
      * 内容层据此驱动「简介胶囊淡出 + 详情 K-V 滑入」的分帧插值。
@@ -82,6 +95,26 @@ class BarMorphState internal constructor(
         detailDragDp = 0f
         isDragging = false
         isCollapsing = false
+        dynamicBriefHeight = null
+        dynamicFullHeight = null
+    }
+
+    /** 由详情卡内容实测后上报简介态/详情态自然高度，避免固定写死导致底部裁切。 */
+    fun updateDynamicHeights(briefDp: Dp?, fullDp: Dp?) {
+        if (briefDp != null) {
+            val clampedBrief = briefDp.value.coerceIn(navHeight.value, maxCardHeight.value).dp
+            if (dynamicBriefHeight != clampedBrief) {
+                dynamicBriefHeight = clampedBrief
+            }
+        }
+        if (fullDp != null) {
+            val minFull = (dynamicBriefHeight ?: barMetrics.brief).value
+            val maxFull = maxCardHeight.value.coerceAtLeast(minFull)
+            val clampedFull = fullDp.value.coerceIn(minFull, maxFull).dp
+            if (dynamicFullHeight != clampedFull) {
+                dynamicFullHeight = clampedFull
+            }
+        }
     }
 
     /** 触发统一的退出收拢动画（点空白、拖到底、返回键均调用此方法）。 */
@@ -154,12 +187,14 @@ fun rememberBarMorphState(
     navCorner: Dp,
     cardCorner: Dp,
     barMetrics: BarMetrics,
+    maxCardHeight: Dp = 560.dp,
     onCollapseFinished: () -> Unit,
 ): BarMorphState {
     val density = LocalDensity.current
     val state = remember(barMetrics, navHeight) {
         BarMorphState(barMetrics = barMetrics, navHeight = navHeight)
     }
+    state.maxCardHeight = maxCardHeight
 
     // 打开或切换详情目标时自动复位到简介态
     LaunchedEffect(detailKey) {
@@ -168,20 +203,33 @@ fun rememberBarMorphState(
         }
     }
 
+    val effectiveBrief = state.dynamicBriefHeight ?: barMetrics.brief
+    val effectiveFull = state.dynamicFullHeight ?: barMetrics.full
+    val effectiveFullDelete = if (state.dynamicFullHeight != null) {
+        (effectiveFull.value + 44f).coerceAtMost(maxCardHeight.value.coerceAtLeast(effectiveFull.value)).dp
+    } else {
+        barMetrics.fullDelete
+    }
+    val effectiveMetrics = barMetrics.copy(
+        brief = effectiveBrief,
+        full = effectiveFull,
+        fullDelete = effectiveFullDelete,
+    )
+
     val targetDetailHeight = barTargetHeight(
         barMode = barMode,
         isCollapsing = state.isCollapsing,
         detailStage = state.detailStage,
         dragDp = state.detailDragDp,
-        metrics = barMetrics,
+        metrics = effectiveMetrics,
         navHeight = navHeight,
     )
 
     val targetPx = with(density) { targetDetailHeight.toPx() }
     val barHeightPx = remember { Animatable(with(density) { navHeight.toPx() }) }
 
-    // 形态切换 / 吸附 / 退出收拢：走弹簧动画（拖拽中除外）
-    LaunchedEffect(barMode, state.isCollapsing, state.detailStage, state.isDragging) {
+    // 形态切换 / 吸附 / 退出收拢 / 动态高度更新：走弹簧动画（拖拽中除外）
+    LaunchedEffect(barMode, state.isCollapsing, state.detailStage, state.isDragging, targetPx) {
         if (!state.isDragging) {
             barHeightPx.animateTo(
                 targetValue = targetPx,
@@ -206,8 +254,8 @@ fun rememberBarMorphState(
 
     state.barHeight = with(density) { barHeightPx.value.toDp() }
     state.expandProgress = with(density) {
-        val briefPx = barMetrics.brief.toPx()
-        val fullPx = barMetrics.full.toPx()
+        val briefPx = effectiveBrief.toPx()
+        val fullPx = effectiveFull.toPx().coerceAtLeast(briefPx + 1f)
         ((barHeightPx.value - briefPx) / (fullPx - briefPx)).coerceIn(0f, 1f)
     }
 

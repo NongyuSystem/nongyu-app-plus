@@ -157,11 +157,11 @@ fun MainShell() {
         // 浮层（设置面板 / 时间条 / 底栏）直接读它换算 dp，不必层层传 s()
         CompositionLocalProvider(LocalUiScale provides uiScale) {
 
-        // 详情卡三档高度：简介 128 / 详情 340 / 详情+删除 384（多出删除按钮一行 44dp）。
+        // 详情卡三档高度：简介 146 / 详情 380 / 详情+删除 424（留足底部安全边距）。
         val barMetrics = BarMetrics(
-            brief = scaledDp(128.dp, uiScale),
-            full = scaledDp(340.dp, uiScale),
-            fullDelete = scaledDp(384.dp, uiScale),
+            brief = scaledDp(146.dp, uiScale),
+            full = scaledDp(380.dp, uiScale),
+            fullDelete = scaledDp(424.dp, uiScale),
             addSchedule = scaledDp(392.dp, uiScale),
             scheduleDetail = scaledDp(210.dp, uiScale),
         )
@@ -172,6 +172,7 @@ fun MainShell() {
             navCorner = scaledDp(20.dp, uiScale),
             cardCorner = scaledDp(26.dp, uiScale),
             barMetrics = barMetrics,
+            maxCardHeight = maxHeight * 0.72f,
             onCollapseFinished = {
                 detailCourse = null
                 detailProfileField = null
