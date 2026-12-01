@@ -44,7 +44,15 @@ object NetConfig {
     val BASE_URL: String
         get() = if (BuildConfig.DEBUG) DEBUG_BASE_URL else RELEASE_BASE_URL
 
-    private const val DEBUG_BASE_URL: String = "http://127.0.0.1:3000/"
+    /**
+     * debug 后端地址，默认 `127.0.0.1:3000`（配 `adb reverse`）。
+     *
+     * 本机模拟器实例的 `adb reverse` 通道不稳定（注册成功但设备侧连不上），
+     * 可在构建时用 Gradle 属性覆盖成模拟器宿主别名：
+     * `-PdebugBaseUrl=http://10.0.2.2:3000/`
+     * 该地址已包含在 `src/debug/res/xml/network_security_config.xml` 的明文放行清单里。
+     */
+    private val DEBUG_BASE_URL: String get() = BuildConfig.DEBUG_BASE_URL
 
     /** 测试版公网后端。末尾斜杠是 Retrofit 的硬要求，由 UrlBuilder 校验。 */
     private const val RELEASE_BASE_URL: String = "http://103.236.88.53:57979/"
