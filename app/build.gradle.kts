@@ -23,8 +23,9 @@ android {
         // 标注 JSON 收敛为带版本号的 MapDoc 文档；导航窗改上/中/下三段；
         // 修地图 viewport 用写死屏幕尺寸导致的不居中与拖动跳位；
         // 修时间尺因全局 systemBars 避让而整体偏下（改用同一坐标系）。
-        versionCode = 71
-        versionName = "0.0.63test"
+        // v71 → v72：个人主页生长茎与果实、底栏动态高度详情卡、田野天气背景（GPS 校区 + 皮肤覆盖）。
+        versionCode = 72
+        versionName = "0.0.64test"
 
         // 调试期兜底 token（票 #43 Q5=A / 规格 §2.3）。
         // 默认空串：设了才有值，避免把真实 token 写进仓库。
