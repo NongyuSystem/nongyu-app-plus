@@ -5,7 +5,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -172,17 +175,33 @@ fun CourseDetailContent(
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // ---- 可拖拽的横杠（命中区 56×18，视觉 40×4）----
+            // ---- 可拖拽的横杠（命中区 56×18，视觉 40×4，使用 root 坐标防止卡片跟随移动引发抖动） ----
+            var handleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
             Box(
                 modifier = Modifier
                     .width(s(56.dp))
                     .height(s(18.dp))
+                    .onGloballyPositioned { handleCoords = it }
                     .pointerInput(Unit) {
-                        detectVerticalDragGestures(
-                            onVerticalDrag = { _, dy -> onHandleDrag(-dy / density.density) },
-                            onDragEnd = onHandleDragEnd,
-                            onDragCancel = onHandleDragEnd,
-                        )
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var lastRootY = handleCoords?.localToRoot(down.position)?.y ?: down.position.y
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    onHandleDragEnd()
+                                    break
+                                }
+                                val curRootY = handleCoords?.localToRoot(change.position)?.y ?: change.position.y
+                                val dy = curRootY - lastRootY
+                                lastRootY = curRootY
+                                if (kotlin.math.abs(dy) > 0.1f) {
+                                    change.consume()
+                                    onHandleDrag(-dy / density.density)
+                                }
+                            }
+                        }
                     },
                 contentAlignment = Alignment.Center,
             ) {
