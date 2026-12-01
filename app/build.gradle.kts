@@ -48,6 +48,12 @@ android {
             ?: "bm9uZ3l1LWRldi1hcHAtc2lnbi1rZXktdjEtMzJiISE"
         buildConfigField("String", "APP_SIGNING_KEY_ID", "\"$appSigningKeyId\"")
         buildConfigField("String", "APP_SIGNING_KEY_B64", "\"$appSigningKey\"")
+        // debug 后端地址。默认走 adb reverse（127.0.0.1:3000）；
+        // 模拟器实例 reverse 不通时用 -PdebugBaseUrl=http://10.0.2.2:3000/ 覆盖。
+        // 末尾斜杠是 Retrofit 硬要求。
+        val debugBaseUrl = providers.gradleProperty("debugBaseUrl").orNull
+            ?: "http://127.0.0.1:3000/"
+        buildConfigField("String", "DEBUG_BASE_URL", "\"$debugBaseUrl\"")
     }
 
     buildTypes {
