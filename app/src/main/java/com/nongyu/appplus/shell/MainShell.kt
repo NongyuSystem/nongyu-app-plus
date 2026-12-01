@@ -39,6 +39,8 @@ import com.nongyu.appplus.profile.model.ProfileFieldItem
 import com.nongyu.appplus.profile.ui.ProfileFieldBackdrop
 import com.nongyu.appplus.profile.ui.ProfileStem
 import com.nongyu.appplus.profile.ui.ProfileSunToggleHotspot
+import com.nongyu.appplus.profile.ui.ProfileWeatherBadge
+import com.nongyu.appplus.profile.ui.rememberProfileWeatherSnapshot
 import com.nongyu.appplus.settings.ui.SETTINGS_GEAR_DEGREES
 import com.nongyu.appplus.shell.bar.ShellBottomBar
 import com.nongyu.appplus.shell.content.ShellContentArea
@@ -101,8 +103,9 @@ fun MainShell() {
         if (selectedTab != com.nongyu.appplus.shell.state.PROFILE_TAB) detailProfileField = null
     }
 
-    // ---- 画像快照与个人页昼夜/开场动画 ----
+    // ---- 画像快照与个人页昼夜/天气/开场动画 ----
     val profileSnapshot = rememberProfileSnapshot(selectedTab)
+    val weatherSnapshot = rememberProfileWeatherSnapshot(selectedTab)
     var profileNightMode by rememberSaveable { mutableStateOf(false) }
     val profileIntroProgress = remember { Animatable(0f) }
     LaunchedEffect(selectedTab) {
@@ -245,8 +248,14 @@ fun MainShell() {
                 Box(modifier = Modifier.fillMaxSize()) {
                     ProfileFieldBackdrop(
                         orbSize = orbSize,
+                        weather = weatherSnapshot.weather,
                         isNight = profileNightMode,
                         introProgress = introP,
+                        uiScale = uiScale,
+                    )
+                    ProfileWeatherBadge(
+                        snapshot = weatherSnapshot,
+                        isNight = profileNightMode,
                         uiScale = uiScale,
                     )
                     ProfileStem(

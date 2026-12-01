@@ -11,6 +11,10 @@
          真机实测于 2026-11-18（蓝叠 API 33）。属普通权限，无运行时申请。 -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- 启动时 GPS 识别所属校区（雅安/成都温江/都江堰/校外），用于拉取对应校区天气。 -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
     <!-- Android 11+（targetSdk 30 起）的包可见性限制：不声明 <queries> 时
          PackageManager.getLaunchIntentForPackage("com.tencent.mm") 直接返回 null，
          表现为「点跳转微信没任何反应」（且不会抛异常，极难排查）。
