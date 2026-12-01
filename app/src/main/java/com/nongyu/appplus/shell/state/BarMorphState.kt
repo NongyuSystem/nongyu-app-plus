@@ -99,22 +99,35 @@ class BarMorphState internal constructor(
         dynamicFullHeight = null
     }
 
-    /** 由详情卡内容实测后上报简介态/详情态自然高度，避免固定写死导致底部裁切。 */
+    /** 由详情卡内容实测后上报简介态/详情态自然高度；拖拽中冻结，避免拖动期高度变化导致横杠抖动。 */
     fun updateDynamicHeights(briefDp: Dp?, fullDp: Dp?) {
-        if (briefDp != null) {
+        if (isDragging || isCollapsing) return
+        if (briefDp != null && dynamicBriefHeight == null) {
             val clampedBrief = briefDp.value.coerceIn(navHeight.value, maxCardHeight.value).dp
-            if (dynamicBriefHeight != clampedBrief) {
-                dynamicBriefHeight = clampedBrief
-            }
+            dynamicBriefHeight = clampedBrief
         }
-        if (fullDp != null) {
+        if (fullDp != null && dynamicFullHeight == null) {
             val minFull = (dynamicBriefHeight ?: barMetrics.brief).value
             val maxFull = maxCardHeight.value.coerceAtLeast(minFull)
             val clampedFull = fullDp.value.coerceIn(minFull, maxFull).dp
-            if (dynamicFullHeight != clampedFull) {
-                dynamicFullHeight = clampedFull
-            }
+            dynamicFullHeight = clampedFull
         }
+    }
+
+    /** 当前生效的各档高度（优先使用已锁定的动态实测高度，否则回落 [barMetrics]）。 */
+    internal fun effectiveMetrics(): BarMetrics {
+        val effectiveBrief = dynamicBriefHeight ?: barMetrics.brief
+        val effectiveFull = dynamicFullHeight ?: barMetrics.full
+        val effectiveFullDelete = if (dynamicFullHeight != null) {
+            (effectiveFull.value + 44f).coerceAtMost(maxCardHeight.value.coerceAtLeast(effectiveFull.value)).dp
+        } else {
+            barMetrics.fullDelete
+        }
+        return barMetrics.copy(
+            brief = effectiveBrief,
+            full = effectiveFull,
+            fullDelete = effectiveFullDelete,
+        )
     }
 
     /** 触发统一的退出收拢动画（点空白、拖到底、返回键均调用此方法）。 */
@@ -141,7 +154,7 @@ class BarMorphState internal constructor(
      *   （课表课程详情为 `true`，个人主页画像字段详情等两档卡片为 `false`）。
      */
     fun onDragEnd(allowDeleteStage: Boolean = true) {
-        when (val snap = snapDetailStage(detailStage, detailDragDp, barMetrics)) {
+        when (val snap = snapDetailStage(detailStage, detailDragDp, effectiveMetrics())) {
             DetailSnap.Collapse -> isCollapsing = true
             is DetailSnap.To -> {
                 detailStage = if (!allowDeleteStage && snap.stage == DetailStage.FullDelete) {
@@ -203,18 +216,9 @@ fun rememberBarMorphState(
         }
     }
 
-    val effectiveBrief = state.dynamicBriefHeight ?: barMetrics.brief
-    val effectiveFull = state.dynamicFullHeight ?: barMetrics.full
-    val effectiveFullDelete = if (state.dynamicFullHeight != null) {
-        (effectiveFull.value + 44f).coerceAtMost(maxCardHeight.value.coerceAtLeast(effectiveFull.value)).dp
-    } else {
-        barMetrics.fullDelete
-    }
-    val effectiveMetrics = barMetrics.copy(
-        brief = effectiveBrief,
-        full = effectiveFull,
-        fullDelete = effectiveFullDelete,
-    )
+    val effectiveMetrics = state.effectiveMetrics()
+    val effectiveBrief = effectiveMetrics.brief
+    val effectiveFull = effectiveMetrics.full
 
     val targetDetailHeight = barTargetHeight(
         barMode = barMode,
@@ -228,8 +232,8 @@ fun rememberBarMorphState(
     val targetPx = with(density) { targetDetailHeight.toPx() }
     val barHeightPx = remember { Animatable(with(density) { navHeight.toPx() }) }
 
-    // 形态切换 / 吸附 / 退出收拢 / 动态高度更新：走弹簧动画（拖拽中除外）
-    LaunchedEffect(barMode, state.isCollapsing, state.detailStage, state.isDragging, targetPx) {
+    // 形态切换 / 吸附 / 退出收拢：走弹簧动画（拖拽中除外；不把 targetPx 放进 key，避免拖动中触发动画回弹）
+    LaunchedEffect(barMode, state.isCollapsing, state.detailStage, state.isDragging, effectiveBrief, effectiveFull) {
         if (!state.isDragging) {
             barHeightPx.animateTo(
                 targetValue = targetPx,

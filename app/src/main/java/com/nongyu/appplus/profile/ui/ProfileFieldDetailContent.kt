@@ -3,7 +3,10 @@ package com.nongyu.appplus.profile.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -137,17 +141,33 @@ fun ProfileFieldDetailContent(
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // ---- 顶部可拖拽横杠（命中区 56×18，视觉 40×4，与课表详情卡完全同构） ----
+            // ---- 顶部可拖拽横杠（命中区 56×18，视觉 40×4，使用 root 坐标防止卡片跟随移动引发抖动） ----
+            var handleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
             Box(
                 modifier = Modifier
                     .width(s(56.dp))
                     .height(s(18.dp))
+                    .onGloballyPositioned { handleCoords = it }
                     .pointerInput(Unit) {
-                        detectVerticalDragGestures(
-                            onVerticalDrag = { _, dy -> onHandleDrag(-dy / density.density) },
-                            onDragEnd = onHandleDragEnd,
-                            onDragCancel = onHandleDragEnd,
-                        )
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var lastRootY = handleCoords?.localToRoot(down.position)?.y ?: down.position.y
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    onHandleDragEnd()
+                                    break
+                                }
+                                val curRootY = handleCoords?.localToRoot(change.position)?.y ?: change.position.y
+                                val dy = curRootY - lastRootY
+                                lastRootY = curRootY
+                                if (kotlin.math.abs(dy) > 0.1f) {
+                                    change.consume()
+                                    onHandleDrag(-dy / density.density)
+                                }
+                            }
+                        }
                     },
                 contentAlignment = Alignment.Center,
             ) {
