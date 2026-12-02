@@ -227,6 +227,26 @@ object NetHolder {
     }
 
     /**
+     * 「关于农屿」只读接口（后端 `internal/extras/about/`）。需 Bearer。
+     */
+    fun about(context: Context): com.nongyu.appplus.net.api.AboutApi {
+        val r = retrofitRef ?: synchronized(this) {
+            retrofitRef ?: buildRetrofit(context.applicationContext).also { retrofitRef = it }
+        }
+        return r.create(com.nongyu.appplus.net.api.AboutApi::class.java)
+    }
+
+    /**
+     * 应用发布与检查更新（后端 `internal/release/`）。需 Bearer。
+     */
+    fun release(context: Context): com.nongyu.appplus.net.api.ReleaseApi {
+        val r = retrofitRef ?: synchronized(this) {
+            retrofitRef ?: buildRetrofit(context.applicationContext).also { retrofitRef = it }
+        }
+        return r.create(com.nongyu.appplus.net.api.ReleaseApi::class.java)
+    }
+
+    /**
      * 校内信息公告（票 #114，后端 `internal/content/announcement/`）。
      *
      * 三条路由都需 Bearer，与 [api] / [cache] 共享同一个 Retrofit 与拦截器，
