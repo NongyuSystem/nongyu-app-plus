@@ -1,12 +1,12 @@
 package com.nongyu.appplus.settings.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -16,14 +16,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,13 +41,9 @@ import androidx.compose.ui.unit.sp
 import com.nongyu.appplus.R
 import com.nongyu.appplus.design.NongyuTheme
 import com.nongyu.appplus.settings.logic.GearHandoff
-import com.nongyu.appplus.settings.model.SettingsActionEntry
-import com.nongyu.appplus.settings.model.SettingsChoiceEntry
 import com.nongyu.appplus.settings.model.SettingsContent
-import com.nongyu.appplus.settings.model.SettingsEntry
 import com.nongyu.appplus.settings.model.SettingsEntryKey
-import com.nongyu.appplus.settings.model.SettingsSection
-import com.nongyu.appplus.settings.model.SettingsSwitchEntry
+import com.nongyu.appplus.settings.model.SettingsSectionKey
 
 /**
  * 全局设置面板（课表工具条的齿轮入口）。
@@ -81,6 +75,7 @@ import com.nongyu.appplus.settings.model.SettingsSwitchEntry
 @Composable
 fun SettingsPanel(
     content: SettingsContent,
+    sectionKey: SettingsSectionKey,
     uiScale: Float,
     gearSize: Dp,
     gearCenterPx: Offset?,
@@ -97,127 +92,129 @@ fun SettingsPanel(
 
     if (progress <= 0f) return
 
+    BackHandler(enabled = progress > 0f, onBack = onDismiss)
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val density = androidx.compose.ui.platform.LocalDensity.current
         val screenWPx = constraints.maxWidth.toFloat()
 
-        // 面板占屏幕 90%，**贴右边缘**：留空的是左侧 10%
-        // （维护者 2026-11-17 纠正：之前理解反了，空位在左不在右）
-        val panelWidthPx = screenWPx * PANEL_FRACTION
-        // 露出到位时面板左边缘 x = 屏幕宽 - 面板宽 = 屏幕 10%
-        val shownLeftPx = screenWPx - panelWidthPx
-        // 收起时整块滑出屏幕右边缘
+        // 宽度与个人设置页右侧内容区完全一致：左留 20dp+82dp+12dp=114dp，右留 20dp
+        val startMarginDp = 114.dp
+        val endMarginDp = 20.dp
+        val shownLeftPx = with(density) { startMarginDp.toPx() }.coerceAtMost(screenWPx * 0.4f)
+        val panelWidthPx = (screenWPx - shownLeftPx).coerceAtLeast(1f)
         val leftPx = shownLeftPx + panelWidthPx * (1f - progress)
+        val closeSize = s(22.dp)
+        val topGap = 10.dp
+        val bottomClearance = 106.dp
+        val cardHorizPad = 16.dp
+        val cardVertPad = 14.dp
+        val cardBg = colors.surface.colorCard
+        val cardBorder = colors.surface.colorOutline
 
-        // ---- 遮板：铺满全屏，点在面板之外的区域关闭 ----
+        // 挡板：只压暗本层背后的页面内容（因为本浮层位于底栏与星云球之下）
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = SCRIM_ALPHA * progress))
                 .clickable(
-                    // 不要涟漪：这是「点空白处关闭」，不是按钮
                     interactionSource = null,
                     indication = null,
                     onClick = onDismiss,
                 ),
         )
 
-        // ---- 面板本体（压在遮板之上，吃自己的点击） ----
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .offset(x = (leftPx / density.density).dp)
                 .width((panelWidthPx / density.density).dp)
                 .fillMaxHeight()
-                // 只圆左边两角：右边贴着屏幕边缘
-                .clip(RoundedCornerShape(topStart = s(20.dp), bottomStart = s(20.dp)))
-                .background(colors.surface.colorCard)
-                // enabled=false 的 clickable 只吃事件、不触发动作，正是我们要的
-                .clickable(enabled = false) {},
+                .clickable(
+                    interactionSource = null,
+                    indication = null,
+                    onClick = onDismiss,
+                ),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(s(16.dp)),
+                    .padding(end = endMarginDp, bottom = bottomClearance),
             ) {
-                // 标题行：左端预留齿轮位（克隆体最终落这里），右上角关闭 X
-                //
-                // 2026-11-23：维护者反馈「设置按钮与设置页里的图标高度不同」。
-                // 图标本身两边都是 gearSize（16dp），差异来自**行内垂直居中**
-                // 与行高被 18sp 文字 / 22dp 的 X 撑开：
-                // 齿轮只有 16dp，在更高的行里居中后，中心会偏离克隆体终点的计算基准。
-                // 所以把行高**锁定**成 gearSize，并让 X 也在同一高度内居中，
-                // 行内每个元素都按同一个基准垂直居中，克隆体落点才能与之一致。
+                Spacer(modifier = Modifier.height(topGap))
+
+                // 头部圆角矩形：齿轮图标 + 文字「设置」+ 关闭 X，宽度与下方内容区对齐
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = gearSize),
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
+                        .clickable(enabled = false) {}
+                        .padding(horizontal = cardHorizPad, vertical = cardVertPad)
+                        .heightIn(min = maxOf(gearSize, closeSize)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // 齿轮格：固定 gearSize，作为克隆体的落点基准
                     Box(
                         modifier = Modifier.size(gearSize),
                         contentAlignment = Alignment.Center,
-                    ) {}
+                    ) {
+                        if (gearCenterPx == null) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_toolbar_settings),
+                                contentDescription = null,
+                                tint = colors.brand.colorBrand,
+                                modifier = Modifier
+                                    .size(gearSize)
+                                    .rotate(gearRotation),
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.width(s(10.dp)))
                     Text(
                         text = "设置",
                         color = colors.surface.colorText,
                         fontSize = (18f * uiScale).sp,
                         fontWeight = FontWeight.SemiBold,
-                        // 行高锁定成与 gearSize 同量级，避免字体行高把整行撑得更高
-                        style = TextStyle(lineHeight = gearSize.value.sp * uiScale),
+                        style = TextStyle(lineHeight = (18f * uiScale).sp),
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     CloseCross(
-                        size = s(22.dp),
+                        size = closeSize,
                         tint = colors.surface.colorTextSecondary,
                         onClick = onDismiss,
                         uiScale = uiScale,
                     )
                 }
 
-                Spacer(modifier = Modifier.height(s(14.dp)))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                content.sections.forEach { section ->
-                    SectionBlock(
-                        section = section,
-                        uiScale = uiScale,
-                        s = ::s,
-                        onEntryClick = onEntryClick,
-                        onChoiceSelected = onChoiceSelected,
-                    )
-                    Spacer(modifier = Modifier.height(s(14.dp)))
-                }
-
-                if (content.isEmpty) {
-                    Text(
-                        text = "暂无设置项",
-                        color = colors.surface.colorTextSecondary,
-                        fontSize = (13f * uiScale).sp,
-                    )
-                }
+                // 内容区圆角矩形：与个人页「设置」右侧内容卡片完全一致，高度延伸至底栏上方
+                UnifiedSettingsContent(
+                    content = content,
+                    showNavigationRail = false,
+                    onlySectionKey = sectionKey,
+                    uiScale = uiScale,
+                    onEntryClick = onEntryClick,
+                    onChoiceSelected = onChoiceSelected,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clickable(enabled = false) {},
+                )
             }
         }
 
-        // ---- 齿轮克隆体：面板盖住原齿轮之后才接管，并随面板移动到标题行 ----
-        //
-        // 2026-11-23 修四处问题（维护者反馈）：
-        //
-        // ① **出现两个齿轮**：克隆体不能在 progress=0 就画 —— 那时原齿轮还在。
-        //    改为「面板左边缘真正越过原齿轮时」才出现（见 handoffProgress）。
-        // ② **落在原按钮右下角**：上报的坐标已改为图标中心 + 根容器坐标（见 TimetableToolbar），
-        //    与这里克隆体的绘制基准（图标尺寸、根容器）完全一致。
-        // ③ **不转动**：克隆体与工具条齿轮共用同一个 gearRotation，两处都随 progress 转。
-        // ④ **不等面板到位就开始移动**：位移只在接管之后才开始（t 从 0 走到 1）。
         val startCenter = gearCenterPx
         if (startCenter != null) {
-            val padPx = s(16.dp).value * density.density
+            val topGapPx = topGap.value * density.density
+            val cardHorizPx = cardHorizPad.value * density.density
+            val cardVertPx = cardVertPad.value * density.density
             val gearPx = gearSize.value * density.density
-            // 终点：面板标题行左侧齿轮格的中心
-            val endCenterX = leftPx + padPx + gearPx / 2f
-            val endCenterY = padPx + gearPx / 2f
+            val rowHeightPx = maxOf(gearPx, closeSize.value * density.density)
+            // 终点：头部圆角矩形内左侧齿轮格的精确中心
+            val endCenterX = leftPx + cardHorizPx + gearPx / 2f
+            val endCenterY = topGapPx + cardVertPx + rowHeightPx / 2f
 
             // 交接判定与本文件外的工具条**共用同一个纯函数**（GearHandoff），
             // 因此「这里出现克隆体」与「原图标消失」严格同帧，不会重叠也不会空隙。
@@ -254,10 +251,7 @@ fun SettingsPanel(
     }
 }
 
-/** 面板占屏幕宽度的比例：贴右边缘，左侧留空 10%（维护者 2026-11-17 纠正）。 */
-private const val PANEL_FRACTION = 0.90f
-
-/** 遮板不透明度上限。 */
+/** 遮板不透明度上限（仅压暗背后页面内容，不压暗导航栏）。 */
 private const val SCRIM_ALPHA = 0.35f
 
 /** 打开/关闭动画时长（毫秒）。 */
@@ -271,160 +265,6 @@ internal fun settingsTween() = tween<Float>(
     durationMillis = SETTINGS_ANIM_MILLIS,
     easing = FastOutSlowInEasing,
 )
-
-@Composable
-private fun SectionBlock(
-    section: SettingsSection,
-    uiScale: Float,
-    s: (Dp) -> Dp,
-    onEntryClick: (SettingsEntryKey) -> Unit,
-    onChoiceSelected: (SettingsEntryKey, Int) -> Unit,
-) {
-    val colors = NongyuTheme.colors
-    Text(
-        text = section.title,
-        color = colors.surface.colorTextSecondary,
-        fontSize = (12f * uiScale).sp,
-        fontWeight = FontWeight.Medium,
-        modifier = Modifier.padding(start = s(2.dp), bottom = s(6.dp)),
-    )
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(s(12.dp)))
-            .background(colors.surface.colorText.copy(alpha = 0.06f)),
-    ) {
-        section.entries.forEachIndexed { idx, entry ->
-            EntryRow(
-                entry = entry,
-                uiScale = uiScale,
-                s = s,
-                onClick = { onEntryClick(entry.key) },
-                onChoiceSelected = { i -> onChoiceSelected(entry.key, i) },
-            )
-            if (idx != section.entries.lastIndex) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = s(12.dp))
-                        .height(1.dp)
-                        .background(colors.surface.colorCard),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun EntryRow(
-    entry: SettingsEntry,
-    uiScale: Float,
-    s: (Dp) -> Dp,
-    onClick: () -> Unit,
-    onChoiceSelected: (Int) -> Unit,
-) {
-    val colors = NongyuTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = s(12.dp), vertical = s(11.dp)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = entry.title,
-                color = if (entry is SettingsActionEntry && entry.emphasis) {
-                    colors.brand.colorBrand
-                } else {
-                    colors.surface.colorText
-                },
-                fontSize = (14f * uiScale).sp,
-            )
-            entry.subtitle?.let {
-                Text(
-                    text = it,
-                    color = colors.surface.colorTextSecondary,
-                    fontSize = (11f * uiScale).sp,
-                    style = TextStyle(lineHeight = (11f * uiScale * 1.35f).sp),
-                    modifier = Modifier.padding(top = s(2.dp)),
-                )
-            }
-        }
-
-        when (entry) {
-            is SettingsSwitchEntry -> SwitchDot(on = entry.isOn, s = s)
-            is SettingsChoiceEntry -> ChoiceChips(
-                entry = entry,
-                uiScale = uiScale,
-                s = s,
-                onSelected = onChoiceSelected,
-            )
-            is SettingsActionEntry -> ChevronRight(
-                size = s(14.dp),
-                tint = colors.surface.colorTextSecondary,
-            )
-        }
-    }
-}
-
-/** 极简开关：一条轨道 + 一个圆点，不引 Material Switch（尺寸与项目尺度不一致）。 */
-@Composable
-private fun SwitchDot(on: Boolean, s: (Dp) -> Dp) {
-    val colors = NongyuTheme.colors
-    val trackW = s(38.dp)
-    val trackH = s(22.dp)
-    Box(
-        modifier = Modifier
-            .size(width = trackW, height = trackH)
-            .clip(RoundedCornerShape(trackH / 2))
-            .background(if (on) colors.brand.colorBrand else colors.surface.colorText.copy(alpha = 0.06f)),
-        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(horizontal = s(3.dp))
-                .size(trackH - s(6.dp))
-                .clip(RoundedCornerShape(trackH / 2))
-                .background(
-                    if (on) colors.brand.colorOnBrand else colors.surface.colorTextSecondary,
-                ),
-        )
-    }
-}
-
-/** 互斥选项：横排小胶囊。 */
-@Composable
-private fun ChoiceChips(
-    entry: SettingsChoiceEntry,
-    uiScale: Float,
-    s: (Dp) -> Dp,
-    onSelected: (Int) -> Unit,
-) {
-    val colors = NongyuTheme.colors
-    Row(horizontalArrangement = Arrangement.spacedBy(s(6.dp))) {
-        entry.options.forEachIndexed { i, label ->
-            val active = i == entry.selectedIndex
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(s(8.dp)))
-                    .background(if (active) colors.brand.colorBrand else colors.surface.colorText.copy(alpha = 0.06f))
-                    .clickable { onSelected(i) }
-                    .padding(horizontal = s(9.dp), vertical = s(5.dp)),
-            ) {
-                Text(
-                    text = label,
-                    color = if (active) {
-                        colors.brand.colorOnBrand
-                    } else {
-                        colors.surface.colorTextSecondary
-                    },
-                    fontSize = (11f * uiScale).sp,
-                )
-            }
-        }
-    }
-}
 
 /** 右上角关闭 X（自绘，零依赖）。 */
 @Composable

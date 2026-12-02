@@ -23,8 +23,17 @@ data class SettingsSectionKey(val name: String) {
     override fun toString() = name
 
     companion object {
-        /** 课程表设置（本期唯一落地的分区）。 */
+        /** 课程表设置。 */
         val Timetable = SettingsSectionKey("timetable")
+
+        /** 账号与安全。 */
+        val Account = SettingsSectionKey("account")
+
+        /** 外观与皮肤。 */
+        val Appearance = SettingsSectionKey("appearance")
+
+        /** 存储与版本。 */
+        val System = SettingsSectionKey("system")
     }
 }
 
@@ -43,6 +52,15 @@ sealed interface SettingsEntry {
     /** 副标题/说明，可为空。 */
     val subtitle: String?
 }
+
+/**
+ * 信息展示项：只读状态行（如「当前登录账号」「当前主题皮肤」），不响应点击也不画右箭头。
+ */
+data class SettingsInfoEntry(
+    override val key: SettingsEntryKey,
+    override val title: String,
+    override val subtitle: String? = null,
+) : SettingsEntry
 
 /**
  * 开关项：值由外部持有（本层不存状态）。

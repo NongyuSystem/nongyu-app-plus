@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -29,7 +30,10 @@ import com.nongyu.appplus.profile.logic.FieldBackdropLogic
 import com.nongyu.appplus.profile.logic.ProfileRootLogic
 import com.nongyu.appplus.profile.model.ProfileFieldItem
 import com.nongyu.appplus.profile.model.ProfileSnapshot
+import com.nongyu.appplus.shell.model.AppPageId
+import com.nongyu.appplus.shell.model.PageNavigationRequest
 import com.nongyu.appplus.shell.state.PROFILE_TAB
+import com.nongyu.appplus.shell.state.SettingsPanelState
 import kotlinx.coroutines.launch
 
 /**
@@ -44,7 +48,12 @@ fun ProfileHome(
     orbSize: Dp,
     uiScale: Float,
     profileSnapshot: ProfileSnapshot?,
+    settingsState: SettingsPanelState,
+    onUpdateSchedule: () -> Unit,
     onFieldClick: (ProfileFieldItem) -> Unit,
+    pendingNavigation: PageNavigationRequest? = null,
+    onConsumeNavigation: (Long) -> Unit = {},
+    onSubpageChange: (String?) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -52,12 +61,55 @@ fun ProfileHome(
     val scope = rememberCoroutineScope()
     val weatherSnapshot = rememberProfileWeatherSnapshot(selectedTab)
     val customProfileBackdrop = rememberResolvedProfileBackdrop()
-    var profileNightMode by rememberSaveable { mutableStateOf(false) }
+    val isNight = settingsState.profileNightMode
     var showAboutSheet by rememberSaveable { mutableStateOf(false) }
     var showInboxSheet by rememberSaveable { mutableStateOf(false) }
+    var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
+    var aboutSubpage by rememberSaveable { mutableStateOf(AppPageId.PROFILE_ABOUT_INTRO) }
+    var settingsSubpage by rememberSaveable { mutableStateOf(AppPageId.PROFILE_SETTING_TIMETABLE) }
+    var requestedAboutPage by remember { mutableStateOf<String?>(null) }
+    var requestedSettingSection by remember { mutableStateOf<String?>(null) }
     val profileIntroProgress = remember { Animatable(0f) }
     val rootRevealProgress = remember { Animatable(0f) }
     var containerHeightPx by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(pendingNavigation?.id) {
+        val nav = pendingNavigation ?: return@LaunchedEffect
+        val target = nav.targetPage
+        when {
+            target == AppPageId.PROFILE -> {
+                showAboutSheet = false
+                showInboxSheet = false
+                showSettingsSheet = false
+                rootRevealProgress.snapTo(0f)
+            }
+            target == AppPageId.PROFILE_ROOTS -> {
+                showAboutSheet = false
+                showInboxSheet = false
+                showSettingsSheet = false
+                rootRevealProgress.snapTo(1f)
+            }
+            target == AppPageId.PROFILE_INBOX -> {
+                showAboutSheet = false
+                showSettingsSheet = false
+                showInboxSheet = true
+            }
+            target == AppPageId.PROFILE_ABOUT || target.startsWith("${AppPageId.PROFILE_ABOUT}:") -> {
+                showInboxSheet = false
+                showSettingsSheet = false
+                requestedAboutPage = target
+                showAboutSheet = true
+            }
+            target == AppPageId.PROFILE_SETTING || target.startsWith("${AppPageId.PROFILE_SETTING}:") -> {
+                showInboxSheet = false
+                showAboutSheet = false
+                requestedSettingSection = target.removePrefix("${AppPageId.PROFILE_SETTING}:")
+                    .takeIf { it != AppPageId.PROFILE_SETTING && it.isNotBlank() }
+                showSettingsSheet = true
+            }
+        }
+        onConsumeNavigation(nav.id)
+    }
 
     LaunchedEffect(selectedTab) {
         if (selectedTab == PROFILE_TAB) {
@@ -72,6 +124,16 @@ fun ProfileHome(
 
     val introP = profileIntroProgress.value
     val rootP = rootRevealProgress.value
+    val activeSubpage = when {
+        showSettingsSheet -> settingsSubpage
+        showAboutSheet -> aboutSubpage
+        showInboxSheet -> AppPageId.PROFILE_INBOX
+        rootP > 0.35f -> AppPageId.PROFILE_ROOTS
+        else -> null
+    }
+    LaunchedEffect(activeSubpage) {
+        onSubpageChange(activeSubpage)
+    }
     val orbSizePx = with(density) { orbSize.toPx() }
     val worldShiftY = if (containerHeightPx > 0f) {
         ProfileRootLogic.worldShiftY(containerHeightPx, orbSizePx, rootP)
@@ -84,14 +146,20 @@ fun ProfileHome(
             .fillMaxSize()
             .onSizeChanged { containerHeightPx = it.height.toFloat() }
             .pointerInput(orbSizePx) {
+                val velocityTracker = VelocityTracker()
                 detectVerticalDragGestures(
-                    onVerticalDrag = { _, dragAmount ->
+                    onDragStart = {
+                        velocityTracker.resetTracking()
+                    },
+                    onVerticalDrag = { change, dragAmount ->
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
                         val dragRange = ProfileRootLogic.worldShiftDistance(size.height.toFloat(), orbSizePx)
                         val next = (rootRevealProgress.value - dragAmount / dragRange).coerceIn(0f, 1f)
                         scope.launch { rootRevealProgress.snapTo(next) }
                     },
                     onDragEnd = {
-                        val target = if (ProfileRootLogic.shouldSnapRevealed(rootRevealProgress.value)) 1f else 0f
+                        val velocityY = velocityTracker.calculateVelocity().y
+                        val target = if (ProfileRootLogic.shouldSnapRevealed(rootRevealProgress.value, velocityY)) 1f else 0f
                         scope.launch {
                             rootRevealProgress.animateTo(
                                 targetValue = target,
@@ -120,7 +188,7 @@ fun ProfileHome(
         ProfileFieldBackdrop(
             orbSize = orbSize,
             weather = weatherSnapshot.weather,
-            isNight = profileNightMode,
+            isNight = isNight,
             introProgress = introP,
             worldShiftY = worldShiftY,
             customBackdrop = customProfileBackdrop,
@@ -136,18 +204,19 @@ fun ProfileHome(
             uiScale = uiScale,
             profile = profileSnapshot,
             growthOverride = FieldBackdropLogic.stemGrowthAt(introP),
-            isNight = profileNightMode,
+            isNight = isNight,
             onFieldClick = onFieldClick,
         )
         ProfileRootSystem(
             orbSize = orbSize,
             revealProgress = rootP,
-            isNight = profileNightMode,
+            isNight = isNight,
             uiScale = uiScale,
             onFruitClick = { fruit ->
                 when (fruit) {
                     com.nongyu.appplus.profile.logic.RootFruitId.ABOUT -> showAboutSheet = true
                     com.nongyu.appplus.profile.logic.RootFruitId.INBOX -> showInboxSheet = true
+                    com.nongyu.appplus.profile.logic.RootFruitId.SETTINGS -> showSettingsSheet = true
                     else -> showTextToast(context, fruit.label, uiScale = uiScale)
                 }
             },
@@ -156,28 +225,41 @@ fun ProfileHome(
         if (topOverlayAlpha > 0.01f) {
             ProfileWeatherBadge(
                 snapshot = weatherSnapshot,
-                isNight = profileNightMode,
+                isNight = isNight,
                 uiScale = uiScale,
                 modifier = Modifier.alpha(topOverlayAlpha),
             )
             ProfileSunToggleHotspot(
-                isNight = profileNightMode,
-                onToggle = { profileNightMode = !profileNightMode },
+                isNight = isNight,
+                onToggle = { settingsState.profileNightMode = !settingsState.profileNightMode },
                 uiScale = uiScale,
                 modifier = Modifier.alpha(topOverlayAlpha),
             )
         }
         ProfileAboutSheet(
             visible = showAboutSheet,
-            isNight = profileNightMode,
+            isNight = isNight,
             uiScale = uiScale,
             onDismiss = { showAboutSheet = false },
+            requestedSectionPage = requestedAboutPage,
+            onSubpageChange = { aboutSubpage = it },
         )
         ProfileInboxSheet(
             visible = showInboxSheet,
-            isNight = profileNightMode,
+            isNight = isNight,
             uiScale = uiScale,
             onDismiss = { showInboxSheet = false },
+        )
+        ProfileSettingsSheet(
+            visible = showSettingsSheet,
+            isNight = isNight,
+            uiScale = uiScale,
+            settingsState = settingsState,
+            profileSnapshot = profileSnapshot,
+            onUpdateSchedule = onUpdateSchedule,
+            onDismiss = { showSettingsSheet = false },
+            requestedSectionName = requestedSettingSection,
+            onSubpageChange = { settingsSubpage = it },
         )
     }
 }
