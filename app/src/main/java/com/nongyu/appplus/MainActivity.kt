@@ -106,6 +106,9 @@ class MainActivity : ComponentActivity() {
         // 任何异常只记日志，绝不影响首帧去向或可用性（ADR-0006）。
         CampusNetworkProbe.schedule(owner = this, context = applicationContext)
 
+        // 启动时在首帧后异步检查一次应用版本更新（「关于农屿」页不再单独请求）。
+        com.nongyu.appplus.net.AppUpdateChecker.schedule(owner = this, context = applicationContext)
+
         // 票 #53 的皮肤自动更新**已按维护者要求移除**（2026-11-16）：
         // 冷启动不再自动拉皮肤目录，改为手动触发
         // （`SkinUpdateScheduler.requestManualUpdate(...)`，由将来的设置页/检查更新按钮调用）。
