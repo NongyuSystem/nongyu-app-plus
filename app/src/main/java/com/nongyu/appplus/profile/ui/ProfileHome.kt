@@ -53,6 +53,7 @@ fun ProfileHome(
     val weatherSnapshot = rememberProfileWeatherSnapshot(selectedTab)
     val customProfileBackdrop = rememberResolvedProfileBackdrop()
     var profileNightMode by rememberSaveable { mutableStateOf(false) }
+    var showAboutSheet by rememberSaveable { mutableStateOf(false) }
     val profileIntroProgress = remember { Animatable(0f) }
     val rootRevealProgress = remember { Animatable(0f) }
     var containerHeightPx by remember { mutableFloatStateOf(0f) }
@@ -143,7 +144,10 @@ fun ProfileHome(
             isNight = profileNightMode,
             uiScale = uiScale,
             onFruitClick = { fruit ->
-                showTextToast(context, fruit.label, uiScale = uiScale)
+                when (fruit) {
+                    com.nongyu.appplus.profile.logic.RootFruitId.ABOUT -> showAboutSheet = true
+                    else -> showTextToast(context, fruit.label, uiScale = uiScale)
+                }
             },
         )
         val topOverlayAlpha = (1f - rootP * 2.5f).coerceIn(0f, 1f)
@@ -161,5 +165,11 @@ fun ProfileHome(
                 modifier = Modifier.alpha(topOverlayAlpha),
             )
         }
+        ProfileAboutSheet(
+            visible = showAboutSheet,
+            isNight = profileNightMode,
+            uiScale = uiScale,
+            onDismiss = { showAboutSheet = false },
+        )
     }
 }
