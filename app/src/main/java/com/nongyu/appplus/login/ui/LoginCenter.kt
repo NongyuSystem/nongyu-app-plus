@@ -147,6 +147,15 @@ fun LoginCenterScreen(
 
     // 切换到微信格时自动取码
     LaunchedEffect(uiState.selectedMethod) {
+        val loginPage = when (uiState.selectedMethod) {
+            LoginMethod.CAMPUS_PASSWORD -> com.nongyu.appplus.shell.model.AppPageId.LOGIN_CAMPUS_PASSWORD
+            LoginMethod.CAMPUS_PHONE -> com.nongyu.appplus.shell.model.AppPageId.LOGIN_CAMPUS_PHONE
+            LoginMethod.CAMPUS_WECHAT -> com.nongyu.appplus.shell.model.AppPageId.LOGIN_CAMPUS_WECHAT
+            LoginMethod.PLATFORM_PASSWORD -> com.nongyu.appplus.shell.model.AppPageId.LOGIN_PLATFORM_PASSWORD
+            LoginMethod.PLATFORM_MAIL -> com.nongyu.appplus.shell.model.AppPageId.LOGIN_PLATFORM_MAIL
+            LoginMethod.PLATFORM_OAUTH -> com.nongyu.appplus.shell.model.AppPageId.LOGIN_PLATFORM_OAUTH
+        }
+        com.nongyu.appplus.shell.state.CurrentPageHolder.updateLoginSubpage(loginPage)
         if (uiState.selectedMethod == LoginMethod.CAMPUS_WECHAT && wechatQrUrl == null) {
             wechatQrState = WechatQrState.LOADING
             when (val r = campusUseCase.fetchLoginQr()) {

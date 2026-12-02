@@ -33,6 +33,7 @@ import com.nongyu.appplus.design.NongyuTheme
 import com.nongyu.appplus.design.uiScaleFor
 import com.nongyu.appplus.profile.model.ProfileFieldItem
 import com.nongyu.appplus.profile.ui.ProfileHome
+import com.nongyu.appplus.settings.model.SettingsSectionKey
 import com.nongyu.appplus.settings.ui.SETTINGS_GEAR_DEGREES
 import com.nongyu.appplus.shell.bar.ShellBottomBar
 import com.nongyu.appplus.shell.content.ShellContentArea
@@ -44,7 +45,11 @@ import com.nongyu.appplus.shell.intent.ClickIntent
 import com.nongyu.appplus.shell.intent.cardActionOf
 import com.nongyu.appplus.shell.intent.CardAction
 import com.nongyu.appplus.shell.intent.currentOpenCard
+import com.nongyu.appplus.shell.model.AppPageId
 import com.nongyu.appplus.shell.model.OrbMode
+import com.nongyu.appplus.shell.model.PageNavigationParser
+import com.nongyu.appplus.shell.model.PageNavigationRequest
+import com.nongyu.appplus.shell.model.ParsedPageTarget
 import com.nongyu.appplus.shell.model.deriveBarMode
 import com.nongyu.appplus.shell.orb.OrbNebula
 import com.nongyu.appplus.shell.orb.rememberOrbShellState
@@ -53,6 +58,8 @@ import com.nongyu.appplus.shell.overlay.RulerScrim
 import com.nongyu.appplus.shell.overlay.SettingsOverlay
 import com.nongyu.appplus.shell.overlay.TimetableRulerOverlay
 import com.nongyu.appplus.shell.overlay.rememberRulerState
+import com.nongyu.appplus.shell.state.CurrentPageHolder
+import com.nongyu.appplus.shell.state.PageNavigator
 import com.nongyu.appplus.shell.state.rememberBarMorphState
 import com.nongyu.appplus.shell.state.rememberCourseDetailState
 import com.nongyu.appplus.shell.state.rememberDialogToggles
@@ -88,6 +95,8 @@ fun MainShell() {
     // 详见 docs/specs/界面层.md §8.5：课程详情与画像字段详情状态提升到 Shell（共用底栏 BarMode.Detail）
     var detailCourse by remember { mutableStateOf<CourseEntry?>(null) }
     var detailProfileField by remember { mutableStateOf<ProfileFieldItem?>(null) }
+    var profileSubpage by remember { mutableStateOf<String?>(null) }
+    var pendingProfileNavigation by remember { mutableStateOf<PageNavigationRequest?>(null) }
 
     // 切换 Tab 时关闭另一页残留的详情卡
     LaunchedEffect(selectedTab) {
@@ -113,13 +122,60 @@ fun MainShell() {
     // 占位轻提示 2.2s 后自动消失
     AutoDismissPlaceholderHint(placeholderHint) { placeholderHint = null }
 
+    val resolvedShellPage = AppPageId.resolveMainShellPage(
+        selectedTab = selectedTab,
+        orbMode = mode,
+        settingsOpen = settingsState.open,
+        settingsSectionName = settingsState.sectionKey.name,
+        rulerDragging = rulerState.dragging,
+        locationEditOpen = dialogToggles.locationEdit,
+        weekEditOpen = dialogToggles.weekEdit,
+        locationNavOpen = dialogToggles.locationNav,
+        addingSchedule = scheduleForm.adding != null,
+        scheduleDetailOpen = scheduleForm.detailId != null,
+        courseDetailOpen = detailCourse != null,
+        profileFieldDetailOpen = detailProfileField != null,
+        profileFieldKey = detailProfileField?.key?.name,
+        profileSubpage = profileSubpage,
+    )
+    LaunchedEffect(resolvedShellPage) {
+        CurrentPageHolder.updateShellPage(resolvedShellPage)
+    }
+
+    val pendingNav = PageNavigator.pendingRequest.value
+    LaunchedEffect(pendingNav?.id) {
+        val nav = pendingNav ?: return@LaunchedEffect
+        when (val parsed = PageNavigationParser.parse(nav.targetPage)) {
+            is ParsedPageTarget.Tab -> {
+                selectedTab = parsed.tabIndex
+                settingsState.open = false
+                pendingProfileNavigation = null
+                PageNavigator.consumePending(nav.id)
+            }
+            is ParsedPageTarget.TimetableSettings -> {
+                selectedTab = TIMETABLE_TAB
+                settingsState.sectionKey = SettingsSectionKey.Timetable
+                settingsState.gearCenterPx = null
+                settingsState.open = true
+                pendingProfileNavigation = null
+                PageNavigator.consumePending(nav.id)
+            }
+            is ParsedPageTarget.ProfilePage -> {
+                selectedTab = com.nongyu.appplus.shell.state.PROFILE_TAB
+                settingsState.open = false
+                pendingProfileNavigation = nav
+            }
+            else -> PageNavigator.consumePending(nav.id)
+        }
+    }
+
     // 详见 §8.5 C：图标线宽只读已解析结果，不要在此再 resolve()
     val (iconStrokes, iconImages) = rememberResolvedNavIcons()
 
     // 形态推导提前到 BoxWithConstraints 之前：内容区空白点击分层与球溶解都依赖它。
     val hasActiveDetail = detailCourse != null || detailProfileField != null
     val barMode = deriveBarMode(
-        addingSchedule = scheduleForm.adding,
+        addingSchedule = scheduleForm.adding != null,
         scheduleDetailId = scheduleForm.detailId,
         hasDetailCourse = hasActiveDetail,
         orbMode = mode,
@@ -178,7 +234,7 @@ fun MainShell() {
         /** 点击意图落地：判定在 `shell/intent/CardIntent.kt`（纯函数、可测），这里只写状态。 */
         fun applyIntent(intent: ClickIntent) {
             val openCard = currentOpenCard(
-                addingSchedule = scheduleForm.adding,
+                addingSchedule = scheduleForm.adding != null,
                 scheduleDetailId = scheduleForm.detailId,
                 hasDetailCourse = detailCourse != null,
             )
@@ -215,7 +271,10 @@ fun MainShell() {
             reloadSignal = updateTimetable.reloadKey,
             gearRotation = settingsState.progress.value * SETTINGS_GEAR_DEGREES,
             onCollapseDetail = ::collapseDetail,
-            onSettings = { settingsState.open = true },
+            onSettings = {
+                settingsState.sectionKey = SettingsSectionKey.Timetable
+                settingsState.open = true
+            },
             onGearCenterChange = { settingsState.gearCenterPx = it },
             onUpdateSchedule = { updateOnce() },
             onOpenFromToolbar = { week, day -> scheduleForm.openFromToolbar(week, day) },
@@ -229,6 +288,14 @@ fun MainShell() {
                     orbSize = scaledDp(78.dp, uiScale),
                     uiScale = uiScale,
                     profileSnapshot = profileSnapshot,
+                    settingsState = settingsState,
+                    onUpdateSchedule = { updateOnce() },
+                    pendingNavigation = pendingProfileNavigation,
+                    onConsumeNavigation = { navId ->
+                        pendingProfileNavigation = null
+                        PageNavigator.consumePending(navId)
+                    },
+                    onSubpageChange = { profileSubpage = it },
                     onFieldClick = { clickedField ->
                         if (detailProfileField?.key == clickedField.key && !barMorph.isCollapsing) {
                             collapseDetail()
@@ -240,6 +307,14 @@ fun MainShell() {
                     },
                 )
             },
+        )
+
+        // 页面专属设置面板：位于页面内容之上、底栏与星云球之下（挡板只压暗背后页面，不挡导航栏）。
+        SettingsOverlay(
+            settingsState = settingsState,
+            uiScale = uiScale,
+            onUpdateSchedule = { updateOnce() },
+            profileSnapshot = profileSnapshot,
         )
 
         // 详见 §8.1 A：dim 必须画在底栏之前
@@ -273,7 +348,10 @@ fun MainShell() {
             iconImages = iconImages,
             modifier = Modifier.align(Alignment.BottomCenter),
             onInputChange = { inputText = it },
-            onTabSelected = { selectedTab = it },
+            onTabSelected = {
+                selectedTab = it
+                settingsState.open = false
+            },
             onCollapse = ::collapseDetail,
             // 详情卡「立即退出」：不走收拢动画，只清数据（与原版 onDismiss 一致）
             onDismissImmediately = {
@@ -306,22 +384,17 @@ fun MainShell() {
         // 拖时间条时的遮罩：必须在星云球之后（维护者要求遮板遮住星云球）。
         RulerScrim(visible = rulerState.dragging)
 
-        // 设置面板层级最高：必须在 OrbHost / ModalScrim 之后（维护者 2026-11-17 要求）。
-        SettingsOverlay(
-            settingsState = settingsState,
-            uiScale = uiScale,
-            onUpdateSchedule = { updateOnce() },
-        )
-
-        // 时间条（页面级 overlay）：在遮罩之后 → 浮在遮罩之上不被压暗。
-        TimetableRulerOverlay(
-            selectedTab = selectedTab,
-            rulerState = rulerState,
-            uiScale = uiScale,
-            onDragStateChange = { rulerState.dragging = it },
-            onPickPeriod = { day, period, week -> scheduleForm.openAt(day, period, week) },
-            modifier = Modifier.align(Alignment.TopStart),
-        )
+        // 时间条（页面级 overlay）：在遮罩之后 → 浮在遮罩之上不被压暗；设置面板展开时随页面一并退让。
+        if (settingsState.progress.value < 0.05f) {
+            TimetableRulerOverlay(
+                selectedTab = selectedTab,
+                rulerState = rulerState,
+                uiScale = uiScale,
+                onDragStateChange = { rulerState.dragging = it },
+                onPickPeriod = { day, period, week -> scheduleForm.openAt(day, period, week) },
+                modifier = Modifier.align(Alignment.TopStart),
+            )
+        }
 
         // 地点 / 周次 / 导航 三个子窗体。
         CourseDialogHost(
