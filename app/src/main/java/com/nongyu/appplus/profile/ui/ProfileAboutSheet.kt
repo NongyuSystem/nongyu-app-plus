@@ -96,6 +96,8 @@ fun ProfileAboutSheet(
     isNight: Boolean,
     uiScale: Float,
     onDismiss: () -> Unit,
+    requestedSectionPage: String? = null,
+    onSubpageChange: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -113,6 +115,56 @@ fun ProfileAboutSheet(
     var expandedAgreement by remember { mutableStateOf<AboutAgreementDto?>(null) }
     var remoteSnapshot by remember { mutableStateOf<AboutRemoteSnapshot?>(null) }
     val consentMap = remember { mutableStateMapOf<String, Boolean>() }
+
+    LaunchedEffect(requestedSectionPage) {
+        when (requestedSectionPage) {
+            com.nongyu.appplus.shell.model.AppPageId.PROFILE_ABOUT_INTRO -> {
+                selectedSection = AboutSection.INTRO
+                expandedAgreement = null
+            }
+            com.nongyu.appplus.shell.model.AppPageId.PROFILE_ABOUT_HISTORY -> {
+                selectedSection = AboutSection.HISTORY
+                expandedAgreement = null
+            }
+            com.nongyu.appplus.shell.model.AppPageId.PROFILE_ABOUT_HONOR -> {
+                selectedSection = AboutSection.HONOR
+                expandedAgreement = null
+            }
+            com.nongyu.appplus.shell.model.AppPageId.PROFILE_ABOUT_TEAM -> {
+                selectedSection = AboutSection.TEAM
+                expandedAgreement = null
+            }
+            com.nongyu.appplus.shell.model.AppPageId.PROFILE_ABOUT_AGREEMENT -> {
+                selectedSection = AboutSection.AGREEMENT
+                expandedAgreement = null
+            }
+            com.nongyu.appplus.shell.model.AppPageId.PROFILE_ABOUT_OTHER -> {
+                selectedSection = AboutSection.OTHER
+                expandedAgreement = null
+            }
+        }
+    }
+
+    LaunchedEffect(visible, selectedSection, expandedAgreement) {
+        if (visible) {
+            val pageId = when (selectedSection) {
+                AboutSection.INTRO -> com.nongyu.appplus.shell.model.AppPageId.PROFILE_ABOUT_INTRO
+                AboutSection.HISTORY -> com.nongyu.appplus.shell.model.AppPageId.PROFILE_ABOUT_HISTORY
+                AboutSection.HONOR -> com.nongyu.appplus.shell.model.AppPageId.PROFILE_ABOUT_HONOR
+                AboutSection.TEAM -> com.nongyu.appplus.shell.model.AppPageId.PROFILE_ABOUT_TEAM
+                AboutSection.AGREEMENT -> {
+                    val expanded = expandedAgreement
+                    if (expanded != null) {
+                        com.nongyu.appplus.shell.model.AppPageId.aboutAgreementDetail(expanded.key)
+                    } else {
+                        com.nongyu.appplus.shell.model.AppPageId.PROFILE_ABOUT_AGREEMENT
+                    }
+                }
+                AboutSection.OTHER -> com.nongyu.appplus.shell.model.AppPageId.PROFILE_ABOUT_OTHER
+            }
+            onSubpageChange(pageId)
+        }
+    }
 
     LaunchedEffect(visible) {
         if (visible) {

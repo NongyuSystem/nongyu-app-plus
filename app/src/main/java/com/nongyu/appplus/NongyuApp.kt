@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import com.nongyu.appplus.design.NongyuTheme
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -183,6 +184,20 @@ fun NongyuApp() {
         // 观察全局调度器，登录成功后、后端票失效时、设置面板手动入口都可能把它调度起来。
         WebVpnDialogHost()
         com.nongyu.appplus.shell.dialogs.AppUpdateDialogHost()
+
+        val webVpnReq by com.nongyu.appplus.webvpn.data.WebVpnDialogScheduler.currentRequest.collectAsState()
+        val updateLatest = com.nongyu.appplus.net.AppUpdateChecker.latestRelease.value
+        val updateManualOpen = com.nongyu.appplus.net.AppUpdateChecker.manualDialogVisible.value
+        val updateMandatory = updateLatest?.isMandatoryFor(BuildConfig.VERSION_CODE) == true
+        val updateAutoOpen = updateLatest != null &&
+            (updateMandatory || (updateLatest.isNewerThan(BuildConfig.VERSION_CODE) && !com.nongyu.appplus.net.AppUpdateChecker.dialogDismissed.value))
+        LaunchedEffect(state.destination, webVpnReq, updateManualOpen, updateAutoOpen) {
+            com.nongyu.appplus.shell.state.CurrentPageHolder.updateRoot(
+                isLoginScreen = state.destination == LoginDestination.LOGIN_CENTER,
+                webVpnDialogOpen = webVpnReq != null,
+                updateDialogOpen = updateManualOpen || updateAutoOpen,
+            )
+        }
     }
 }
 

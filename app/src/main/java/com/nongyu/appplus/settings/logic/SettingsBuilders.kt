@@ -3,7 +3,9 @@ package com.nongyu.appplus.settings.logic
 import com.nongyu.appplus.settings.model.SettingsActionEntry
 import com.nongyu.appplus.settings.model.SettingsChoiceEntry
 import com.nongyu.appplus.settings.model.SettingsContent
+import com.nongyu.appplus.settings.model.SettingsEntry
 import com.nongyu.appplus.settings.model.SettingsEntryKey
+import com.nongyu.appplus.settings.model.SettingsInfoEntry
 import com.nongyu.appplus.settings.model.SettingsSection
 import com.nongyu.appplus.settings.model.SettingsSectionKey
 import com.nongyu.appplus.settings.model.SettingsSwitchEntry
@@ -90,6 +92,103 @@ object TimetableSettings {
 }
 
 /**
+ * 账号与安全分区（纯逻辑，无 Android / Compose 依赖）。
+ */
+object AccountSettings {
+    object Keys {
+        val CurrentAccount = SettingsEntryKey("account.currentAccount")
+        val Logout = SettingsEntryKey("account.logout")
+    }
+
+    fun build(
+        accountSummary: String,
+        isSignedIn: Boolean,
+    ): SettingsSection {
+        val entries = mutableListOf<SettingsEntry>(
+            SettingsInfoEntry(
+                key = Keys.CurrentAccount,
+                title = "当前登录账号",
+                subtitle = accountSummary,
+            ),
+        )
+        if (isSignedIn) {
+            entries += SettingsActionEntry(
+                key = Keys.Logout,
+                title = "退出当前登录",
+                subtitle = "清除本机凭证并返回登录页面",
+                emphasis = true,
+            )
+        }
+        return SettingsSection(
+            key = SettingsSectionKey.Account,
+            title = "账号与安全",
+            entries = entries,
+        )
+    }
+}
+
+/**
+ * 外观与皮肤分区（纯逻辑，无 Android / Compose 依赖）。
+ */
+object AppearanceSettings {
+    object Keys {
+        val ProfileNightMode = SettingsEntryKey("appearance.profileNightMode")
+        val CurrentSkin = SettingsEntryKey("appearance.currentSkin")
+    }
+
+    fun build(
+        profileNightMode: Boolean,
+        skinLabel: String,
+    ): SettingsSection = SettingsSection(
+        key = SettingsSectionKey.Appearance,
+        title = "外观与皮肤",
+        entries = listOf(
+            SettingsSwitchEntry(
+                key = Keys.ProfileNightMode,
+                title = "个人页夜间氛围",
+                subtitle = if (profileNightMode) "当前为星夜模式" else "当前为晴日模式",
+                isOn = profileNightMode,
+            ),
+            SettingsInfoEntry(
+                key = Keys.CurrentSkin,
+                title = "当前主题皮肤",
+                subtitle = skinLabel,
+            ),
+        ),
+    )
+}
+
+/**
+ * 存储与版本分区（纯逻辑，无 Android / Compose 依赖）。
+ */
+object SystemSettings {
+    object Keys {
+        val ClearCache = SettingsEntryKey("system.clearCache")
+        val CheckUpdate = SettingsEntryKey("system.checkUpdate")
+    }
+
+    fun build(
+        cacheSizeText: String,
+        versionSummary: String,
+    ): SettingsSection = SettingsSection(
+        key = SettingsSectionKey.System,
+        title = "存储与版本",
+        entries = listOf(
+            SettingsActionEntry(
+                key = Keys.ClearCache,
+                title = "清理本地缓存",
+                subtitle = "当前缓存占用 $cacheSizeText",
+            ),
+            SettingsActionEntry(
+                key = Keys.CheckUpdate,
+                title = "版本与更新",
+                subtitle = versionSummary,
+            ),
+        ),
+    )
+}
+
+/**
  * 全部分区的注册表。
  *
  * 面板按这里的顺序渲染；新增模块的设置只要往列表里加一项。
@@ -97,20 +196,36 @@ object TimetableSettings {
 object SettingsBuilders {
 
     /**
-     * 构建整个设置页内容。
-     *
-     * @param dayMode / @param showWeekends / @param quietRefresh 课程表分区的当前值
+     * 构建整个设置页内容（合并课程表、账号、外观、存储与版本）。
      */
     fun buildContent(
         dayMode: Boolean,
         showWeekends: Boolean,
         quietRefresh: Boolean,
+        accountSummary: String = "未登录",
+        isSignedIn: Boolean = false,
+        profileNightMode: Boolean = false,
+        skinLabel: String = "内置默认皮肤",
+        cacheSizeText: String = "0 B",
+        versionSummary: String = "",
     ): SettingsContent = SettingsContent(
         sections = listOf(
             TimetableSettings.build(
                 dayMode = dayMode,
                 showWeekends = showWeekends,
                 quietRefresh = quietRefresh,
+            ),
+            AccountSettings.build(
+                accountSummary = accountSummary,
+                isSignedIn = isSignedIn,
+            ),
+            AppearanceSettings.build(
+                profileNightMode = profileNightMode,
+                skinLabel = skinLabel,
+            ),
+            SystemSettings.build(
+                cacheSizeText = cacheSizeText,
+                versionSummary = versionSummary,
             ),
         ),
     )

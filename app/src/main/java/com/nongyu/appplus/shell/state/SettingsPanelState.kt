@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import com.nongyu.appplus.settings.model.SettingsSectionKey
 import com.nongyu.appplus.settings.ui.settingsTween
 
 /**
@@ -38,6 +39,10 @@ class SettingsPanelState {
     var showWeekends by mutableStateOf(true)
 
     var quietRefresh by mutableStateOf(false)
+
+    var profileNightMode by mutableStateOf(false)
+
+    var sectionKey by mutableStateOf(SettingsSectionKey.Timetable)
 }
 
 /**
