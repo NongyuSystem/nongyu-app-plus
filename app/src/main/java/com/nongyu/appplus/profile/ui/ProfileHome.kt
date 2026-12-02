@@ -54,6 +54,7 @@ fun ProfileHome(
     val customProfileBackdrop = rememberResolvedProfileBackdrop()
     var profileNightMode by rememberSaveable { mutableStateOf(false) }
     var showAboutSheet by rememberSaveable { mutableStateOf(false) }
+    var showInboxSheet by rememberSaveable { mutableStateOf(false) }
     val profileIntroProgress = remember { Animatable(0f) }
     val rootRevealProgress = remember { Animatable(0f) }
     var containerHeightPx by remember { mutableFloatStateOf(0f) }
@@ -146,6 +147,7 @@ fun ProfileHome(
             onFruitClick = { fruit ->
                 when (fruit) {
                     com.nongyu.appplus.profile.logic.RootFruitId.ABOUT -> showAboutSheet = true
+                    com.nongyu.appplus.profile.logic.RootFruitId.INBOX -> showInboxSheet = true
                     else -> showTextToast(context, fruit.label, uiScale = uiScale)
                 }
             },
@@ -170,6 +172,12 @@ fun ProfileHome(
             isNight = profileNightMode,
             uiScale = uiScale,
             onDismiss = { showAboutSheet = false },
+        )
+        ProfileInboxSheet(
+            visible = showInboxSheet,
+            isNight = profileNightMode,
+            uiScale = uiScale,
+            onDismiss = { showInboxSheet = false },
         )
     }
 }
