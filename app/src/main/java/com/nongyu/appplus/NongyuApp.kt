@@ -182,6 +182,7 @@ fun NongyuApp() {
         // 不该被外层的系统栏 padding 再收缩一次。
         // 观察全局调度器，登录成功后、后端票失效时、设置面板手动入口都可能把它调度起来。
         WebVpnDialogHost()
+        com.nongyu.appplus.shell.dialogs.AppUpdateDialogHost()
     }
 }
 

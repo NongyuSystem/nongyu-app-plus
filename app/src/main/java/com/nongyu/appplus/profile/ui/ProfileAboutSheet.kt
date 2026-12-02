@@ -63,6 +63,7 @@ import com.nongyu.appplus.BuildConfig
 import com.nongyu.appplus.R
 import com.nongyu.appplus.design.NongyuTheme
 import com.nongyu.appplus.design.showTextToast
+import com.nongyu.appplus.net.AppUpdateChecker
 import com.nongyu.appplus.net.model.AboutAgreementDto
 import com.nongyu.appplus.net.model.AboutHistoryGroupDto
 import com.nongyu.appplus.net.model.AboutHonorDto
@@ -126,7 +127,7 @@ fun ProfileAboutSheet(
         }
     }
 
-    val latest = remoteSnapshot?.latestRelease
+    val latest = AppUpdateChecker.latestRelease.value
     val hasNewerVersion = latest?.isNewerThan(BuildConfig.VERSION_CODE) == true
 
     ProfileSubpageScaffold(
@@ -143,7 +144,7 @@ fun ProfileAboutSheet(
         },
         modifier = modifier,
     ) {
-        // 顶部品牌与版本卡（四川农业大学 + 版本号旁更新小图标）
+        // 顶部品牌与版本卡（点击弹出版本更新弹窗）
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -157,6 +158,7 @@ fun ProfileAboutSheet(
                     ),
                 )
                 .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
+                .clickable { AppUpdateChecker.openManualDialog() }
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -673,6 +675,10 @@ private fun ContributorsContent(
     uiScale: Float,
 ) {
     val sections = remember(items) { AboutContentLogic.groupContributors(items, AboutContentLogic.ROLE_ALL) }
+    if (sections.isEmpty()) {
+        AboutDetailBlock("暂无开发人员记录", "后端暂未录入开发人员名单。", titleColor, subColor, uiScale)
+        return
+    }
 
     sections.forEach { section ->
         Text(
@@ -798,6 +804,10 @@ private fun AgreementsListContent(
     uiScale: Float,
     onExpand: (AboutAgreementDto) -> Unit,
 ) {
+    if (agreements.isEmpty()) {
+        AboutDetailBlock("暂无协议条款", "后端暂未配置用户协议与隐私条款。", titleColor, subColor, uiScale)
+        return
+    }
     Text(
         text = "点击条款可全屏展开阅读（左侧导航栏将自动收起）",
         color = subColor,
