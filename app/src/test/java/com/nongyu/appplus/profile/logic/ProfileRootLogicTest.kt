@@ -17,26 +17,40 @@ class ProfileRootLogicTest {
     }
 
     @Test
-    fun `soilTopY rises smoothly as revealProgress increases`() {
-        val h = 2000f
-        val collapsed = ProfileRootLogic.soilTopY(h, 0f)
-        val expanded = ProfileRootLogic.soilTopY(h, 1f)
-        assertTrue(expanded < collapsed)
+    fun `stemSoilJunction produces downward-left tangent matching green stem`() {
+        val j = ProfileRootLogic.stemSoilJunction(1080f, 1920f, 234f, 1f)
+        assertTrue(j.tangentX < 0f)
+        assertTrue(j.tangentY > 0f)
     }
 
     @Test
-    fun `hitTestFruit detects each fruit when revealed and ignores when collapsed`() {
+    fun `layoutNodes balances all 5 buttons across left and right sides`() {
         val w = 1080f
         val h = 1920f
+        val orb = 234f
         val density = 3f
-        val fruits = ProfileRootLogic.layoutFruits(w, h, 1f, density)
-        assertEquals(3, fruits.size)
-
-        val middle = fruits[1]
-        assertNull(ProfileRootLogic.hitTestFruit(middle.centerX, middle.centerY, w, h, 0.1f, density))
+        val nodes = ProfileRootLogic.layoutNodes(w, h, orb, 1f, density)
+        assertEquals(5, nodes.size)
         assertEquals(
-            RootFruitId.ANNOUNCEMENTS,
-            ProfileRootLogic.hitTestFruit(middle.centerX, middle.centerY, w, h, 1f, density),
+            listOf(
+                RootFruitId.SCHOOL_SITE,
+                RootFruitId.ABOUT,
+                RootFruitId.SETTINGS,
+                RootFruitId.ME,
+                RootFruitId.INBOX,
+            ),
+            nodes.map { it.id },
+        )
+        assertTrue(nodes.any { it.isLeftSide })
+        assertTrue(nodes.any { !it.isLeftSide })
+        assertTrue(ProfileRootLogic.babyPotatoes.any { it.offsetXFraction < 0f })
+        assertTrue(ProfileRootLogic.babyPotatoes.any { it.offsetXFraction > 0f })
+
+        val first = nodes.first()
+        assertNull(ProfileRootLogic.hitTestNode(first.noduleX, first.cardCenterY, w, h, orb, 0.1f, density))
+        assertEquals(
+            RootFruitId.SCHOOL_SITE,
+            ProfileRootLogic.hitTestNode(first.noduleX, first.cardCenterY, w, h, orb, 1f, density),
         )
     }
 }

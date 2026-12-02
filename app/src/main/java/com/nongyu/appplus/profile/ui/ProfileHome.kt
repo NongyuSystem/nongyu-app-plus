@@ -1,9 +1,8 @@
 package com.nongyu.appplus.profile.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -11,15 +10,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import com.nongyu.appplus.design.showTextToast
 import com.nongyu.appplus.profile.logic.FieldBackdropLogic
@@ -45,12 +48,14 @@ fun ProfileHome(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val weatherSnapshot = rememberProfileWeatherSnapshot(selectedTab)
     val customProfileBackdrop = rememberResolvedProfileBackdrop()
     var profileNightMode by rememberSaveable { mutableStateOf(false) }
     val profileIntroProgress = remember { Animatable(0f) }
     val rootRevealProgress = remember { Animatable(0f) }
+    var containerHeightPx by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(selectedTab) {
         if (selectedTab == PROFILE_TAB) {
@@ -65,13 +70,21 @@ fun ProfileHome(
 
     val introP = profileIntroProgress.value
     val rootP = rootRevealProgress.value
+    val orbSizePx = with(density) { orbSize.toPx() }
+    val worldShiftY = if (containerHeightPx > 0f) {
+        ProfileRootLogic.worldShiftY(containerHeightPx, orbSizePx, rootP)
+    } else {
+        0f
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
+            .onSizeChanged { containerHeightPx = it.height.toFloat() }
+            .pointerInput(orbSizePx) {
                 detectVerticalDragGestures(
                     onVerticalDrag = { _, dragAmount ->
-                        val dragRange = (size.height * 0.42f).coerceAtLeast(1f)
+                        val dragRange = ProfileRootLogic.worldShiftDistance(size.height.toFloat(), orbSizePx)
                         val next = (rootRevealProgress.value - dragAmount / dragRange).coerceIn(0f, 1f)
                         scope.launch { rootRevealProgress.snapTo(next) }
                     },
@@ -80,16 +93,24 @@ fun ProfileHome(
                         scope.launch {
                             rootRevealProgress.animateTo(
                                 targetValue = target,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessLow,
+                                animationSpec = tween(
+                                    durationMillis = 260,
+                                    easing = FastOutSlowInEasing,
                                 ),
                             )
                         }
                     },
                     onDragCancel = {
                         val target = if (ProfileRootLogic.shouldSnapRevealed(rootRevealProgress.value)) 1f else 0f
-                        scope.launch { rootRevealProgress.animateTo(target) }
+                        scope.launch {
+                            rootRevealProgress.animateTo(
+                                targetValue = target,
+                                animationSpec = tween(
+                                    durationMillis = 260,
+                                    easing = FastOutSlowInEasing,
+                                ),
+                            )
+                        }
                     },
                 )
             },
@@ -99,6 +120,7 @@ fun ProfileHome(
             weather = weatherSnapshot.weather,
             isNight = profileNightMode,
             introProgress = introP,
+            worldShiftY = worldShiftY,
             customBackdrop = customProfileBackdrop,
             uiScale = uiScale,
         )
@@ -106,7 +128,7 @@ fun ProfileHome(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    translationY = -rootP * size.height * 0.42f
+                    translationY = worldShiftY
                 },
             orbSize = orbSize,
             uiScale = uiScale,
@@ -116,22 +138,28 @@ fun ProfileHome(
             onFieldClick = onFieldClick,
         )
         ProfileRootSystem(
+            orbSize = orbSize,
             revealProgress = rootP,
             isNight = profileNightMode,
             uiScale = uiScale,
             onFruitClick = { fruit ->
-                showTextToast(context, "${fruit.label}（${fruit.subtitle}）", uiScale = uiScale)
+                showTextToast(context, fruit.label, uiScale = uiScale)
             },
         )
-        ProfileWeatherBadge(
-            snapshot = weatherSnapshot,
-            isNight = profileNightMode,
-            uiScale = uiScale,
-        )
-        ProfileSunToggleHotspot(
-            isNight = profileNightMode,
-            onToggle = { profileNightMode = !profileNightMode },
-            uiScale = uiScale,
-        )
+        val topOverlayAlpha = (1f - rootP * 2.5f).coerceIn(0f, 1f)
+        if (topOverlayAlpha > 0.01f) {
+            ProfileWeatherBadge(
+                snapshot = weatherSnapshot,
+                isNight = profileNightMode,
+                uiScale = uiScale,
+                modifier = Modifier.alpha(topOverlayAlpha),
+            )
+            ProfileSunToggleHotspot(
+                isNight = profileNightMode,
+                onToggle = { profileNightMode = !profileNightMode },
+                uiScale = uiScale,
+                modifier = Modifier.alpha(topOverlayAlpha),
+            )
+        }
     }
 }

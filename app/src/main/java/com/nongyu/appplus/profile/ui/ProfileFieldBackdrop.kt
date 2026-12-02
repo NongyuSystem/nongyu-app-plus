@@ -67,6 +67,7 @@ fun ProfileFieldBackdrop(
     weather: WeatherKind = WeatherKind.SUNNY,
     isNight: Boolean = false,
     introProgress: Float = 1f,
+    worldShiftY: Float = 0f,
     uiScale: Float = 1f,
     customBackdrop: ImageBitmap? = null,
     modifier: Modifier = Modifier,
@@ -128,7 +129,7 @@ fun ProfileFieldBackdrop(
         }
 
         val orbPx = orbSize.toPx()
-        val soilY = FieldBackdropLogic.soilHorizonY(h, orbPx)
+        val soilY = (FieldBackdropLogic.soilHorizonY(h, orbPx) + worldShiftY).coerceAtLeast(0f)
 
         val skyTop = lerp(Color(dayPalette.skyTopArgb), Color(nightPalette.skyTopArgb), nightBlend)
         val skyMid = lerp(Color(dayPalette.skyMidArgb), Color(nightPalette.skyMidArgb), nightBlend)
@@ -173,7 +174,8 @@ fun ProfileFieldBackdrop(
         }
 
         // 2) 右上角太阳 / 月亮本体 + 开场散射旋转小角度扇形光芒
-        val (sunX, sunY) = FieldBackdropLogic.sunCenter(w, h)
+        val (sunX, baseSunY) = FieldBackdropLogic.sunCenter(w, h)
+        val sunY = baseSunY + worldShiftY
         val sunCenter = Offset(sunX, sunY)
         val sunAppear = FieldBackdropLogic.sunAppearScale(introProgress)
         val sunScale = sunAppear * (1f + 0.04f * sin(swayCycle * PI).toFloat())
@@ -284,7 +286,7 @@ fun ProfileFieldBackdrop(
                 marginPx = marginPx,
             )
             drawCartoonCloud(
-                center = Offset(cx, h * spec.yFraction),
+                center = Offset(cx, h * spec.yFraction + worldShiftY),
                 scale = spec.scale * uiScale * density,
                 fill = cloudColor.copy(alpha = 0.92f * backdropAlpha),
                 shadow = cloudShadow.copy(alpha = 0.75f * backdropAlpha),

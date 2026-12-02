@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -205,37 +206,41 @@ fun ProfileStem(
         val arcSize = Size(r * 2f, r * 2f)
         val stemWidthPx = STEM_WIDTH_DP.dp.toPx()
         val sweepSigned = if (ccw) -sweepNow else sweepNow
+        val soilY = com.nongyu.appplus.profile.logic.FieldBackdropLogic.soilHorizonY(h, orbPx)
 
-        // 茎底层极淡柔光（增加空间层次，不抢主体）
-        drawArc(
-            color = colors.brand.colorBrandFresh.copy(alpha = 0.16f),
-            startAngle = startDeg,
-            sweepAngle = sweepSigned,
-            useCenter = false,
-            topLeft = arcTopLeft,
-            size = arcSize,
-            style = Stroke(width = stemWidthPx * 2.1f, cap = StrokeCap.Round),
-        )
+        // 只在土壤地平线以上绘制绿茎，避免地底露出绿截头破坏 S 形根茎衔接
+        clipRect(left = 0f, top = 0f, right = w, bottom = soilY) {
+            // 茎底层极淡柔光（增加空间层次，不抢主体）
+            drawArc(
+                color = colors.brand.colorBrandFresh.copy(alpha = 0.16f),
+                startAngle = startDeg,
+                sweepAngle = sweepSigned,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = stemWidthPx * 2.1f, cap = StrokeCap.Round),
+            )
 
-        // 茎主体：底部从星云球品牌绿过渡到中上段嫩黄绿，柔和自然
-        val stemBrush = Brush.linearGradient(
-            colors = listOf(
-                colors.brand.colorBrand.copy(alpha = 0.85f),
-                colors.brand.colorBrandFresh,
-                Color(0xFFAAD86B),
-            ),
-            start = Offset(startX, startY),
-            end = Offset(0f, endY),
-        )
-        drawArc(
-            brush = stemBrush,
-            startAngle = startDeg,
-            sweepAngle = sweepSigned,
-            useCenter = false,
-            topLeft = arcTopLeft,
-            size = arcSize,
-            style = Stroke(width = stemWidthPx, cap = StrokeCap.Round),
-        )
+            // 茎主体：底部从星云球品牌绿过渡到中上段嫩黄绿，柔和自然
+            val stemBrush = Brush.linearGradient(
+                colors = listOf(
+                    colors.brand.colorBrand.copy(alpha = 0.85f),
+                    colors.brand.colorBrandFresh,
+                    Color(0xFFAAD86B),
+                ),
+                start = Offset(startX, startY),
+                end = Offset(0f, endY),
+            )
+            drawArc(
+                brush = stemBrush,
+                startAngle = startDeg,
+                sweepAngle = sweepSigned,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = stemWidthPx, cap = StrokeCap.Round),
+            )
+        }
 
         // 果实 + 绑定信息卡片/标题
         val insetPx = StemGrowth.FRUIT_INWARD_INSET_DP.dp.toPx()
