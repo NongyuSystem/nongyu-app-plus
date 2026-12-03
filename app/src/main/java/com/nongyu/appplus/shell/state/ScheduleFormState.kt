@@ -9,6 +9,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.nongyu.appplus.timetable.model.ScheduleEntry
 
+/** 当前会话内用户创建的真实自定义日程快照（供设置子页读取，避免使用 mock 数据）。 */
+object CurrentSchedulesHolder {
+    var schedules: List<ScheduleEntry> by mutableStateOf(emptyList())
+        private set
+
+    internal fun sync(items: List<ScheduleEntry>) {
+        schedules = items.toList()
+    }
+}
+
 /**
  * 「添加日程表单 + 日程明细卡」的状态。
  *
@@ -55,6 +65,7 @@ class ScheduleFormState {
     fun save(entry: ScheduleEntry) {
         adding = null
         addedSchedules.add(entry)
+        CurrentSchedulesHolder.sync(addedSchedules)
     }
 
     /** 取消表单（点取消 / 点表单外）。 */
@@ -76,7 +87,10 @@ class ScheduleFormState {
     /** 明细卡行内编辑即时落库：替换列表里同 id 那条；detailId 不变，卡片不闪。 */
     fun updateEntry(updated: ScheduleEntry) {
         val idx = addedSchedules.indexOfFirst { it.id == updated.id }
-        if (idx >= 0) addedSchedules[idx] = updated
+        if (idx >= 0) {
+            addedSchedules[idx] = updated
+            CurrentSchedulesHolder.sync(addedSchedules)
+        }
     }
 
     /** 关闭明细卡。 */

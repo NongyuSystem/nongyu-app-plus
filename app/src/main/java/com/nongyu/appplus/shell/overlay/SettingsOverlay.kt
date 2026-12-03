@@ -59,6 +59,9 @@ fun SettingsOverlay(
         },
         onEntryClick = controller.onEntryClick,
         onChoiceSelected = controller.onChoiceSelected,
+        activeSubpage = controller.activeSubpage,
+        settingsState = settingsState,
+        onDismissSubpage = controller.onDismissSubpage,
     )
 }
 

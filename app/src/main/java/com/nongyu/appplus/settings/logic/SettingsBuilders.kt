@@ -310,12 +310,10 @@ object AppSettings {
         title = "软件设置",
         entries = listOf(
             SettingsGroupHeader(Keys.GroupStartup, "启动与检测"),
-            SettingsChoiceEntry(
+            SettingsActionEntry(
                 key = Keys.StartupTab,
                 title = "启动时的页面",
-                subtitle = "与「课程表 → 启动时页面为课程表」联动",
-                options = listOf("全部", "课表", "探索", "个人"),
-                selectedIndex = snapshot.startupTab,
+                subtitle = "当前：${listOf("全部", "课表", "探索", "个人").getOrElse(snapshot.startupTab) { "全部" }}（与「课程表 → 启动时页面为课程表」联动）",
             ),
             SettingsActionEntry(
                 key = Keys.CheckBackend,
