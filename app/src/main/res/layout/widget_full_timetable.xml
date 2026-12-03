@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_widget_card"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <TextView
+        android:id="@+id/tv_full_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="完整课表"
+        android:textColor="#0F7A4D"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tv_full_day_0"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="#132018"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/tv_full_day_1"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="#132018"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/tv_full_day_2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="#132018"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/tv_full_day_3"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="#132018"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/tv_full_day_4"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="#132018"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/tv_full_day_5"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="#5D6F64"
+        android:textSize="11.5sp" />
+
+    <TextView
+        android:id="@+id/tv_full_day_6"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="#5D6F64"
+        android:textSize="11.5sp" />
+</LinearLayout>

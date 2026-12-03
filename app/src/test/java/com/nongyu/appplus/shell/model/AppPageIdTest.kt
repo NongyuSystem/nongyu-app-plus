@@ -73,13 +73,13 @@ class AppPageIdTest {
             ),
         )
         assertEquals(
-            "profile:setting:account@dialog:logout",
+            "profile:setting:user@dialog:logout",
             AppPageId.resolveRootPage(
                 isLoginScreen = false,
                 webVpnDialogOpen = false,
                 updateDialogOpen = false,
                 logoutDialogOpen = true,
-                shellPage = AppPageId.PROFILE_SETTING_ACCOUNT,
+                shellPage = AppPageId.PROFILE_SETTING_USER,
             ),
         )
         assertEquals(

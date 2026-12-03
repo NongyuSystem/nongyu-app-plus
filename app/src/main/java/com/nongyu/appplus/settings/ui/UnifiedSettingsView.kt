@@ -1,5 +1,10 @@
 package com.nongyu.appplus.settings.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -35,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -53,27 +59,40 @@ import com.nongyu.appplus.design.NongyuTheme
 import com.nongyu.appplus.design.showTextToast
 import com.nongyu.appplus.net.AppUpdateChecker
 import com.nongyu.appplus.net.NetHolder
+import com.nongyu.appplus.net.core.ApiCall
+import com.nongyu.appplus.profile.logic.ProfileLogic
 import com.nongyu.appplus.profile.model.ProfileSnapshot
-import com.nongyu.appplus.settings.logic.AccountSettings
-import com.nongyu.appplus.settings.logic.AppearanceSettings
+import com.nongyu.appplus.settings.logic.AboutShortcutSettings
+import com.nongyu.appplus.settings.logic.AppSettings
+import com.nongyu.appplus.settings.logic.BrowserSettings
+import com.nongyu.appplus.settings.logic.PermissionsSettings
 import com.nongyu.appplus.settings.logic.SettingsBuilders
-import com.nongyu.appplus.settings.logic.SystemSettings
+import com.nongyu.appplus.settings.logic.SettingsLinkage
+import com.nongyu.appplus.settings.logic.SkinSettings
 import com.nongyu.appplus.settings.logic.TimetableSettings
+import com.nongyu.appplus.settings.logic.UserSettings
+import com.nongyu.appplus.settings.model.BrowserUaMode
 import com.nongyu.appplus.settings.model.SettingsActionEntry
 import com.nongyu.appplus.settings.model.SettingsChoiceEntry
 import com.nongyu.appplus.settings.model.SettingsContent
 import com.nongyu.appplus.settings.model.SettingsEntry
 import com.nongyu.appplus.settings.model.SettingsEntryKey
+import com.nongyu.appplus.settings.model.SettingsGroupHeader
 import com.nongyu.appplus.settings.model.SettingsInfoEntry
 import com.nongyu.appplus.settings.model.SettingsSection
 import com.nongyu.appplus.settings.model.SettingsSectionKey
 import com.nongyu.appplus.settings.model.SettingsSwitchEntry
+import com.nongyu.appplus.settings.model.TimetableAlertMode
+import com.nongyu.appplus.shell.model.AppPageId
 import com.nongyu.appplus.shell.state.CurrentPageHolder
+import com.nongyu.appplus.shell.state.PageNavigator
 import com.nongyu.appplus.shell.state.SettingsPanelState
 import com.nongyu.appplus.skin.SkinStoreLayout
 import com.nongyu.appplus.webvpn.data.WebVpnDialogScheduler
 import com.nongyu.appplus.webvpn.model.WebVpnTrigger
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -85,6 +104,12 @@ class UnifiedSettingsController(
     val onEntryClick: (SettingsEntryKey) -> Unit,
     val onChoiceSelected: (SettingsEntryKey, Int) -> Unit,
 )
+
+private enum class AccountSafetyDialog {
+    LOGOUT,
+    FREEZE,
+    DELETE,
+}
 
 /**
  * 课程表设置抽屉与个人主页「设置」共用的设置状态与动作控制器。
@@ -103,10 +128,11 @@ fun rememberUnifiedSettingsController(
     var cacheSizeText by remember { mutableStateOf("计算中...") }
     var skinLabel by remember { mutableStateOf("内置默认皮肤") }
     var isSignedIn by remember { mutableStateOf(false) }
-    var showLogoutConfirm by remember { mutableStateOf(false) }
+    var safetyDialog by remember { mutableStateOf<AccountSafetyDialog?>(null) }
+    var activeSubpage by remember { mutableStateOf<SettingsSubpage?>(null) }
 
-    LaunchedEffect(showLogoutConfirm) {
-        CurrentPageHolder.updateLogoutDialog(showLogoutConfirm)
+    LaunchedEffect(safetyDialog) {
+        CurrentPageHolder.updateLogoutDialog(safetyDialog == AccountSafetyDialog.LOGOUT)
     }
     DisposableEffect(Unit) {
         onDispose { CurrentPageHolder.updateLogoutDialog(false) }
@@ -127,41 +153,69 @@ fun rememberUnifiedSettingsController(
             cacheSizeText = withContext(Dispatchers.IO) {
                 formatCacheBytes(directorySizeBytes(context.cacheDir))
             }
+        } else {
+            activeSubpage = null
         }
     }
 
-    if (showLogoutConfirm) {
+    SettingsSubpageOverlay(
+        subpage = activeSubpage,
+        uiScale = uiScale,
+        isNight = settingsState.profileNightMode,
+        onDismiss = { activeSubpage = null },
+    )
+
+    safetyDialog?.let { dlg ->
+        val (title, body, confirmLabel) = when (dlg) {
+            AccountSafetyDialog.LOGOUT -> Triple(
+                "退出登录",
+                "退出后将清除本机登录凭证，需要重新验证校园账号才能使用。",
+                "确认退出",
+            )
+            AccountSafetyDialog.FREEZE -> Triple(
+                "冻结账号",
+                "冻结后将暂停本账号在平台侧的登录权限，需联系管理员解冻。",
+                "确认冻结",
+            )
+            AccountSafetyDialog.DELETE -> Triple(
+                "注销账号",
+                "注销将永久移除平台账号与关联资料，且不可恢复。",
+                "确认注销",
+            )
+        }
         AlertDialog(
-            onDismissRequest = { showLogoutConfirm = false },
-            title = {
-                Text(
-                    text = "退出登录",
-                    fontWeight = FontWeight.SemiBold,
-                )
-            },
-            text = {
-                Text("退出后将清除本机登录凭证，需要重新验证校园账号才能使用。")
-            },
+            onDismissRequest = { safetyDialog = null },
+            title = { Text(text = title, fontWeight = FontWeight.SemiBold) },
+            text = { Text(body) },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        showLogoutConfirm = false
-                        onDismissHost()
-                        NetHolder.profileStore(context).clear()
-                        NetHolder.sessionInvalidListener(context).onSessionInvalid()
+                        safetyDialog = null
+                        if (dlg == AccountSafetyDialog.LOGOUT) {
+                            onDismissHost()
+                            NetHolder.profileStore(context).clear()
+                            NetHolder.sessionInvalidListener(context).onSessionInvalid()
+                        } else {
+                            showTextToast(
+                                context,
+                                "账号${if (dlg == AccountSafetyDialog.FREEZE) "冻结" else "注销"}需在后端账户接口开放后提交",
+                                uiScale = uiScale,
+                            )
+                        }
                     },
                 ) {
-                    Text("确认退出", color = Color(0xFFC6362B))
+                    Text(confirmLabel, color = Color(0xFFC6362B))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showLogoutConfirm = false }) {
+                TextButton(onClick = { safetyDialog = null }) {
                     Text("取消")
                 }
             },
         )
     }
 
+    val snapshot = settingsState.snapshot
     val displayName = profileSnapshot?.name?.takeIf { it.isNotBlank() }
     val displayNo = profileSnapshot?.studentNo?.takeIf { it.isNotBlank() }
     val accountSummary = when {
@@ -172,45 +226,180 @@ fun rememberUnifiedSettingsController(
         else -> "当前未登录"
     }
 
+    val tokenValiditySummary = remember(profileSnapshot, isSignedIn) {
+        if (!isSignedIn) {
+            "当前未登录"
+        } else {
+            val remaining = ProfileLogic.remaining(
+                expiresAtUnixSeconds = profileSnapshot?.expiresAtUnixSeconds,
+                nowEpochSeconds = System.currentTimeMillis() / 1000L,
+            )
+            when {
+                remaining == null -> "已登录（点击检查并续期 Token）"
+                remaining.isExpired -> "会话已过期（点击重新校验）"
+                else -> "剩余 ${remaining.totalMinutes / 60} 小时 ${remaining.totalMinutes % 60} 分钟（点击校验）"
+            }
+        }
+    }
+
+    val lastSyncSummary = remember(snapshot.lastTimetableSyncMillis) {
+        if (snapshot.lastTimetableSyncMillis <= 0L) {
+            "尚未记录同步时间"
+        } else {
+            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+                .format(Date(snapshot.lastTimetableSyncMillis))
+        }
+    }
+
     val content = SettingsBuilders.buildContent(
-        dayMode = settingsState.dayMode,
-        showWeekends = settingsState.showWeekends,
-        quietRefresh = settingsState.quietRefresh,
+        snapshot = snapshot,
         accountSummary = accountSummary,
+        tokenValiditySummary = tokenValiditySummary,
         isSignedIn = isSignedIn,
-        profileNightMode = settingsState.profileNightMode,
         skinLabel = skinLabel,
         cacheSizeText = cacheSizeText,
         versionSummary = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+        lastSyncSummary = lastSyncSummary,
     )
 
     return UnifiedSettingsController(
         content = content,
         onEntryClick = { key ->
             when (key) {
+                // 1. 课程表
                 TimetableSettings.Keys.ShowWeekends -> {
                     settingsState.showWeekends = !settingsState.showWeekends
                 }
-
-                TimetableSettings.Keys.QuietRefresh -> {
-                    settingsState.quietRefresh = !settingsState.quietRefresh
+                TimetableSettings.Keys.StartupAsTimetable -> {
+                    settingsState.updateSnapshot {
+                        SettingsLinkage.setTimetableAsStartup(
+                            this,
+                            startupTab != SettingsLinkage.TAB_TIMETABLE,
+                        )
+                    }
                 }
-
+                TimetableSettings.Keys.BackgroundImage -> {
+                    activeSubpage = SettingsSubpage.TimetableBackground
+                }
+                TimetableSettings.Keys.AutoPastAttendance -> {
+                    settingsState.updateSnapshot {
+                        copy(autoCompletePastAttendance = !autoCompletePastAttendance)
+                    }
+                }
+                TimetableSettings.Keys.NotifyBeforeEvent -> {
+                    settingsState.updateSnapshot {
+                        copy(notifyBeforeEvent = !notifyBeforeEvent)
+                    }
+                }
+                TimetableSettings.Keys.SyncSystemCalendar -> {
+                    settingsState.updateSnapshot {
+                        copy(syncToSystemCalendar = !syncToSystemCalendar)
+                    }
+                    showTextToast(
+                        context,
+                        if (settingsState.snapshot.syncToSystemCalendar) "已开启系统日历同步" else "已关闭系统日历同步",
+                        uiScale = uiScale,
+                    )
+                }
+                TimetableSettings.Keys.ViewSchedules -> {
+                    activeSubpage = SettingsSubpage.TimetableSchedules
+                }
+                TimetableSettings.Keys.ViewCourses -> {
+                    activeSubpage = SettingsSubpage.TimetableCourses
+                }
+                TimetableSettings.Keys.ViewOriginalWebTimetable -> {
+                    activeSubpage = SettingsSubpage.OriginalWebTimetable
+                }
                 TimetableSettings.Keys.UpdateSchedule -> {
+                    settingsState.updateSnapshot {
+                        copy(lastTimetableSyncMillis = System.currentTimeMillis())
+                    }
                     onDismissHost()
                     onUpdateSchedule()
                 }
-
-                TimetableSettings.Keys.WebVpnLogin -> {
-                    onDismissHost()
-                    WebVpnDialogScheduler.request(WebVpnTrigger.MANUAL)
+                TimetableSettings.Keys.QuietRefresh -> {
+                    settingsState.quietRefresh = !settingsState.quietRefresh
+                }
+                TimetableSettings.Keys.AddDesktopWidget -> {
+                    activeSubpage = SettingsSubpage.AddDesktopWidget
+                }
+                TimetableSettings.Keys.FullTutorial -> {
+                    activeSubpage = SettingsSubpage.TimetableTutorial
+                }
+                TimetableSettings.Keys.Feedback -> {
+                    activeSubpage = SettingsSubpage.Feedback("课程表")
                 }
 
-                AppearanceSettings.Keys.ProfileNightMode -> {
-                    settingsState.profileNightMode = !settingsState.profileNightMode
+                // 3. 浏览器
+                BrowserSettings.Keys.DisableWebVpn -> {
+                    settingsState.updateSnapshot {
+                        SettingsLinkage.setDisableWebVpn(this, !disableWebVpn)
+                    }
+                }
+                BrowserSettings.Keys.AlwaysUseWebVpn -> {
+                    if (!settingsState.snapshot.disableWebVpn) {
+                        settingsState.updateSnapshot {
+                            SettingsLinkage.setAlwaysUseWebVpnInBrowser(this, !alwaysUseWebVpnInBrowser)
+                        }
+                    }
+                }
+                BrowserSettings.Keys.SaveWebVpnCredentials -> {
+                    if (!settingsState.snapshot.disableWebVpn) {
+                        settingsState.updateSnapshot {
+                            SettingsLinkage.setSaveWebVpnCredentials(this, !saveWebVpnCredentials)
+                        }
+                    }
+                }
+                BrowserSettings.Keys.ClearOnClose -> {
+                    settingsState.updateSnapshot {
+                        copy(clearBrowserOnClose = !clearBrowserOnClose)
+                    }
+                }
+                BrowserSettings.Keys.UseSystemBrowser -> {
+                    settingsState.updateSnapshot {
+                        copy(useSystemBrowserForPartialOps = !useSystemBrowserForPartialOps)
+                    }
+                }
+                BrowserSettings.Keys.ClearWebData -> {
+                    runCatching {
+                        WebStorage.getInstance().deleteAllData()
+                        CookieManager.getInstance().removeAllCookies(null)
+                        CookieManager.getInstance().flush()
+                    }
+                    showTextToast(context, "已清理网页缓存与 Cookie", uiScale = uiScale)
+                }
+                BrowserSettings.Keys.OfficialSite -> {
+                    val intent = Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("https://github.com/NongyuSystem"),
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }
+                }
+                BrowserSettings.Keys.Feedback -> {
+                    activeSubpage = SettingsSubpage.Feedback("浏览器")
                 }
 
-                SystemSettings.Keys.ClearCache -> {
+                // 4. 软件
+                AppSettings.Keys.CheckBackend -> {
+                    scope.launch {
+                        val t0 = System.currentTimeMillis()
+                        val outcome = withContext(Dispatchers.IO) {
+                            NetHolder.api(context).healthz()
+                        }
+                        val ms = System.currentTimeMillis() - t0
+                        val msg = if (outcome is ApiCall.Outcome.Success) {
+                            "后端连接正常（${ms} ms）"
+                        } else {
+                            "后端连接异常，请检查网络"
+                        }
+                        showTextToast(context, msg, uiScale = uiScale)
+                    }
+                }
+                AppSettings.Keys.CheckPermissions,
+                PermissionsSettings.Keys.CheckPermissions -> {
+                    activeSubpage = SettingsSubpage.PermissionChecker
+                }
+                AppSettings.Keys.ClearCache -> {
                     scope.launch {
                         withContext(Dispatchers.IO) {
                             clearDirectoryChildren(context.cacheDir)
@@ -221,30 +410,129 @@ fun rememberUnifiedSettingsController(
                         showTextToast(context, "已清理本地缓存", uiScale = uiScale)
                     }
                 }
-
-                SystemSettings.Keys.CheckUpdate -> {
+                AppSettings.Keys.CheckUpdate -> {
                     AppUpdateChecker.openManualDialog()
                 }
+                AppSettings.Keys.ShareApp -> {
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(
+                            Intent.EXTRA_TEXT,
+                            "推荐川农校园生活与课表助手「农屿 Nongyu」：https://github.com/NongyuSystem/nongyu-app-plus",
+                        )
+                    }
+                    runCatching {
+                        context.startActivity(
+                            Intent.createChooser(share, "分享农屿给朋友")
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                }
+                AppSettings.Keys.BecomeDeveloper -> {
+                    activeSubpage = SettingsSubpage.BecomeDeveloper
+                }
+                AppSettings.Keys.Feedback -> {
+                    activeSubpage = SettingsSubpage.Feedback("软件")
+                }
 
-                AccountSettings.Keys.Logout -> {
-                    showLogoutConfirm = true
+                // 5. 用户
+                UserSettings.Keys.TokenValidity -> {
+                    scope.launch {
+                        val outcome = withContext(Dispatchers.IO) {
+                            NetHolder.api(context).me()
+                        }
+                        val msg = if (outcome is ApiCall.Outcome.Success) {
+                            "当前登录凭证有效"
+                        } else {
+                            "凭证校验失败，可能需要重新登录"
+                        }
+                        showTextToast(context, msg, uiScale = uiScale)
+                    }
+                }
+                UserSettings.Keys.LoginDevices -> {
+                    activeSubpage = SettingsSubpage.UserLoginDevices
+                }
+                UserSettings.Keys.BindEmail -> {
+                    activeSubpage = SettingsSubpage.UserBindEmail
+                }
+                UserSettings.Keys.ChangePassword -> {
+                    activeSubpage = SettingsSubpage.UserChangePassword
+                }
+                UserSettings.Keys.WebVpnLogin -> {
+                    if (!settingsState.snapshot.disableWebVpn) {
+                        onDismissHost()
+                        WebVpnDialogScheduler.request(WebVpnTrigger.MANUAL)
+                    }
+                }
+                UserSettings.Keys.PostManage -> {
+                    activeSubpage = SettingsSubpage.UserPostManage
+                }
+                UserSettings.Keys.MessageManage -> {
+                    PageNavigator.navigateTo(AppPageId.PROFILE_INBOX)
+                }
+                UserSettings.Keys.Logout -> {
+                    safetyDialog = AccountSafetyDialog.LOGOUT
+                }
+                UserSettings.Keys.FreezeAccount -> {
+                    safetyDialog = AccountSafetyDialog.FREEZE
+                }
+                UserSettings.Keys.DeleteAccount -> {
+                    safetyDialog = AccountSafetyDialog.DELETE
+                }
+
+                // 6. 权限协议
+                PermissionsSettings.Keys.SystemPermissions -> {
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", context.packageName, null),
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }
+                }
+                PermissionsSettings.Keys.Agreements -> {
+                    PageNavigator.navigateTo(AppPageId.PROFILE_ABOUT_AGREEMENT)
+                }
+
+                // 7. 皮肤
+                SkinSettings.Keys.ProfileNightMode -> {
+                    settingsState.profileNightMode = !settingsState.profileNightMode
+                }
+
+                // 8. 关于农屿
+                AboutShortcutSettings.Keys.OpenAbout -> {
+                    PageNavigator.navigateTo(AppPageId.PROFILE_ABOUT_INTRO)
                 }
 
                 else -> Unit
             }
         },
         onChoiceSelected = { key, index ->
-            if (key == TimetableSettings.Keys.DayWeekView) {
-                settingsState.dayMode = index == 1
+            when (key) {
+                TimetableSettings.Keys.DayWeekView -> {
+                    settingsState.dayMode = index == 1
+                }
+                TimetableSettings.Keys.AlertMode -> {
+                    settingsState.updateSnapshot {
+                        copy(alertMode = TimetableAlertMode.fromIndex(index))
+                    }
+                }
+                BrowserSettings.Keys.BrowserUa -> {
+                    settingsState.updateSnapshot {
+                        copy(browserUaMode = BrowserUaMode.fromIndex(index))
+                    }
+                }
+                AppSettings.Keys.StartupTab -> {
+                    settingsState.updateSnapshot {
+                        SettingsLinkage.setStartupTab(this, index)
+                    }
+                }
+                else -> Unit
             }
         },
     )
 }
 
 /**
- * 统一的设置内容组件：
- * - [showNavigationRail] 为 `true` 时（个人主页「设置」）：左侧竖排分类导航栏 + 右侧内容卡片（与「关于农屿」一致）。
- * - [showNavigationRail] 为 `false` 时（课表设置抽屉）：无左侧导航栏，纵向平铺所有分区。
+ * 统一的设置内容组件：支持按 [SettingsGroupHeader] 分小类渲染多张卡片。
  */
 @Composable
 fun UnifiedSettingsContent(
@@ -301,7 +589,7 @@ fun UnifiedSettingsContent(
                     fontSize = (16f * uiScale).sp,
                     fontWeight = FontWeight.Bold,
                 )
-                SettingsSectionEntriesCard(
+                SettingsSectionGroupedCards(
                     section = section,
                     uiScale = uiScale,
                     s = ::s,
@@ -361,7 +649,13 @@ fun UnifiedSettingsContent(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(itemBg)
-                        .clickable { selectedSectionName = section.key.name }
+                        .clickable {
+                            if (section.key == SettingsSectionKey.About) {
+                                PageNavigator.navigateTo(AppPageId.PROFILE_ABOUT_INTRO)
+                            } else {
+                                selectedSectionName = section.key.name
+                            }
+                        }
                         .padding(vertical = 10.dp, horizontal = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -400,7 +694,7 @@ fun UnifiedSettingsContent(
                 fontSize = (16f * uiScale).sp,
                 fontWeight = FontWeight.Bold,
             )
-            SettingsSectionEntriesCard(
+            SettingsSectionGroupedCards(
                 section = selectedSection,
                 uiScale = uiScale,
                 s = ::s,
@@ -415,37 +709,34 @@ fun UnifiedSettingsContent(
     }
 }
 
-@Composable
-private fun SettingsSectionBlock(
-    section: SettingsSection,
-    uiScale: Float,
-    s: (Dp) -> Dp,
-    onEntryClick: (SettingsEntryKey) -> Unit,
-    onChoiceSelected: (SettingsEntryKey, Int) -> Unit,
-) {
-    val colors = NongyuTheme.colors
-    Text(
-        text = section.title,
-        color = colors.surface.colorTextSecondary,
-        fontSize = (12f * uiScale).sp,
-        fontWeight = FontWeight.Medium,
-        modifier = Modifier.padding(start = s(2.dp), bottom = s(6.dp)),
-    )
-    SettingsSectionEntriesCard(
-        section = section,
-        uiScale = uiScale,
-        s = s,
-        onEntryClick = onEntryClick,
-        onChoiceSelected = onChoiceSelected,
-        cardTint = colors.surface.colorText.copy(alpha = 0.06f),
-        dividerColor = colors.surface.colorCard,
-        titleColor = colors.surface.colorText,
-        subColor = colors.surface.colorTextSecondary,
-    )
+private data class EntryGroup(
+    val headerTitle: String?,
+    val entries: List<SettingsEntry>,
+)
+
+private fun splitSectionGroups(entries: List<SettingsEntry>): List<EntryGroup> {
+    val groups = mutableListOf<EntryGroup>()
+    var currentTitle: String? = null
+    var currentList = mutableListOf<SettingsEntry>()
+    for (entry in entries) {
+        if (entry is SettingsGroupHeader) {
+            if (currentList.isNotEmpty()) {
+                groups += EntryGroup(currentTitle, currentList)
+                currentList = mutableListOf()
+            }
+            currentTitle = entry.title
+        } else {
+            currentList += entry
+        }
+    }
+    if (currentList.isNotEmpty()) {
+        groups += EntryGroup(currentTitle, currentList)
+    }
+    return groups
 }
 
 @Composable
-private fun SettingsSectionEntriesCard(
+private fun SettingsSectionGroupedCards(
     section: SettingsSection,
     uiScale: Float,
     s: (Dp) -> Dp,
@@ -456,30 +747,46 @@ private fun SettingsSectionEntriesCard(
     titleColor: Color,
     subColor: Color,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(s(12.dp)))
-            .background(cardTint),
-    ) {
-        section.entries.forEachIndexed { idx, entry ->
-            SettingsEntryRow(
-                entry = entry,
-                uiScale = uiScale,
-                s = s,
-                titleColor = titleColor,
-                subColor = subColor,
-                onClick = { onEntryClick(entry.key) },
-                onChoiceSelected = { i -> onChoiceSelected(entry.key, i) },
-            )
-            if (idx != section.entries.lastIndex) {
-                Box(
+    val groups = remember(section) { splitSectionGroups(section.entries) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        groups.forEach { group ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                group.headerTitle?.let { header ->
+                    Text(
+                        text = header,
+                        color = subColor,
+                        fontSize = (11.5f * uiScale).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = s(4.dp)),
+                    )
+                }
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = s(12.dp))
-                        .height(1.dp)
-                        .background(dividerColor),
-                )
+                        .clip(RoundedCornerShape(s(12.dp)))
+                        .background(cardTint),
+                ) {
+                    group.entries.forEachIndexed { idx, entry ->
+                        SettingsEntryRow(
+                            entry = entry,
+                            uiScale = uiScale,
+                            s = s,
+                            titleColor = titleColor,
+                            subColor = subColor,
+                            onClick = { onEntryClick(entry.key) },
+                            onChoiceSelected = { i -> onChoiceSelected(entry.key, i) },
+                        )
+                        if (idx != group.entries.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = s(12.dp))
+                                    .height(1.dp)
+                                    .background(dividerColor),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -496,10 +803,17 @@ private fun SettingsEntryRow(
     onChoiceSelected: (Int) -> Unit,
 ) {
     val colors = NongyuTheme.colors
-    val rowClickable = entry !is SettingsInfoEntry && entry !is SettingsChoiceEntry
+    val entryEnabled = when (entry) {
+        is SettingsSwitchEntry -> entry.enabled
+        is SettingsActionEntry -> entry.enabled
+        is SettingsChoiceEntry -> entry.enabled
+        is SettingsInfoEntry, is SettingsGroupHeader -> true
+    }
+    val rowClickable = entryEnabled && entry !is SettingsInfoEntry && entry !is SettingsChoiceEntry
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (entryEnabled) 1f else 0.42f)
             .then(if (rowClickable) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = s(12.dp), vertical = s(11.dp)),
         verticalAlignment = Alignment.CenterVertically,
@@ -531,13 +845,14 @@ private fun SettingsEntryRow(
                 entry = entry,
                 uiScale = uiScale,
                 s = s,
+                enabled = entryEnabled,
                 onSelected = onChoiceSelected,
             )
             is SettingsActionEntry -> SettingsChevronRight(
                 size = s(14.dp),
                 tint = subColor,
             )
-            is SettingsInfoEntry -> Unit
+            is SettingsInfoEntry, is SettingsGroupHeader -> Unit
         }
     }
 }
@@ -571,6 +886,7 @@ private fun SettingsChoiceChips(
     entry: SettingsChoiceEntry,
     uiScale: Float,
     s: (Dp) -> Dp,
+    enabled: Boolean,
     onSelected: (Int) -> Unit,
 ) {
     val colors = NongyuTheme.colors
@@ -581,7 +897,7 @@ private fun SettingsChoiceChips(
                 modifier = Modifier
                     .clip(RoundedCornerShape(s(8.dp)))
                     .background(if (active) colors.brand.colorBrand else colors.surface.colorText.copy(alpha = 0.06f))
-                    .clickable { onSelected(i) }
+                    .then(if (enabled) Modifier.clickable { onSelected(i) } else Modifier)
                     .padding(horizontal = s(9.dp), vertical = s(5.dp)),
             ) {
                 Text(
@@ -612,17 +928,25 @@ private fun SettingsChevronRight(size: Dp, tint: Color) {
 @DrawableRes
 private fun sectionIconRes(key: SettingsSectionKey): Int = when (key) {
     SettingsSectionKey.Timetable -> R.drawable.ic_nav_calendar
-    SettingsSectionKey.Account -> R.drawable.ic_nav_person
-    SettingsSectionKey.Appearance -> R.drawable.ic_about_intro
-    SettingsSectionKey.System -> R.drawable.ic_about_update
+    SettingsSectionKey.Activity -> R.drawable.ic_about_honor
+    SettingsSectionKey.Browser -> R.drawable.ic_root_school_site
+    SettingsSectionKey.App -> R.drawable.ic_toolbar_settings
+    SettingsSectionKey.User -> R.drawable.ic_nav_person
+    SettingsSectionKey.Permissions -> R.drawable.ic_about_agreement
+    SettingsSectionKey.Skin -> R.drawable.ic_about_intro
+    SettingsSectionKey.About -> R.drawable.ic_root_about
     else -> R.drawable.ic_toolbar_settings
 }
 
 private fun sectionNavLabel(section: SettingsSection): String = when (section.key) {
     SettingsSectionKey.Timetable -> "课程表"
-    SettingsSectionKey.Account -> "账号安全"
-    SettingsSectionKey.Appearance -> "外观皮肤"
-    SettingsSectionKey.System -> "存储版本"
+    SettingsSectionKey.Activity -> "活动"
+    SettingsSectionKey.Browser -> "浏览器"
+    SettingsSectionKey.App -> "软件"
+    SettingsSectionKey.User -> "用户"
+    SettingsSectionKey.Permissions -> "权限协议"
+    SettingsSectionKey.Skin -> "皮肤"
+    SettingsSectionKey.About -> "关于农屿"
     else -> section.title
 }
 

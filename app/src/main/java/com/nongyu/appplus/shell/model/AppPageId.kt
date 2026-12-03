@@ -54,9 +54,13 @@ object AppPageId {
     // 个人页 · 设置（二级与三级）
     const val PROFILE_SETTING = "profile:setting"
     const val PROFILE_SETTING_TIMETABLE = "profile:setting:timetable"
-    const val PROFILE_SETTING_ACCOUNT = "profile:setting:account"
-    const val PROFILE_SETTING_APPEARANCE = "profile:setting:appearance"
-    const val PROFILE_SETTING_SYSTEM = "profile:setting:system"
+    const val PROFILE_SETTING_ACTIVITY = "profile:setting:activity"
+    const val PROFILE_SETTING_BROWSER = "profile:setting:browser"
+    const val PROFILE_SETTING_APP = "profile:setting:app"
+    const val PROFILE_SETTING_USER = "profile:setting:user"
+    const val PROFILE_SETTING_PERMISSIONS = "profile:setting:permissions"
+    const val PROFILE_SETTING_SKIN = "profile:setting:skin"
+    const val PROFILE_SETTING_ABOUT = "profile:setting:about"
 
     // 个人页 · 关于农屿（二级、三级与四级）
     const val PROFILE_ABOUT = "profile:about"
@@ -95,9 +99,13 @@ object AppPageId {
         PROFILE_ME,
         PROFILE_SCHOOL_SITE,
         PROFILE_SETTING_TIMETABLE,
-        PROFILE_SETTING_ACCOUNT,
-        PROFILE_SETTING_APPEARANCE,
-        PROFILE_SETTING_SYSTEM,
+        PROFILE_SETTING_ACTIVITY,
+        PROFILE_SETTING_BROWSER,
+        PROFILE_SETTING_APP,
+        PROFILE_SETTING_USER,
+        PROFILE_SETTING_PERMISSIONS,
+        PROFILE_SETTING_SKIN,
+        PROFILE_SETTING_ABOUT,
         PROFILE_ABOUT_INTRO,
         PROFILE_ABOUT_HISTORY,
         PROFILE_ABOUT_HONOR,
