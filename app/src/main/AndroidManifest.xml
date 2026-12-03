@@ -48,6 +48,42 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".timetable.ui.NextCourseWidgetProvider"
+            android:exported="true"
+            android:label="下一节课">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_next_course_info" />
+        </receiver>
+
+        <receiver
+            android:name=".timetable.ui.TodayTimetableWidgetProvider"
+            android:exported="true"
+            android:label="今日课表">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today_timetable_info" />
+        </receiver>
+
+        <receiver
+            android:name=".timetable.ui.FullTimetableWidgetProvider"
+            android:exported="true"
+            android:label="完整课表">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_full_timetable_info" />
+        </receiver>
     </application>
 
 </manifest>

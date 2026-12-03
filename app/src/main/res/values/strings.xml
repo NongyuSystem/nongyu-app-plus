@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">农屿</string>
+    <string name="widget_next_course_desc">下一节课（2×1 小尺寸）</string>
+    <string name="widget_today_timetable_desc">今日课表（4×2 中尺寸）</string>
+    <string name="widget_full_timetable_desc">完整课表（4×4 大尺寸）</string>
 </resources>
