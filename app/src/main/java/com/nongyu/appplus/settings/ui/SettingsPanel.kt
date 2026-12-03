@@ -82,6 +82,7 @@ fun SettingsPanel(
     gearRotation: Float,
     progress: Float,
     onDismiss: () -> Unit,
+    onOpenFullSettings: () -> Unit = {},
     /** 齿轮是否已被克隆体接管（回报给工具条决定原图标显隐）。 */
     onGearTakenOverChange: (Boolean) -> Unit = {},
     onEntryClick: (SettingsEntryKey) -> Unit,
@@ -179,6 +180,21 @@ fun SettingsPanel(
                         style = TextStyle(lineHeight = (18f * uiScale).sp),
                     )
                     Spacer(modifier = Modifier.weight(1f))
+                    Box(
+                        modifier = Modifier
+                            .size(s(28.dp))
+                            .clip(RoundedCornerShape(s(8.dp)))
+                            .clickable(onClick = onOpenFullSettings),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_settings_expand),
+                            contentDescription = "打开完整设置页",
+                            tint = colors.surface.colorTextSecondary,
+                            modifier = Modifier.size(s(18.dp)),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(s(8.dp)))
                     CloseCross(
                         size = closeSize,
                         tint = colors.surface.colorTextSecondary,
