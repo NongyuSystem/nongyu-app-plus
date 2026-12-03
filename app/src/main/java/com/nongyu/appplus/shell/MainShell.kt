@@ -87,8 +87,9 @@ fun MainShell() {
     val courseUserStore = remember { CourseUserStore(context) }
     val coroutineScope = rememberCoroutineScope()
 
-    // ---- 页面路由 ----
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    // ---- 各状态持有者（先读本地设置以决定启动初始 Tab）----
+    val settingsState = rememberSettingsPanelState()
+    var selectedTab by rememberSaveable { mutableIntStateOf(settingsState.snapshot.startupTab) }
     var mode by rememberSaveable { mutableStateOf(OrbMode.Idle) }
     var inputText by rememberSaveable { mutableStateOf("") }
 
@@ -112,7 +113,6 @@ fun MainShell() {
     val detailState = rememberCourseDetailState(courseUserStore, coroutineScope, detailCourse)
     val dialogToggles = rememberDialogToggles()
     var placeholderHint by remember { mutableStateOf<String?>(null) }
-    val settingsState = rememberSettingsPanelState()
     val rulerState = rememberRulerState()
     val updateTimetable = rememberUpdateTimetableState()
 
@@ -216,12 +216,17 @@ fun MainShell() {
         )
 
         /** 「更新课表」的唯一实现（住在 shell/state/UpdateTimetableState，含限流与防连点）。 */
-        fun updateOnce() = updateTimetable.run(
-            context = context,
-            scope = coroutineScope,
-            uiScale = uiScale,
-            quiet = settingsState.quietRefresh,
-        )
+        fun updateOnce() {
+            settingsState.updateSnapshot {
+                copy(lastTimetableSyncMillis = System.currentTimeMillis())
+            }
+            updateTimetable.run(
+                context = context,
+                scope = coroutineScope,
+                uiScale = uiScale,
+                quiet = settingsState.quietRefresh,
+            )
+        }
 
         fun collapseDetail() {
             barMorph.requestCollapse(hasActiveDetail = hasActiveDetail)

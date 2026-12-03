@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import com.nongyu.appplus.settings.data.SettingsStore
+import com.nongyu.appplus.settings.logic.SettingsLinkage
 import com.nongyu.appplus.settings.model.SettingsSectionKey
 import com.nongyu.appplus.settings.model.SettingsSnapshot
 import com.nongyu.appplus.settings.ui.settingsTween
@@ -28,22 +29,35 @@ class SettingsPanelState(
 
     var takenOver by mutableStateOf(false)
 
-    var dayMode by mutableStateOf(initial.dayMode)
-
-    var showWeekends by mutableStateOf(initial.showWeekends)
-
-    var quietRefresh by mutableStateOf(initial.quietRefresh)
-
-    var profileNightMode by mutableStateOf(initial.profileNightMode)
+    var snapshot by mutableStateOf(SettingsLinkage.normalize(initial))
+        private set
 
     var sectionKey by mutableStateOf(SettingsSectionKey.Timetable)
 
-    fun toSnapshot(): SettingsSnapshot = SettingsSnapshot(
-        dayMode = dayMode,
-        showWeekends = showWeekends,
-        quietRefresh = quietRefresh,
-        profileNightMode = profileNightMode,
-    )
+    var dayMode: Boolean
+        get() = snapshot.dayMode
+        set(value) = updateSnapshot { copy(dayMode = value) }
+
+    var showWeekends: Boolean
+        get() = snapshot.showWeekends
+        set(value) = updateSnapshot { copy(showWeekends = value) }
+
+    var quietRefresh: Boolean
+        get() = snapshot.quietRefresh
+        set(value) = updateSnapshot { copy(quietRefresh = value) }
+
+    var profileNightMode: Boolean
+        get() = snapshot.profileNightMode
+        set(value) = updateSnapshot { copy(profileNightMode = value) }
+
+    fun updateSnapshot(transform: SettingsSnapshot.() -> SettingsSnapshot) {
+        val next = SettingsLinkage.normalize(snapshot.transform())
+        if (next != snapshot) {
+            snapshot = next
+        }
+    }
+
+    fun toSnapshot(): SettingsSnapshot = snapshot
 }
 
 /**
@@ -63,9 +77,9 @@ fun rememberSettingsPanelState(): SettingsPanelState {
         }
     }
 
-    val snapshot = state.toSnapshot()
-    LaunchedEffect(snapshot) {
-        store.write(snapshot)
+    val currentSnapshot = state.snapshot
+    LaunchedEffect(currentSnapshot) {
+        store.write(currentSnapshot)
     }
 
     return state
