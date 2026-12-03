@@ -35,9 +35,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,22 +48,38 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import com.nongyu.appplus.BuildConfig
 import com.nongyu.appplus.design.NongyuTheme
 import com.nongyu.appplus.design.showTextToast
 import com.nongyu.appplus.login.session.DeviceIdStore
+import com.nongyu.appplus.net.NetHolder
+import com.nongyu.appplus.net.model.BindEmailRequest
+import com.nongyu.appplus.net.model.ChangePasswordRequest
+import com.nongyu.appplus.net.model.CreatePostRequest
+import com.nongyu.appplus.net.model.DeviceSessionDto
+import com.nongyu.appplus.net.model.PostDto
+import com.nongyu.appplus.net.model.SendBindEmailCodeRequest
 import com.nongyu.appplus.settings.data.SettingsStore
 import com.nongyu.appplus.settings.model.BrowserUaMode
+import com.nongyu.appplus.shell.state.CurrentPageHolder
 import com.nongyu.appplus.timetable.data.MOCK_COURSES
 import com.nongyu.appplus.timetable.data.MOCK_SCHEDULES
 import com.nongyu.appplus.timetable.model.ScheduleEntry
 import com.nongyu.appplus.timetable.ui.TimetableWidgetHost
 import com.nongyu.appplus.timetable.ui.TimetableWidgetKind
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * 设置页内部弹出的三级子页面 / WebView 弹窗类型。
@@ -89,6 +108,14 @@ fun SettingsSubpageOverlay(
     onDismiss: () -> Unit,
 ) {
     if (subpage == null) return
+    if (subpage is SettingsSubpage.Feedback) {
+        FeedbackDialog(
+            initialCategory = subpage.category,
+            uiScale = uiScale,
+            onDismiss = onDismiss,
+        )
+        return
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -341,40 +368,572 @@ fun SettingsSubpageOverlay(
                     }
 
                     SettingsSubpage.UserLoginDevices -> {
-                        val deviceId = remember(context) { DeviceIdStore.getOrCreate(context) }
+                        val scope = rememberCoroutineScope()
+                        val localDeviceId = remember(context) { DeviceIdStore.getOrCreate(context) }
+                        var loading by remember { mutableStateOf(true) }
+                        var busyAction by remember { mutableStateOf(false) }
+                        var errorMsg by remember { mutableStateOf<String?>(null) }
+                        var devices by remember { mutableStateOf<List<DeviceSessionDto>>(emptyList()) }
+
+                        fun reloadDevices() {
+                            scope.launch {
+                                loading = true
+                                errorMsg = null
+                                val resp = withContext(Dispatchers.IO) {
+                                    runCatching { NetHolder.identity(context).listDevices() }.getOrNull()
+                                }
+                                loading = false
+                                if (resp != null && resp.isSuccessful) {
+                                    devices = resp.body()?.resolvedItems.orEmpty()
+                                } else {
+                                    val code = resp?.code()
+                                    errorMsg = if (code != null) "获取设备列表失败（HTTP $code）" else "网络异常，暂时仅展示本机信息"
+                                }
+                            }
+                        }
+
+                        LaunchedEffect(Unit) { reloadDevices() }
+
                         SubpageInfoCard(
-                            title = "当前设备：${Build.MANUFACTURER} ${Build.MODEL}",
-                            body = "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})\n设备标识：$deviceId",
+                            title = "本机设备：${Build.MANUFACTURER} ${Build.MODEL}",
+                            body = "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})\n设备标识：$localDeviceId",
                             titleColor = titleColor,
                             subColor = subColor,
                         )
+
+                        if (loading) {
+                            SubpageInfoCard(
+                                title = "正在加载在线设备...",
+                                body = "正在从账号中心获取会话记录",
+                                titleColor = titleColor,
+                                subColor = subColor,
+                            )
+                        } else if (errorMsg != null && devices.isEmpty()) {
+                            SubpageInfoCard(
+                                title = "设备列表不可用",
+                                body = errorMsg ?: "",
+                                titleColor = titleColor,
+                                subColor = subColor,
+                            )
+                        } else if (devices.isEmpty()) {
+                            SubpageInfoCard(
+                                title = "暂无其他在线设备",
+                                body = "当前仅本机处于登录状态",
+                                titleColor = titleColor,
+                                subColor = subColor,
+                            )
+                        } else {
+                            devices.forEach { dev ->
+                                val sid = dev.resolvedSessionId
+                                val isCurrent = dev.resolvedCurrent || (dev.deviceId != null && dev.deviceId == localDeviceId)
+                                val name = dev.deviceName?.takeIf { it.isNotBlank() }
+                                    ?: dev.platform?.takeIf { it.isNotBlank() }
+                                    ?: dev.deviceId?.takeIf { it.isNotBlank() }
+                                    ?: "在线设备"
+                                val metaParts = listOfNotNull(
+                                    dev.platform?.takeIf { it.isNotBlank() },
+                                    dev.ip?.takeIf { it.isNotBlank() },
+                                    dev.lastSeenAt?.takeIf { it.isNotBlank() }?.let { "活跃：$it" },
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(subColor.copy(alpha = 0.08f))
+                                        .padding(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        Text(
+                                            text = if (isCurrent) "$name（当前设备）" else name,
+                                            color = if (isCurrent) accent else titleColor,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (metaParts.isNotEmpty()) {
+                                            Text(
+                                                text = metaParts.joinToString(" · "),
+                                                color = subColor,
+                                                fontSize = 11.5.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    if (!isCurrent && sid != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFC6362B).copy(alpha = 0.12f))
+                                                .clickable(enabled = !busyAction) {
+                                                    busyAction = true
+                                                    scope.launch {
+                                                        val resp = withContext(Dispatchers.IO) {
+                                                            runCatching { NetHolder.identity(context).revokeDevice(sid) }.getOrNull()
+                                                        }
+                                                        busyAction = false
+                                                        if (resp != null && resp.isSuccessful) {
+                                                            devices = devices.filterNot { it.resolvedSessionId == sid }
+                                                            showTextToast(context, "已将该设备踢下线", uiScale = uiScale)
+                                                        } else {
+                                                            val code = resp?.code()
+                                                            showTextToast(
+                                                                context,
+                                                                if (code != null) "操作失败（HTTP $code）" else "网络异常，操作失败",
+                                                                uiScale = uiScale,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        ) {
+                                            Text(
+                                                text = "踢下线",
+                                                color = Color(0xFFC6362B),
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(accent.copy(alpha = 0.12f))
+                                    .clickable(enabled = !loading && !busyAction) { reloadDevices() }
+                                    .padding(vertical = 11.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "刷新列表",
+                                    color = accent,
+                                    fontSize = (13f * uiScale).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1.3f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFFC6362B).copy(alpha = if (busyAction) 0.55f else 1f))
+                                    .clickable(enabled = !busyAction) {
+                                        busyAction = true
+                                        scope.launch {
+                                            val resp = withContext(Dispatchers.IO) {
+                                                runCatching { NetHolder.identity(context).revokeOtherDevices() }.getOrNull()
+                                            }
+                                            busyAction = false
+                                            if (resp != null && resp.isSuccessful) {
+                                                val revoked = resp.body()?.revoked
+                                                val msg = if (revoked != null) "已踢下线 $revoked 台其他设备" else "已踢下线其他所有设备"
+                                                showTextToast(context, msg, uiScale = uiScale)
+                                                reloadDevices()
+                                            } else {
+                                                val code = resp?.code()
+                                                showTextToast(
+                                                    context,
+                                                    if (code != null) "操作失败（HTTP $code）" else "网络异常，操作失败",
+                                                    uiScale = uiScale,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    .padding(vertical = 11.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "踢下线其他所有设备",
+                                    color = Color.White,
+                                    fontSize = (13f * uiScale).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
                     }
 
                     SettingsSubpage.UserBindEmail -> {
-                        SubpageInfoCard(
-                            title = "邮箱绑定",
-                            body = "平台登录支持邮箱验证码方式。若需更换或绑定常用邮箱，请在后端开放绑定接口后直接同步。",
-                            titleColor = titleColor,
-                            subColor = subColor,
+                        val scope = rememberCoroutineScope()
+                        var email by remember { mutableStateOf("") }
+                        var code by remember { mutableStateOf("") }
+                        var countdown by remember { mutableIntStateOf(0) }
+                        var sendingCode by remember { mutableStateOf(false) }
+                        var submitting by remember { mutableStateOf(false) }
+
+                        LaunchedEffect(countdown) {
+                            if (countdown > 0) {
+                                delay(1000L)
+                                countdown -= 1
+                            }
+                        }
+
+                        Text(
+                            text = "绑定常用邮箱后，可用于邮箱验证码登录与账号安全通知。",
+                            color = subColor,
+                            fontSize = (12f * uiScale).sp,
                         )
+                        OutlinedTextField(
+                            value = email,
+                            onValueChange = { if (!submitting) email = it },
+                            label = { Text("邮箱地址") },
+                            placeholder = { Text("example@sicau.edu.cn") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = code,
+                                onValueChange = { if (!submitting) code = it },
+                                label = { Text("验证码") },
+                                placeholder = { Text("6位数字验证码") },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (countdown > 0 || sendingCode) accent.copy(alpha = 0.4f) else accent.copy(alpha = 0.14f)
+                                    )
+                                    .clickable(enabled = countdown == 0 && !sendingCode && !submitting) {
+                                        val trimmedEmail = email.trim()
+                                        if (!trimmedEmail.contains("@")) {
+                                            showTextToast(context, "请输入正确的邮箱地址", uiScale = uiScale)
+                                            return@clickable
+                                        }
+                                        sendingCode = true
+                                        scope.launch {
+                                            val resp = withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    NetHolder.identity(context)
+                                                        .sendBindEmailCode(SendBindEmailCodeRequest(trimmedEmail))
+                                                }.getOrNull()
+                                            }
+                                            sendingCode = false
+                                            if (resp != null && resp.isSuccessful) {
+                                                countdown = 60
+                                                showTextToast(context, "验证码已发送，请查收邮箱", uiScale = uiScale)
+                                            } else {
+                                                val httpCode = resp?.code()
+                                                showTextToast(
+                                                    context,
+                                                    if (httpCode != null) "发送失败（HTTP $httpCode）" else "网络异常，发送失败",
+                                                    uiScale = uiScale,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = when {
+                                        sendingCode -> "发送中"
+                                        countdown > 0 -> "${countdown}s"
+                                        else -> "发送验证码"
+                                    },
+                                    color = if (countdown > 0 || sendingCode) Color.White else accent,
+                                    fontSize = (12.5f * uiScale).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (submitting) accent.copy(alpha = 0.55f) else accent)
+                                .clickable(enabled = !submitting) {
+                                    val trimmedEmail = email.trim()
+                                    val trimmedCode = code.trim()
+                                    if (!trimmedEmail.contains("@")) {
+                                        showTextToast(context, "请输入正确的邮箱地址", uiScale = uiScale)
+                                        return@clickable
+                                    }
+                                    if (trimmedCode.isEmpty()) {
+                                        showTextToast(context, "请输入邮箱验证码", uiScale = uiScale)
+                                        return@clickable
+                                    }
+                                    submitting = true
+                                    scope.launch {
+                                        val resp = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                NetHolder.identity(context)
+                                                    .bindEmail(BindEmailRequest(trimmedEmail, trimmedCode))
+                                            }.getOrNull()
+                                        }
+                                        submitting = false
+                                        if (resp != null && resp.isSuccessful) {
+                                            showTextToast(context, "邮箱绑定成功", uiScale = uiScale)
+                                            onDismiss()
+                                        } else {
+                                            val httpCode = resp?.code()
+                                            showTextToast(
+                                                context,
+                                                if (httpCode != null) "绑定失败（HTTP $httpCode）" else "网络异常，绑定失败",
+                                                uiScale = uiScale,
+                                            )
+                                        }
+                                    }
+                                }
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (submitting) "提交中..." else "确认绑定",
+                                color = Color.White,
+                                fontSize = (13.5f * uiScale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
 
                     SettingsSubpage.UserChangePassword -> {
-                        SubpageInfoCard(
-                            title = "修改密码指引",
-                            body = "统一身份认证（校园网）密码请前往四川农业大学信息门户修改；平台账号密码修改将随账户中心接口接入。",
-                            titleColor = titleColor,
-                            subColor = subColor,
+                        val scope = rememberCoroutineScope()
+                        var oldPwd by remember { mutableStateOf("") }
+                        var newPwd by remember { mutableStateOf("") }
+                        var confirmPwd by remember { mutableStateOf("") }
+                        var submitting by remember { mutableStateOf(false) }
+
+                        Text(
+                            text = "修改平台账号登录密码（统一身份认证密码请前往学校信息门户修改）。",
+                            color = subColor,
+                            fontSize = (12f * uiScale).sp,
                         )
+                        OutlinedTextField(
+                            value = oldPwd,
+                            onValueChange = { if (!submitting) oldPwd = it },
+                            label = { Text("当前密码（首次设置可留空）") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = newPwd,
+                            onValueChange = { if (!submitting) newPwd = it },
+                            label = { Text("新密码（至少 6 位）") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = confirmPwd,
+                            onValueChange = { if (!submitting) confirmPwd = it },
+                            label = { Text("确认新密码") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (submitting) accent.copy(alpha = 0.55f) else accent)
+                                .clickable(enabled = !submitting) {
+                                    if (newPwd.length < 6) {
+                                        showTextToast(context, "新密码长度至少 6 位", uiScale = uiScale)
+                                        return@clickable
+                                    }
+                                    if (newPwd != confirmPwd) {
+                                        showTextToast(context, "两次输入的新密码不一致", uiScale = uiScale)
+                                        return@clickable
+                                    }
+                                    submitting = true
+                                    scope.launch {
+                                        val oldTrimmed = oldPwd.trim().takeIf { it.isNotEmpty() }
+                                        val resp = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                NetHolder.identity(context).changePassword(
+                                                    ChangePasswordRequest(
+                                                        oldPassword = oldTrimmed,
+                                                        currentPassword = oldTrimmed,
+                                                        newPassword = newPwd,
+                                                    )
+                                                )
+                                            }.getOrNull()
+                                        }
+                                        submitting = false
+                                        if (resp != null && resp.isSuccessful) {
+                                            showTextToast(context, "密码修改成功", uiScale = uiScale)
+                                            onDismiss()
+                                        } else {
+                                            val httpCode = resp?.code()
+                                            showTextToast(
+                                                context,
+                                                if (httpCode != null) "修改失败（HTTP $httpCode）" else "网络异常，修改失败",
+                                                uiScale = uiScale,
+                                            )
+                                        }
+                                    }
+                                }
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (submitting) "提交中..." else "确认修改",
+                                color = Color.White,
+                                fontSize = (13.5f * uiScale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
 
                     SettingsSubpage.UserPostManage -> {
-                        SubpageInfoCard(
-                            title = "我的帖子管理",
-                            body = "后端 `/posts?mine=true` 接口已就绪，完整发帖与删帖管理页将在「探索」模块联调时接入。",
-                            titleColor = titleColor,
-                            subColor = subColor,
-                        )
+                        val scope = rememberCoroutineScope()
+                        var loading by remember { mutableStateOf(true) }
+                        var deletingId by remember { mutableStateOf<Long?>(null) }
+                        var errorMsg by remember { mutableStateOf<String?>(null) }
+                        var posts by remember { mutableStateOf<List<PostDto>>(emptyList()) }
+
+                        fun reloadPosts() {
+                            scope.launch {
+                                loading = true
+                                errorMsg = null
+                                val resp = withContext(Dispatchers.IO) {
+                                    runCatching { NetHolder.posts(context).list(mine = true, limit = 30) }.getOrNull()
+                                }
+                                loading = false
+                                if (resp != null && resp.isSuccessful) {
+                                    posts = resp.body()?.items.orEmpty()
+                                } else {
+                                    val code = resp?.code()
+                                    errorMsg = if (code != null) "加载失败（HTTP $code）" else "网络异常，无法加载我的帖子"
+                                }
+                            }
+                        }
+
+                        LaunchedEffect(Unit) { reloadPosts() }
+
+                        if (loading) {
+                            SubpageInfoCard(
+                                title = "正在加载我的帖子...",
+                                body = "正在查询个人已发布帖子与反馈",
+                                titleColor = titleColor,
+                                subColor = subColor,
+                            )
+                        } else if (errorMsg != null) {
+                            SubpageInfoCard(
+                                title = "加载失败",
+                                body = errorMsg ?: "",
+                                titleColor = titleColor,
+                                subColor = subColor,
+                            )
+                        } else if (posts.isEmpty()) {
+                            SubpageInfoCard(
+                                title = "暂无已发布帖子",
+                                body = "你还没有在社区或反馈区发布过帖子。",
+                                titleColor = titleColor,
+                                subColor = subColor,
+                            )
+                        } else {
+                            posts.forEach { post ->
+                                val pid = post.id
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(subColor.copy(alpha = 0.08f))
+                                        .padding(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        Text(
+                                            text = post.title?.takeIf { it.isNotBlank() } ?: "未命名帖子",
+                                            color = titleColor,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val preview = post.body?.takeIf { it.isNotBlank() }
+                                            ?: post.board?.let { "板块：$it" }
+                                            ?: ""
+                                        if (preview.isNotEmpty()) {
+                                            Text(
+                                                text = preview,
+                                                color = subColor,
+                                                fontSize = 11.5.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    if (pid != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFC6362B).copy(alpha = 0.12f))
+                                                .clickable(enabled = deletingId == null) {
+                                                    deletingId = pid
+                                                    scope.launch {
+                                                        val resp = withContext(Dispatchers.IO) {
+                                                            runCatching { NetHolder.posts(context).delete(pid) }.getOrNull()
+                                                        }
+                                                        deletingId = null
+                                                        if (resp != null && resp.isSuccessful) {
+                                                            posts = posts.filterNot { it.id == pid }
+                                                            showTextToast(context, "帖子已删除", uiScale = uiScale)
+                                                        } else {
+                                                            val code = resp?.code()
+                                                            showTextToast(
+                                                                context,
+                                                                if (code != null) "删除失败（HTTP $code）" else "网络异常，删除失败",
+                                                                uiScale = uiScale,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        ) {
+                                            Text(
+                                                text = if (deletingId == pid) "删除中" else "删除",
+                                                color = Color(0xFFC6362B),
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(accent.copy(alpha = 0.12f))
+                                .clickable(enabled = !loading && deletingId == null) { reloadPosts() }
+                                .padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "刷新帖子列表",
+                                color = accent,
+                                fontSize = (13f * uiScale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
 
                     SettingsSubpage.BecomeDeveloper -> {
@@ -386,45 +945,7 @@ fun SettingsSubpageOverlay(
                         )
                     }
 
-                    is SettingsSubpage.Feedback -> {
-                        var draft by remember { mutableStateOf("") }
-                        Text(
-                            text = "请简要描述遇到的问题或改进建议：",
-                            color = subColor,
-                            fontSize = (12.5f * uiScale).sp,
-                        )
-                        OutlinedTextField(
-                            value = draft,
-                            onValueChange = { draft = it },
-                            placeholder = { Text("例如：${subpage.category}在某场景下显示异常...") },
-                            modifier = Modifier.fillMaxWidth(),
-                            minLines = 3,
-                            maxLines = 5,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(accent)
-                                .clickable {
-                                    if (draft.isBlank()) {
-                                        showTextToast(context, "请先填写反馈内容", uiScale = uiScale)
-                                    } else {
-                                        showTextToast(context, "已记录「${subpage.category}」反馈，感谢支持", uiScale = uiScale)
-                                        onDismiss()
-                                    }
-                                }
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "提交反馈",
-                                color = Color.White,
-                                fontSize = (13.5f * uiScale).sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
+                    is SettingsSubpage.Feedback -> Unit
 
                     SettingsSubpage.OriginalWebTimetable -> Unit
                 }
