@@ -16,6 +16,8 @@ import com.nongyu.appplus.settings.ui.SETTINGS_GEAR_DEGREES
 import com.nongyu.appplus.settings.ui.SettingsPanel
 import com.nongyu.appplus.settings.ui.rememberUnifiedSettingsController
 import com.nongyu.appplus.shell.geometry.shellDp
+import com.nongyu.appplus.shell.model.AppPageId
+import com.nongyu.appplus.shell.state.PageNavigator
 import com.nongyu.appplus.shell.state.SettingsPanelState
 
 /**
@@ -52,6 +54,9 @@ fun SettingsOverlay(
         progress = settingsState.progress.value,
         onGearTakenOverChange = { settingsState.takenOver = it },
         onDismiss = { settingsState.open = false },
+        onOpenFullSettings = {
+            PageNavigator.navigateTo("${AppPageId.PROFILE_SETTING}:${settingsState.sectionKey.name}")
+        },
         onEntryClick = controller.onEntryClick,
         onChoiceSelected = controller.onChoiceSelected,
     )
