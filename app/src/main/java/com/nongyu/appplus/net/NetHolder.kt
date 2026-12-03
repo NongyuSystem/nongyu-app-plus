@@ -177,6 +177,16 @@ object NetHolder {
     }
 
     /**
+     * 账号设备、绑定邮箱、改密、冻结/注销等直接身份接口（共享同一 Retrofit 与拦截器）。
+     */
+    fun identity(context: Context): IdentityApi {
+        val r = retrofitRef ?: synchronized(this) {
+            retrofitRef ?: buildRetrofit(context.applicationContext).also { retrofitRef = it }
+        }
+        return r.create(IdentityApi::class.java)
+    }
+
+    /**
      * 教室楼栋与导航（后端 `internal/classroom/`，2026-11-23 新增）。
      *
      * 三条查询都是**匿名可读**（后端 `RegisterPublic`），所以这个入口不要求已登录。

@@ -284,7 +284,7 @@ internal fun settingsTween() = tween<Float>(
 
 /** 右上角关闭 X（自绘，零依赖）。 */
 @Composable
-private fun CloseCross(size: Dp, tint: Color, onClick: () -> Unit, uiScale: Float) {
+internal fun CloseCross(size: Dp, tint: Color, onClick: () -> Unit, uiScale: Float) {
     Canvas(
         modifier = Modifier
             .size(size)

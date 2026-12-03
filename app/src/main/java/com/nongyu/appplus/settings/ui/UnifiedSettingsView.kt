@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -68,6 +70,7 @@ import com.nongyu.appplus.settings.logic.BrowserSettings
 import com.nongyu.appplus.settings.logic.PermissionsSettings
 import com.nongyu.appplus.settings.logic.SettingsBuilders
 import com.nongyu.appplus.settings.logic.SettingsLinkage
+import com.nongyu.appplus.settings.logic.SettingsSearch
 import com.nongyu.appplus.settings.logic.SkinSettings
 import com.nongyu.appplus.settings.logic.TimetableSettings
 import com.nongyu.appplus.settings.logic.UserSettings
@@ -166,6 +169,7 @@ fun rememberUnifiedSettingsController(
     )
 
     safetyDialog?.let { dlg ->
+        var safetyBusy by remember(dlg) { mutableStateOf(false) }
         val (title, body, confirmLabel) = when (dlg) {
             AccountSafetyDialog.LOGOUT -> Triple(
                 "退出登录",
@@ -173,8 +177,8 @@ fun rememberUnifiedSettingsController(
                 "确认退出",
             )
             AccountSafetyDialog.FREEZE -> Triple(
-                "冻结账号",
-                "冻结后将暂停本账号在平台侧的登录权限，需联系管理员解冻。",
+                "冻结 / 解冻账号",
+                "冻结后将暂停本账号在平台侧的登录权限；若当前账号处于冻结或受限状态，也可尝试申请解冻。",
                 "确认冻结",
             )
             AccountSafetyDialog.DELETE -> Triple(
@@ -184,31 +188,91 @@ fun rememberUnifiedSettingsController(
             )
         }
         AlertDialog(
-            onDismissRequest = { safetyDialog = null },
+            onDismissRequest = { if (!safetyBusy) safetyDialog = null },
             title = { Text(text = title, fontWeight = FontWeight.SemiBold) },
             text = { Text(body) },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        safetyDialog = null
-                        if (dlg == AccountSafetyDialog.LOGOUT) {
-                            onDismissHost()
-                            NetHolder.profileStore(context).clear()
-                            NetHolder.sessionInvalidListener(context).onSessionInvalid()
-                        } else {
-                            showTextToast(
-                                context,
-                                "账号${if (dlg == AccountSafetyDialog.FREEZE) "冻结" else "注销"}需在后端账户接口开放后提交",
-                                uiScale = uiScale,
-                            )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (dlg == AccountSafetyDialog.FREEZE) {
+                        TextButton(
+                            enabled = !safetyBusy,
+                            onClick = {
+                                safetyBusy = true
+                                scope.launch {
+                                    val resp = withContext(Dispatchers.IO) {
+                                        runCatching { NetHolder.identity(context).unfreezeAccount() }.getOrNull()
+                                    }
+                                    safetyBusy = false
+                                    if (resp != null && resp.isSuccessful) {
+                                        safetyDialog = null
+                                        showTextToast(context, "账号已解冻", uiScale = uiScale)
+                                    } else {
+                                        val code = resp?.code()
+                                        showTextToast(
+                                            context,
+                                            if (code != null) "解冻失败（HTTP $code）" else "网络异常，解冻失败",
+                                            uiScale = uiScale,
+                                        )
+                                    }
+                                }
+                            },
+                        ) {
+                            Text("解冻账号")
                         }
-                    },
-                ) {
-                    Text(confirmLabel, color = Color(0xFFC6362B))
+                    }
+                    TextButton(
+                        enabled = !safetyBusy,
+                        onClick = {
+                            if (dlg == AccountSafetyDialog.LOGOUT) {
+                                safetyDialog = null
+                                onDismissHost()
+                                NetHolder.profileStore(context).clear()
+                                NetHolder.sessionInvalidListener(context).onSessionInvalid()
+                            } else {
+                                safetyBusy = true
+                                scope.launch {
+                                    val resp = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            if (dlg == AccountSafetyDialog.FREEZE) {
+                                                NetHolder.identity(context).freezeAccount()
+                                            } else {
+                                                NetHolder.identity(context).deleteAccount()
+                                            }
+                                        }.getOrNull()
+                                    }
+                                    safetyBusy = false
+                                    if (resp != null && resp.isSuccessful) {
+                                        safetyDialog = null
+                                        val doneMsg = if (dlg == AccountSafetyDialog.FREEZE) "账号已冻结" else "账号已注销"
+                                        showTextToast(context, doneMsg, uiScale = uiScale)
+                                        onDismissHost()
+                                        NetHolder.profileStore(context).clear()
+                                        NetHolder.sessionInvalidListener(context).onSessionInvalid()
+                                    } else {
+                                        val code = resp?.code()
+                                        val actionName = if (dlg == AccountSafetyDialog.FREEZE) "冻结" else "注销"
+                                        showTextToast(
+                                            context,
+                                            if (code != null) "${actionName}失败（HTTP $code）" else "网络异常，${actionName}失败",
+                                            uiScale = uiScale,
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = if (safetyBusy) "处理中..." else confirmLabel,
+                            color = Color(0xFFC6362B),
+                        )
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { safetyDialog = null }) {
+                TextButton(
+                    enabled = !safetyBusy,
+                    onClick = { safetyDialog = null },
+                ) {
                     Text("取消")
                 }
             },
@@ -605,6 +669,7 @@ fun UnifiedSettingsContent(
         return
     }
 
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedSectionName by rememberSaveable {
         mutableStateOf(content.sections.first().key.name)
     }
@@ -621,12 +686,133 @@ fun UnifiedSettingsContent(
         onSectionChange("profile:setting:${selectedSection.key.name}")
     }
 
-    Row(
+    val searchHits = remember(content, searchQuery) {
+        SettingsSearch.search(content, searchQuery)
+    }
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(bottom = 106.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(cardBg)
+                .border(1.dp, cardBorder, RoundedCornerShape(14.dp))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (searchQuery.isEmpty()) {
+                    Text(
+                        text = "搜索设置项（如 WebVPN、小组件、缓存）",
+                        color = subColor,
+                        fontSize = (13f * uiScale).sp,
+                    )
+                }
+                BasicTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = titleColor,
+                        fontSize = (13.5f * uiScale).sp,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (searchQuery.isNotEmpty()) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(subColor.copy(alpha = 0.14f))
+                        .clickable { searchQuery = "" }
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = "清空",
+                        color = subColor,
+                        fontSize = (11f * uiScale).sp,
+                    )
+                }
+            }
+        }
+
+        if (searchQuery.isNotBlank()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(cardBg)
+                    .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "搜索结果（${searchHits.size}）",
+                    color = titleColor,
+                    fontSize = (15f * uiScale).sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (searchHits.isEmpty()) {
+                    Text(
+                        text = "未找到匹配的设置项",
+                        color = subColor,
+                        fontSize = (13f * uiScale).sp,
+                    )
+                } else {
+                    searchHits.forEach { hit ->
+                        val path = if (hit.groupTitle != null) {
+                            "${hit.sectionTitle} · ${hit.groupTitle}"
+                        } else {
+                            hit.sectionTitle
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = path,
+                                color = accent,
+                                fontSize = (11f * uiScale).sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(s(12.dp)))
+                                    .background(
+                                        if (isNight) Color(0xFF262E29) else colors.surface.colorText.copy(alpha = 0.05f),
+                                    ),
+                            ) {
+                                SettingsEntryRow(
+                                    entry = hit.entry,
+                                    uiScale = uiScale,
+                                    s = ::s,
+                                    titleColor = titleColor,
+                                    subColor = subColor,
+                                    onClick = { onEntryClick(hit.entry.key) },
+                                    onChoiceSelected = { i -> onChoiceSelected(hit.entry.key, i) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
         Column(
             modifier = Modifier
                 .width(82.dp)
@@ -705,6 +891,8 @@ fun UnifiedSettingsContent(
                 titleColor = titleColor,
                 subColor = subColor,
             )
+        }
+            }
         }
     }
 }
@@ -818,7 +1006,7 @@ private fun SettingsEntryRow(
             .padding(horizontal = s(12.dp), vertical = s(11.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).padding(end = s(10.dp))) {
             Text(
                 text = entry.title,
                 color = if (entry is SettingsActionEntry && entry.emphasis) {

@@ -1,17 +1,24 @@
 package com.nongyu.appplus.net.api
 
 import com.nongyu.appplus.net.api.http.PublicEndpoint
+import com.nongyu.appplus.net.model.BindEmailRequest
+import com.nongyu.appplus.net.model.ChangePasswordRequest
+import com.nongyu.appplus.net.model.DeviceListDto
 import com.nongyu.appplus.net.model.HealthzDto
 import com.nongyu.appplus.net.model.LoginDto
 import com.nongyu.appplus.net.model.LogoutAckDto
 import com.nongyu.appplus.net.model.LogoutAllAckDto
 import com.nongyu.appplus.net.model.MailCodeAckDto
 import com.nongyu.appplus.net.model.ProfileDto
+import com.nongyu.appplus.net.model.RevokeDevicesAckDto
+import com.nongyu.appplus.net.model.SendBindEmailCodeRequest
+import com.nongyu.appplus.net.model.SimpleStatusAckDto
 import com.nongyu.appplus.net.model.StatusDto
 import com.nongyu.appplus.net.model.UserDto
 import okhttp3.RequestBody
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -120,4 +127,40 @@ interface IdentityApi {
      */
     @GET("identity/users/{studentNo}")
     suspend fun user(@Path("studentNo") studentNo: String): Response<UserDto>
+
+    /** `GET /identity/devices` —— 查询当前账号已登录设备列表，需 Bearer。 */
+    @GET("identity/devices")
+    suspend fun listDevices(): Response<DeviceListDto>
+
+    /** `DELETE /identity/devices/{sessionId}` —— 踢下线指定设备会话，需 Bearer。 */
+    @DELETE("identity/devices/{sessionId}")
+    suspend fun revokeDevice(@Path("sessionId") sessionId: String): Response<SimpleStatusAckDto>
+
+    /** `DELETE /identity/devices` —— 踢下线除当前外其他所有设备，需 Bearer。 */
+    @DELETE("identity/devices")
+    suspend fun revokeOtherDevices(): Response<RevokeDevicesAckDto>
+
+    /** `POST /identity/email/bind/code` —— 发送绑定邮箱验证码，需 Bearer。 */
+    @POST("identity/email/bind/code")
+    suspend fun sendBindEmailCode(@Body body: SendBindEmailCodeRequest): Response<MailCodeAckDto>
+
+    /** `POST /identity/email/bind` —— 校验验证码并绑定邮箱，需 Bearer。 */
+    @POST("identity/email/bind")
+    suspend fun bindEmail(@Body body: BindEmailRequest): Response<SimpleStatusAckDto>
+
+    /** `POST /identity/password/change` —— 修改账号密码，需 Bearer。 */
+    @POST("identity/password/change")
+    suspend fun changePassword(@Body body: ChangePasswordRequest): Response<SimpleStatusAckDto>
+
+    /** `POST /identity/freeze` —— 冻结当前账号，需 Bearer。 */
+    @POST("identity/freeze")
+    suspend fun freezeAccount(): Response<SimpleStatusAckDto>
+
+    /** `POST /identity/unfreeze` —— 解冻当前账号，需 Bearer。 */
+    @POST("identity/unfreeze")
+    suspend fun unfreezeAccount(): Response<SimpleStatusAckDto>
+
+    /** `DELETE /identity/me` —— 注销当前账号，需 Bearer。 */
+    @DELETE("identity/me")
+    suspend fun deleteAccount(): Response<SimpleStatusAckDto>
 }

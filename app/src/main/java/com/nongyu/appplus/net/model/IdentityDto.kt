@@ -173,3 +173,66 @@ data class ApiErrorDto(
     val code: String? = null,
     val message: String? = null,
 )
+
+@Serializable
+data class DeviceSessionDto(
+    val sessionId: String? = null,
+    val id: String? = null,
+    val deviceId: String? = null,
+    val deviceName: String? = null,
+    val platform: String? = null,
+    val ip: String? = null,
+    val current: Boolean? = null,
+    val isCurrent: Boolean? = null,
+    val createdAt: String? = null,
+    val lastSeenAt: String? = null,
+    val expiresAt: Long? = null,
+) {
+    val resolvedSessionId: String?
+        get() = sessionId?.takeIf { it.isNotBlank() } ?: id?.takeIf { it.isNotBlank() }
+
+    val resolvedCurrent: Boolean
+        get() = current == true || isCurrent == true
+}
+
+@Serializable
+data class DeviceListDto(
+    val items: List<DeviceSessionDto>? = null,
+    val devices: List<DeviceSessionDto>? = null,
+    val data: List<DeviceSessionDto>? = null,
+) {
+    val resolvedItems: List<DeviceSessionDto>
+        get() = items ?: devices ?: data ?: emptyList()
+}
+
+@Serializable
+data class SendBindEmailCodeRequest(
+    val email: String,
+)
+
+@Serializable
+data class BindEmailRequest(
+    val email: String,
+    val code: String,
+)
+
+@Serializable
+data class ChangePasswordRequest(
+    val oldPassword: String? = null,
+    val currentPassword: String? = null,
+    val newPassword: String,
+)
+
+@Serializable
+data class RevokeDevicesAckDto(
+    val ok: Boolean? = null,
+    val status: String? = null,
+    val revoked: Int? = null,
+)
+
+@Serializable
+data class SimpleStatusAckDto(
+    val ok: Boolean? = null,
+    val status: String? = null,
+    val message: String? = null,
+)
