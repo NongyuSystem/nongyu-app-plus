@@ -175,7 +175,7 @@ fun MainShell() {
     // 形态推导提前到 BoxWithConstraints 之前：内容区空白点击分层与球溶解都依赖它。
     val hasActiveDetail = detailCourse != null || detailProfileField != null
     val barMode = deriveBarMode(
-        addingSchedule = scheduleForm.adding != null,
+        addingSchedule = scheduleForm.adding,
         scheduleDetailId = scheduleForm.detailId,
         hasDetailCourse = hasActiveDetail,
         orbMode = mode,
@@ -234,7 +234,7 @@ fun MainShell() {
         /** 点击意图落地：判定在 `shell/intent/CardIntent.kt`（纯函数、可测），这里只写状态。 */
         fun applyIntent(intent: ClickIntent) {
             val openCard = currentOpenCard(
-                addingSchedule = scheduleForm.adding != null,
+                addingSchedule = scheduleForm.adding,
                 scheduleDetailId = scheduleForm.detailId,
                 hasDetailCourse = detailCourse != null,
             )
