@@ -53,6 +53,9 @@ fun ProfileSettingsSheet(
             onEntryClick = controller.onEntryClick,
             onChoiceSelected = controller.onChoiceSelected,
             onSectionChange = onSubpageChange,
+            activeSubpage = controller.activeSubpage,
+            settingsState = settingsState,
+            onDismissSubpage = controller.onDismissSubpage,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),

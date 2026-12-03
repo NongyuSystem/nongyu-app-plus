@@ -106,6 +106,10 @@ class UnifiedSettingsController(
     val content: SettingsContent,
     val onEntryClick: (SettingsEntryKey) -> Unit,
     val onChoiceSelected: (SettingsEntryKey, Int) -> Unit,
+    /** 当前在右侧内容区展示的设置子页（null = 显示分区列表）。 */
+    val activeSubpage: SettingsSubpage?,
+    /** 返回分区列表。 */
+    val onDismissSubpage: () -> Unit,
 )
 
 private enum class AccountSafetyDialog {
@@ -161,10 +165,11 @@ fun rememberUnifiedSettingsController(
         }
     }
 
+    // 需要独立弹窗的两种（反馈表单 / 原版网页课表）仍走 Dialog；
+    // 其余子页改为在设置页右侧内容区切换，与「关于农屿」的分区切换一致。
     SettingsSubpageOverlay(
         subpage = activeSubpage,
         uiScale = uiScale,
-        isNight = settingsState.profileNightMode,
         onDismiss = { activeSubpage = null },
     )
 
@@ -328,6 +333,8 @@ fun rememberUnifiedSettingsController(
 
     return UnifiedSettingsController(
         content = content,
+        activeSubpage = activeSubpage,
+        onDismissSubpage = { activeSubpage = null },
         onEntryClick = { key ->
             when (key) {
                 // 1. 课程表
@@ -444,6 +451,9 @@ fun rememberUnifiedSettingsController(
                 }
 
                 // 4. 软件
+                AppSettings.Keys.StartupTab -> {
+                    activeSubpage = SettingsSubpage.AppStartupPage
+                }
                 AppSettings.Keys.CheckBackend -> {
                     scope.launch {
                         val t0 = System.currentTimeMillis()
@@ -610,6 +620,10 @@ fun UnifiedSettingsContent(
     onlySectionKey: SettingsSectionKey? = null,
     requestedSectionName: String? = null,
     onSectionChange: (String) -> Unit = {},
+    /** 当前子页（非 null 时右侧内容区整体换成子页内容，与「关于农屿」分区切换一致）。 */
+    activeSubpage: SettingsSubpage? = null,
+    settingsState: SettingsPanelState? = null,
+    onDismissSubpage: () -> Unit = {},
 ) {
     val colors = NongyuTheme.colors
     fun s(dp: Dp): Dp = (dp.value * uiScale).dp
@@ -870,27 +884,47 @@ fun UnifiedSettingsContent(
                 .clip(RoundedCornerShape(18.dp))
                 .background(cardBg)
                 .border(1.dp, cardBorder, RoundedCornerShape(18.dp))
-                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = selectedSection.title,
-                color = titleColor,
-                fontSize = (16f * uiScale).sp,
-                fontWeight = FontWeight.Bold,
-            )
-            SettingsSectionGroupedCards(
-                section = selectedSection,
-                uiScale = uiScale,
-                s = ::s,
-                onEntryClick = onEntryClick,
-                onChoiceSelected = onChoiceSelected,
-                cardTint = if (isNight) Color(0xFF262E29) else colors.surface.colorText.copy(alpha = 0.05f),
-                dividerColor = if (isNight) Color(0xFF1E2420) else cardBg,
-                titleColor = titleColor,
-                subColor = subColor,
-            )
+            val inlinedSubpage = activeSubpage?.takeUnless {
+                it is SettingsSubpage.Feedback || it is SettingsSubpage.OriginalWebTimetable
+            }
+            if (inlinedSubpage != null && settingsState != null) {
+                // 子页内容：与「关于农屿」一致，右侧内容区整体切换，不弹独立窗体
+                SettingsSubpageBody(
+                    subpage = inlinedSubpage,
+                    settingsState = settingsState,
+                    uiScale = uiScale,
+                    isNight = isNight,
+                    onDismiss = onDismissSubpage,
+                )
+            } else {
+                Text(
+                    text = selectedSection.title,
+                    color = titleColor,
+                    fontSize = (16f * uiScale).sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SettingsSectionGroupedCards(
+                        section = selectedSection,
+                        uiScale = uiScale,
+                        s = ::s,
+                        onEntryClick = onEntryClick,
+                        onChoiceSelected = onChoiceSelected,
+                        cardTint = if (isNight) Color(0xFF262E29) else colors.surface.colorText.copy(alpha = 0.05f),
+                        dividerColor = if (isNight) Color(0xFF1E2420) else cardBg,
+                        titleColor = titleColor,
+                        subColor = subColor,
+                    )
+                }
+            }
         }
             }
         }

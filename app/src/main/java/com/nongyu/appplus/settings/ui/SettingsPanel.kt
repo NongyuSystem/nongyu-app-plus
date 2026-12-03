@@ -87,6 +87,10 @@ fun SettingsPanel(
     onGearTakenOverChange: (Boolean) -> Unit = {},
     onEntryClick: (SettingsEntryKey) -> Unit,
     onChoiceSelected: (SettingsEntryKey, Int) -> Unit,
+    /** 当前子页（非 null 时右侧内容区换成子页内容，与「关于农屿」分区切换一致）。 */
+    activeSubpage: com.nongyu.appplus.settings.ui.SettingsSubpage? = null,
+    settingsState: com.nongyu.appplus.shell.state.SettingsPanelState? = null,
+    onDismissSubpage: () -> Unit = {},
 ) {
     val colors = NongyuTheme.colors
     fun s(dp: Dp): Dp = (dp.value * uiScale).dp
@@ -213,6 +217,9 @@ fun SettingsPanel(
                     uiScale = uiScale,
                     onEntryClick = onEntryClick,
                     onChoiceSelected = onChoiceSelected,
+                    activeSubpage = activeSubpage,
+                    settingsState = settingsState,
+                    onDismissSubpage = onDismissSubpage,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)

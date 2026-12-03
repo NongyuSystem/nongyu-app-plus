@@ -13,6 +13,7 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,8 +27,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +49,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -68,10 +75,12 @@ import com.nongyu.appplus.net.model.DeviceSessionDto
 import com.nongyu.appplus.net.model.PostDto
 import com.nongyu.appplus.net.model.SendBindEmailCodeRequest
 import com.nongyu.appplus.settings.data.SettingsStore
+import com.nongyu.appplus.settings.logic.SettingsLinkage
 import com.nongyu.appplus.settings.model.BrowserUaMode
 import com.nongyu.appplus.shell.state.CurrentPageHolder
-import com.nongyu.appplus.timetable.data.MOCK_COURSES
-import com.nongyu.appplus.timetable.data.MOCK_SCHEDULES
+import com.nongyu.appplus.shell.state.CurrentSchedulesHolder
+import com.nongyu.appplus.shell.state.SettingsPanelState
+import com.nongyu.appplus.timetable.data.CourseCache
 import com.nongyu.appplus.timetable.model.ScheduleEntry
 import com.nongyu.appplus.timetable.ui.TimetableWidgetHost
 import com.nongyu.appplus.timetable.ui.TimetableWidgetKind
@@ -92,6 +101,7 @@ sealed interface SettingsSubpage {
     data object AddDesktopWidget : SettingsSubpage
     data object OriginalWebTimetable : SettingsSubpage
     data object PermissionChecker : SettingsSubpage
+    data object AppStartupPage : SettingsSubpage
     data object UserLoginDevices : SettingsSubpage
     data object UserBindEmail : SettingsSubpage
     data object UserChangePassword : SettingsSubpage
@@ -100,122 +110,109 @@ sealed interface SettingsSubpage {
     data class Feedback(val category: String) : SettingsSubpage
 }
 
+/**
+ * 设置子页的**内容体**（供设置页右侧内容区直接内嵌）。
+ *
+ * 与「关于农屿」的分区切换一致：点条目时右侧内容区整体替换为这里的内容，
+ * 点顶部返回箭头回到分区列表，**不弹独立子窗体**。
+ *
+ * 需要独立弹窗的两种场景（Feedback / 原版网页课表）见 [SettingsSubpageOverlay]。
+ */
 @Composable
-fun SettingsSubpageOverlay(
-    subpage: SettingsSubpage?,
+fun SettingsSubpageBody(
+    subpage: SettingsSubpage,
+    settingsState: SettingsPanelState,
     uiScale: Float,
     isNight: Boolean,
     onDismiss: () -> Unit,
 ) {
-    if (subpage == null) return
-    if (subpage is SettingsSubpage.Feedback) {
-        FeedbackDialog(
-            initialCategory = subpage.category,
-            uiScale = uiScale,
-            onDismiss = onDismiss,
-        )
-        return
-    }
+        val colors = NongyuTheme.colors
+        val bgColor = if (isNight) Color(0xFF141815) else Color.White
+        val cardBg = if (isNight) Color(0xFF1E2420) else colors.surface.colorCard
+        val cardBorder = if (isNight) Color(0xFF2E3831) else colors.surface.colorOutline
+        val titleColor = if (isNight) Color(0xFFF2F5F3) else colors.surface.colorText
+        val subColor = if (isNight) Color(0xFFA7B5AC) else colors.surface.colorTextSecondary
+        val accent = colors.brand.colorBrand
+        val context = LocalContext.current
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        if (subpage is SettingsSubpage.OriginalWebTimetable) {
-            OriginalTimetableWebDialog(uiScale = uiScale, onDismiss = onDismiss)
-            return@Dialog
+        val pageTitle = when (subpage) {
+            SettingsSubpage.TimetableSchedules -> "全部自定义日程"
+            SettingsSubpage.TimetableCourses -> "本学期全部课程"
+            SettingsSubpage.TimetableBackground -> "课程表背景图片"
+            SettingsSubpage.TimetableTutorial -> "课程表完整教程"
+            SettingsSubpage.AddDesktopWidget -> "添加桌面小组件"
+            SettingsSubpage.PermissionChecker -> "软件权限检测"
+            SettingsSubpage.AppStartupPage -> "启动时的页面"
+            SettingsSubpage.UserLoginDevices -> "登录设备"
+            SettingsSubpage.UserBindEmail -> "绑定邮箱"
+            SettingsSubpage.UserChangePassword -> "修改密码"
+            SettingsSubpage.UserPostManage -> "帖子管理"
+            SettingsSubpage.BecomeDeveloper -> "成为开发者"
+            is SettingsSubpage.Feedback -> "${subpage.category}问题反馈"
+            SettingsSubpage.OriginalWebTimetable -> ""
         }
 
-    val colors = NongyuTheme.colors
-    val cardBg = if (isNight) Color(0xFF1E2420) else colors.surface.colorCard
-    val cardBorder = if (isNight) Color(0xFF2E3831) else colors.surface.colorOutline
-    val titleColor = if (isNight) Color(0xFFF2F5F3) else colors.surface.colorText
-    val subColor = if (isNight) Color(0xFFA7B5AC) else colors.surface.colorTextSecondary
-    val accent = colors.brand.colorBrand
-    val context = LocalContext.current
-
-    val pageTitle = when (subpage) {
-        SettingsSubpage.TimetableSchedules -> "全部自定义日程"
-        SettingsSubpage.TimetableCourses -> "本学期全部课程"
-        SettingsSubpage.TimetableBackground -> "课程表背景图片"
-        SettingsSubpage.TimetableTutorial -> "课程表完整教程"
-        SettingsSubpage.AddDesktopWidget -> "添加桌面小组件"
-        SettingsSubpage.PermissionChecker -> "软件权限检测"
-        SettingsSubpage.UserLoginDevices -> "登录设备"
-        SettingsSubpage.UserBindEmail -> "绑定邮箱"
-        SettingsSubpage.UserChangePassword -> "修改密码"
-        SettingsSubpage.UserPostManage -> "帖子管理"
-        SettingsSubpage.BecomeDeveloper -> "成为开发者"
-        is SettingsSubpage.Feedback -> "${subpage.category}问题反馈"
-        SettingsSubpage.OriginalWebTimetable -> ""
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.42f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss,
-            )
-            .padding(horizontal = 20.dp, vertical = 56.dp),
-        contentAlignment = Alignment.Center,
+    Column(
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
+        // 顶部返回条：与「关于农屿」的返回箭头一致，点它回到分区列表
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(cardBg)
-                .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                )
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, CircleShape)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Canvas(modifier = Modifier.size(16.dp)) {
+                        val w = size.width
+                        val h = size.height
+                        val p = Path().apply {
+                            moveTo(w * 0.65f, h * 0.18f)
+                            lineTo(w * 0.25f, h * 0.50f)
+                            lineTo(w * 0.65f, h * 0.82f)
+                        }
+                        drawPath(
+                            path = p,
+                            color = titleColor,
+                            style = Stroke(
+                                width = 2.2.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                            ),
+                        )
+                    }
+                }
                 Text(
                     text = pageTitle,
                     color = titleColor,
-                    fontSize = (17f * uiScale).sp,
+                    fontSize = (20f * uiScale).sp,
                     fontWeight = FontWeight.Bold,
                 )
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.12f))
-                        .clickable(onClick = onDismiss)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Text(
-                        text = "关闭",
-                        color = accent,
-                        fontSize = (12f * uiScale).sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                when (subpage) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            when (subpage) {
                     SettingsSubpage.TimetableSchedules -> {
-                        val schedules: List<ScheduleEntry> = remember { MOCK_SCHEDULES }
+                        val schedules: List<ScheduleEntry> = CurrentSchedulesHolder.schedules
                         if (schedules.isEmpty()) {
                             SubpageInfoCard(
                                 title = "暂无自定义日程",
-                                body = "点击课表右上角「+」或在时间标尺选节次即可添加日程。",
+                                body = "当前没有用户自建日程。点击课表右上角「+」或在时间标尺选节次即可添加。",
                                 titleColor = titleColor,
                                 subColor = subColor,
                             )
@@ -238,14 +235,94 @@ fun SettingsSubpageOverlay(
                     }
 
                     SettingsSubpage.TimetableCourses -> {
-                        val courses = remember { MOCK_COURSES }
-                        courses.forEach { course ->
+                        val courses = remember(context) { CourseCache(context).load() }
+                        if (courses.isEmpty()) {
                             SubpageInfoCard(
-                                title = course.name,
-                                body = "${course.teacher} · ${course.room} · 第${course.weeks.start}-${course.weeks.end}周",
+                                title = "暂无已同步课程",
+                                body = "本地课程缓存为空，请先在「课表」页完成教务同步后再查看。",
                                 titleColor = titleColor,
                                 subColor = subColor,
                             )
+                        } else {
+                            courses.forEach { course ->
+                                val detailParts = listOfNotNull(
+                                    course.teacher?.takeIf { it.isNotBlank() },
+                                    course.classroom?.replace("\n", " / ")?.takeIf { it.isNotBlank() },
+                                    course.weeks?.takeIf { it.isNotBlank() }?.let { "第${it}周" },
+                                    course.scheduleTime?.replace("\n", " / ")?.takeIf { it.isNotBlank() },
+                                )
+                                SubpageInfoCard(
+                                    title = course.courseName?.takeIf { it.isNotBlank() } ?: "未命名课程",
+                                    body = if (detailParts.isNotEmpty()) detailParts.joinToString(" · ") else "暂无上课时间与地点信息",
+                                    titleColor = titleColor,
+                                    subColor = subColor,
+                                )
+                            }
+                        }
+                    }
+
+                    SettingsSubpage.AppStartupPage -> {
+                        val startupOptions = remember {
+                            listOf(
+                                "全部" to "启动后默认进入综合首页（全部服务与概览）",
+                                "课表" to "启动后直接打开课程表（与「启动时页面为课程表」双向联动）",
+                                "探索" to "启动后默认进入校园社区与探索页",
+                                "个人" to "启动后默认进入个人主页与常用工具",
+                            )
+                        }
+                        val currentTab = settingsState.snapshot.startupTab
+                        Text(
+                            text = "选择打开农屿后默认展示的主页面：",
+                            color = subColor,
+                            fontSize = (12.5f * uiScale).sp,
+                        )
+                        startupOptions.forEachIndexed { idx, (label, desc) ->
+                            val selected = idx == currentTab
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (selected) accent.copy(alpha = 0.12f) else subColor.copy(alpha = 0.08f))
+                                    .border(
+                                        width = if (selected) 1.2.dp else 0.dp,
+                                        color = if (selected) accent else Color.Transparent,
+                                        shape = RoundedCornerShape(14.dp),
+                                    )
+                                    .clickable {
+                                        settingsState.updateSnapshot {
+                                            SettingsLinkage.setStartupTab(this, idx)
+                                        }
+                                        showTextToast(context, "已设置启动页为「$label」", uiScale = uiScale)
+                                    }
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) accent else titleColor,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = desc,
+                                        color = subColor,
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                                if (selected) {
+                                    Text(
+                                        text = "当前",
+                                        color = accent,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -945,13 +1022,37 @@ fun SettingsSubpageOverlay(
                         )
                     }
 
-                    is SettingsSubpage.Feedback -> Unit
+            is SettingsSubpage.Feedback -> Unit
 
-                    SettingsSubpage.OriginalWebTimetable -> Unit
-                }
-            }
+            SettingsSubpage.OriginalWebTimetable -> Unit
         }
     }
+}
+}
+
+/**
+ * 需要独立弹窗的两种设置子页：Feedback（带附件的反馈表单）与原版网页课表（WebView）。
+ * 其余子页已改为在设置页右侧内容区切换，见 [SettingsSubpageBody]。
+ */
+@Composable
+fun SettingsSubpageOverlay(
+    subpage: SettingsSubpage?,
+    uiScale: Float,
+    onDismiss: () -> Unit,
+) {
+    when (subpage) {
+        is SettingsSubpage.Feedback -> FeedbackDialog(
+            initialCategory = subpage.category,
+            uiScale = uiScale,
+            onDismiss = onDismiss,
+        )
+        SettingsSubpage.OriginalWebTimetable -> Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            OriginalTimetableWebDialog(uiScale = uiScale, onDismiss = onDismiss)
+        }
+        else -> Unit
     }
 }
 
