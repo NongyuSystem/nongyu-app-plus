@@ -76,6 +76,8 @@ fun TimetableTab(
         gearRotation = gearRotation,
         gearTakenOver = settingsState.takenOver,
         onGearCenterChange = onGearCenterChange,
+        externalDayMode = settingsState.dayMode,
+        onExternalDayModeChange = { settingsState.dayMode = it },
         onUpdateSchedule = onUpdateSchedule,
         onAddScheduleFromToolbar = onOpenFromToolbar,
         // 日程卡只有开/关两态（维护者：「只有开关两态，拉下去就是关了这个卡片」）：

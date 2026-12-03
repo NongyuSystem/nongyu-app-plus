@@ -125,3 +125,13 @@ data class SettingsContent(
         val Empty = SettingsContent(sections = emptyList())
     }
 }
+
+/**
+ * 持久化到本地的设置快照（纯数据，无 Android / Compose 依赖）。
+ */
+data class SettingsSnapshot(
+    val dayMode: Boolean = false,
+    val showWeekends: Boolean = true,
+    val quietRefresh: Boolean = false,
+    val profileNightMode: Boolean = false,
+)

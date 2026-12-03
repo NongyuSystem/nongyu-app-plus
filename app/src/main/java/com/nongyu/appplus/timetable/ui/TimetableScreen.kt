@@ -124,6 +124,9 @@ fun TimetableScreen(
     gearTakenOver: Boolean = false,
     /** 上报设置齿轮中心在**屏幕**上的像素坐标，供设置面板做克隆跟随动画。 */
     onGearCenterChange: (Offset?) -> Unit = {},
+    /** 外部持久化的日/周视图状态（与设置页同步）。 */
+    externalDayMode: Boolean? = null,
+    onExternalDayModeChange: ((Boolean) -> Unit)? = null,
 ) {
     val colors = NongyuTheme.colors
     val density = LocalDensity.current
@@ -166,7 +169,12 @@ fun TimetableScreen(
         val thisWeek = remember(today) { weekOfTerm(today) }
         var currentWeek by remember { mutableStateOf(thisWeek) }
         // true = 按天模式（一天占满宽）
-        var dayMode by remember { mutableStateOf(false) }
+        var dayMode by remember { mutableStateOf(externalDayMode ?: false) }
+        LaunchedEffect(externalDayMode) {
+            if (externalDayMode != null && externalDayMode != dayMode) {
+                dayMode = externalDayMode
+            }
+        }
         var currentDay by remember { mutableStateOf(today.dayOfWeek.value - 1) }
         // 点左上角周次表头 → 打开日历快速跳转（周模式跳周、天模式跳天）
         var showJumpDialog by remember { mutableStateOf(false) }
@@ -461,7 +469,11 @@ fun TimetableScreen(
                 gearRotation = gearRotation,
                 gearTakenOver = gearTakenOver,
                 onGearCenterChange = onGearCenterChange,
-                onToggleDayWeek = { dayMode = !dayMode },
+                onToggleDayWeek = {
+                    val next = !dayMode
+                    dayMode = next
+                    onExternalDayModeChange?.invoke(next)
+                },
                 onAddSchedule = {
                     // 不带格子位置：由 Shell 弹「添加日程」表单（默认当前周的今天第 1 节）
                     onAddScheduleFromToolbar(currentWeek, today.dayOfWeek.value - 1)
