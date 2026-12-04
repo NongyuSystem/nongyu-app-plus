@@ -28,9 +28,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -174,13 +172,14 @@ fun SchoolSiteSheet(
                     desc = "退出学校网站",
                     onClick = onDismiss,
                 )
-                LazyRow(
+                Row(
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    items(tabs, key = { it.id }) { tab ->
+                    tabs.forEach { tab ->
                         TabChip(
+                            modifier = Modifier.weight(1f),
                             tab = tab,
                             selected = tab.id == activeId,
                             isNight = isNight,
@@ -580,9 +579,10 @@ private fun CircleIconButton(
     }
 }
 
-/** Chrome 风格窗口标签：圆角矩形、宽度按内容自适应且有上限，文字用页面 title、Ellipsis 不溢出。 */
+/** Chrome 风格窗口标签：按标签数量均分可用宽度，永不溢出；文字用页面 title、Ellipsis 不溢出。 */
 @Composable
 private fun TabChip(
+    modifier: Modifier = Modifier,
     tab: BrowserTab,
     selected: Boolean,
     isNight: Boolean,
@@ -596,16 +596,15 @@ private fun TabChip(
     val border = if (selected) accent else Color(0xFFC8D0C9)
     val textColor = if (isNight) Color(0xFFF2F5F3) else Color(0xFF2A332D)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .height(height)
-            .widthIn(min = (80f * uiScale).dp, max = (180f * uiScale).dp)
             .clip(RoundedCornerShape((height / 2)))
             .background(if (selected) accent.copy(alpha = 0.14f) else cardBg)
             .border(1.dp, border, RoundedCornerShape((height / 2)))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = (8f * uiScale).dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             text = tab.title,
@@ -614,7 +613,7 @@ private fun TabChip(
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = Modifier.weight(1f),
         )
         Box(
             modifier = Modifier
