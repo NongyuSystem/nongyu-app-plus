@@ -338,6 +338,19 @@ object NetHolder {
         }
     }
 
+    /**
+     * 取得共享的 Retrofit 实例（**不暴露任何具体业务接口**）。
+     *
+     * 用途：让不出现在 main 里的接口（如 admin 源集的管理端 API）
+     * 也能复用同一套 OkHttp / 拦截器 / NY1 签名，而不必在 main 增加对它们的引用。
+     *
+     * 惰性装配：首次调用才建 client。调用方必须保证不在冷启动路径上（ADR-0006）。
+     */
+    fun retrofitFor(context: Context): Retrofit =
+        retrofitRef ?: synchronized(this) {
+            retrofitRef ?: buildRetrofit(context.applicationContext).also { retrofitRef = it }
+        }
+
     /** 构造 Retrofit —— 唯一一处装配 OkHttp 客户端与转换器。 */
     private fun buildRetrofit(context: Context): Retrofit {
         // 1) 会话存储 / 失效分流：与启动校验共用同一实例（票 #90）
