@@ -19,6 +19,13 @@ enum class RootFruitId(val label: String) {
     SETTINGS("设置"),
     ME("我"),
     INBOX("信息"),
+    /**
+     * 管理端入口（仅 admin 补丁包可见）。
+     *
+     * 是否显示由调用方按 `BuildConfig.BUILD_HAS_ADMIN` 过滤，
+     * 枚举本身常驻，避免 main 源集出现两套 UI 分支。
+     */
+    ADMIN("管理端"),
 }
 
 data class StemSoilJunction(
@@ -261,7 +268,10 @@ object ProfileRootLogic {
     }
 
     /**
-     * 5 颗斜向白色外轮廓土豆按钮集中在块茎层（0.18 ~ 0.71 深度，不紧贴草皮）。
+     * 功能土豆按钮布局（默认 5 颗；admin 包传 6 颗含「管理端」）。
+     *
+     * 位置表按需裁到 [visible] 的长度：前 5 颗沿用原手工坐标，
+     * 第 6 颗（管理端）落在块茎层下部的空档，不与前 5 颗重叠。
      */
     fun layoutNodes(
         width: Float,
@@ -269,32 +279,35 @@ object ProfileRootLogic {
         orbSizePx: Float,
         revealProgress: Float,
         density: Float,
+        visible: List<RootFruitId> = RootFruitId.entries.filter { it != RootFruitId.ADMIN },
     ): List<RootNodeLayout> {
         val j = stemSoilJunction(width, height, orbSizePx, revealProgress)
         val usableDepth = expandedUsableDepth(height, density)
-        val entries = RootFruitId.entries
 
-        val trunkIndices = listOf(1, 1, 0, 0, 1)
-        val trunkFractions = listOf(0.12f, 0.28f, 0.36f, 0.54f, 0.68f)
-        val centerXFractions = listOf(0.62f, 0.77f, 0.22f, 0.35f, 0.74f)
-        val yFractions = listOf(0.18f, 0.31f, 0.44f, 0.58f, 0.71f)
-        val tilts = listOf(-16f, 15f, -15f, 16f, -14f)
+        val trunkIndices = listOf(1, 1, 0, 0, 1, 0)
+        val trunkFractions = listOf(0.12f, 0.28f, 0.36f, 0.54f, 0.68f, 0.80f)
+        val centerXFractions = listOf(0.62f, 0.77f, 0.22f, 0.35f, 0.74f, 0.50f)
+        val yFractions = listOf(0.18f, 0.31f, 0.44f, 0.58f, 0.71f, 0.84f)
+        val tilts = listOf(-16f, 15f, -15f, 16f, -14f, 0f)
         val halfW = 58f * density
         val halfH = 34f * density
 
-        return entries.mapIndexed { idx, id ->
-            val targetY = j.y + usableDepth * yFractions[idx]
-            val cx = (width * centerXFractions[idx]).coerceIn(halfW + 14f * density, width - halfW - 14f * density)
+        return visible.mapIndexed { idx, id ->
+            // 索引超出坐标表时按最后一个位置兜底，避免越界
+            val ki = idx.coerceAtMost(yFractions.lastIndex)
+            val targetY = j.y + usableDepth * yFractions[ki]
+            val cx = (width * centerXFractions[ki])
+                .coerceIn(halfW + 14f * density, width - halfW - 14f * density)
             val isLeft = idx == 2 || idx == 3
             RootNodeLayout(
                 id = id,
-                trunkIndex = trunkIndices[idx],
-                trunkFraction = trunkFractions[idx],
+                trunkIndex = trunkIndices[ki],
+                trunkFraction = trunkFractions[ki],
                 isLeftSide = isLeft,
                 noduleX = cx,
                 noduleY = targetY,
                 noduleRadiusPx = halfW,
-                tiltDeg = tilts[idx],
+                tiltDeg = tilts[ki],
                 shapeVariant = idx % 3,
                 cardLeftX = cx - halfW,
                 cardRightX = cx + halfW,
@@ -313,9 +326,10 @@ object ProfileRootLogic {
         orbSizePx: Float,
         revealProgress: Float,
         density: Float,
+        visible: List<RootFruitId> = RootFruitId.entries.filter { it != RootFruitId.ADMIN },
     ): RootFruitId? {
         if (revealProgress < 0.45f) return null
-        return layoutNodes(width, height, orbSizePx, revealProgress, density)
+        return layoutNodes(width, height, orbSizePx, revealProgress, density, visible)
             .firstOrNull { node ->
                 if (revealProgress < node.appearThreshold) return@firstOrNull false
                 tapX in (node.cardLeftX - 6f * density)..(node.cardRightX + 6f * density) &&

@@ -26,8 +26,8 @@ android {
         // v71 → v72：个人主页生长茎与果实、底栏动态高度详情卡、田野天气背景（GPS 校区 + 皮肤覆盖）。
         // v72 → v73：第10步-个人主页上滑地下马铃薯须根系、成窝块茎与功能土豆按钮。
         // v74 → v75(hotfix)：设置子页改为在右侧内容区切换（与「关于农屿」一致），不再弹独立子窗体。
-        versionCode = 75
-        versionName = "0.0.67hotfix"
+        versionCode = 76
+        versionName = "0.0.68test"
 
         // 调试期兜底 token（票 #43 Q5=A / 规格 §2.3）。
         // 默认空串：设了才有值，避免把真实 token 写进仓库。
@@ -56,6 +56,30 @@ android {
         val debugBaseUrl = providers.gradleProperty("debugBaseUrl").orNull
             ?: "http://127.0.0.1:3000/"
         buildConfigField("String", "DEBUG_BASE_URL", "\"$debugBaseUrl\"")
+    }
+
+    // ── 变体：普通包 / 管理端补丁包 ────────────────────────────────
+    //
+    // 维护者要求：管理端只作为「补丁包」存在——打上它才有管理员入口，
+    // 不打就是普通用户包。用 productFlavor 而不是 sourceSet，因为：
+    //   1. 版本号必须不同（管理端 9.9.9admin），flavor 能按变体分别设 versionName；
+    //   2. 两个包要能同时产出（assembleRelease / assembleAdminRelease）；
+    //   3. BuildConfig 开关（BUILD_HAS_ADMIN）让 main 源集能判断，不必复制 UI 代码。
+    flavorDimensions += "edition"
+    productFlavors {
+        create("user") {
+            dimension = "edition"
+            // 普通包：不带管理员入口
+            buildConfigField("boolean", "BUILD_HAS_ADMIN", "false")
+        }
+        create("admin") {
+            dimension = "edition"
+            // 管理端补丁包：出现管理员入口，版本号独立
+            applicationIdSuffix = ".admin"
+            versionCode = 999
+            versionName = "9.9.9admin"
+            buildConfigField("boolean", "BUILD_HAS_ADMIN", "true")
+        }
     }
 
     buildTypes {

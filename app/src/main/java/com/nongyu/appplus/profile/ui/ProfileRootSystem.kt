@@ -49,6 +49,8 @@ fun ProfileRootSystem(
     uiScale: Float,
     onFruitClick: (RootFruitId) -> Unit,
     modifier: Modifier = Modifier,
+    /** 显示哪些功能土豆；admin 包多一颗「管理端」。 */
+    visibleFruits: List<RootFruitId> = RootFruitId.entries.filter { it != RootFruitId.ADMIN },
 ) {
     if (revealProgress <= 0.005f) return
     val density = LocalDensity.current.density
@@ -61,12 +63,14 @@ fun ProfileRootSystem(
         RootFruitId.SETTINGS to painterResource(R.drawable.ic_toolbar_settings),
         RootFruitId.ME to painterResource(R.drawable.ic_nav_person),
         RootFruitId.INBOX to painterResource(R.drawable.ic_root_inbox),
+        // 管理端复用设置齿轮图标，避免为补丁包单独加一份矢量资源
+        RootFruitId.ADMIN to painterResource(R.drawable.ic_toolbar_settings),
     )
 
     Canvas(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(revealProgress, density, orbSizePx) {
+            .pointerInput(revealProgress, density, orbSizePx, visibleFruits) {
                 detectTapGestures { offset ->
                     val hit = ProfileRootLogic.hitTestNode(
                         tapX = offset.x,
@@ -76,6 +80,7 @@ fun ProfileRootSystem(
                         orbSizePx = orbSizePx,
                         revealProgress = revealProgress,
                         density = density,
+                        visible = visibleFruits,
                     )
                     if (hit != null) {
                         onFruitClick(hit)
@@ -186,7 +191,7 @@ fun ProfileRootSystem(
             }
         }
 
-        val nodes = ProfileRootLogic.layoutNodes(w, h, orbSizePx, p, density)
+        val nodes = ProfileRootLogic.layoutNodes(w, h, orbSizePx, p, density, visibleFruits)
         nodes.forEachIndexed { idx, node ->
             val m = trunkMeasures.getOrNull(node.trunkIndex)
             val attach = if (m != null) m.getPosition(m.length * node.trunkFraction) else Offset.Unspecified

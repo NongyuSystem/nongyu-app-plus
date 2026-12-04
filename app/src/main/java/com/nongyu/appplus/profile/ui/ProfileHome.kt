@@ -67,6 +67,14 @@ fun ProfileHome(
     var showInboxSheet by rememberSaveable { mutableStateOf(false) }
     var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
     var showSchoolSiteSheet by rememberSaveable { mutableStateOf(false) }
+    // 管理端（仅 admin 补丁包：BUILD_HAS_ADMIN=true 时才出现入口）
+    var showAdminScreen by rememberSaveable { mutableStateOf(false) }
+    val hasAdmin: Boolean = com.nongyu.appplus.BuildConfig.BUILD_HAS_ADMIN
+    val visibleFruits = remember(hasAdmin) {
+        com.nongyu.appplus.profile.logic.RootFruitId.entries.filter {
+            hasAdmin || it != com.nongyu.appplus.profile.logic.RootFruitId.ADMIN
+        }
+    }
     // 深链指定的站点 id（null = 不指定，进页面不自动选站）
     var requestedSchoolSiteId by remember { mutableStateOf<Long?>(null) }
     var aboutSubpage by rememberSaveable { mutableStateOf(AppPageId.PROFILE_ABOUT_INTRO) }
@@ -232,12 +240,14 @@ fun ProfileHome(
             revealProgress = rootP,
             isNight = isNight,
             uiScale = uiScale,
+            visibleFruits = visibleFruits,
             onFruitClick = { fruit ->
                 when (fruit) {
                     com.nongyu.appplus.profile.logic.RootFruitId.SCHOOL_SITE -> showSchoolSiteSheet = true
                     com.nongyu.appplus.profile.logic.RootFruitId.ABOUT -> showAboutSheet = true
                     com.nongyu.appplus.profile.logic.RootFruitId.INBOX -> showInboxSheet = true
                     com.nongyu.appplus.profile.logic.RootFruitId.SETTINGS -> showSettingsSheet = true
+                    com.nongyu.appplus.profile.logic.RootFruitId.ADMIN -> showAdminScreen = true
                     else -> showTextToast(context, fruit.label, uiScale = uiScale)
                 }
             },
@@ -272,8 +282,7 @@ fun ProfileHome(
             onDismiss = { showInboxSheet = false },
         )
         SchoolSiteSheet(
-            visible = showSchoolSiteSheet,
-            isNight = isNight,
+            visible = showSchoolSiteSheet,            isNight = isNight,
             uiScale = uiScale,
             onDismiss = { showSchoolSiteSheet = false },
             settingsState = settingsState,
@@ -287,6 +296,15 @@ fun ProfileHome(
                 showSettingsSheet = true
             },
         )
+        // 管理台：仅 admin 补丁包可见（BUILD_HAS_ADMIN=true）
+        if (hasAdmin) {
+            com.nongyu.appplus.admin.ui.AdminScreen(
+                visible = showAdminScreen,
+                isNight = isNight,
+                uiScale = uiScale,
+                onDismiss = { showAdminScreen = false },
+            )
+        }
         ProfileSettingsSheet(
             visible = showSettingsSheet,
             isNight = isNight,
