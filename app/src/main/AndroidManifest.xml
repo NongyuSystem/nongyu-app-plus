@@ -47,6 +47,19 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <!--
+              深链：nongyu://page/<页面 path>
+              例：nongyu://page/profile/school_site  → 打开学校网站浏览器
+                  nongyu://page/profile/setting/browser → 打开设置的浏览器分区
+              也接受把冒号写成斜杠的形式，由 DeepLinkParser 统一归一化。
+            -->
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nongyu" />
+            </intent-filter>
         </activity>
 
         <receiver
