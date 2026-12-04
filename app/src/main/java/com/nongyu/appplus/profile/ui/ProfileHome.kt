@@ -67,9 +67,10 @@ fun ProfileHome(
     var showInboxSheet by rememberSaveable { mutableStateOf(false) }
     var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
     var showSchoolSiteSheet by rememberSaveable { mutableStateOf(false) }
-    // 管理端（仅 admin 补丁包：BUILD_HAS_ADMIN=true 时才出现入口）
+    // 管理端：是否出现「管理端」土豆，取决于装配接缝是否被 admin 包安装，
+    // 而不是读 flavor 开关——这样「有没有代码」与「显不显示」是同一个真源。
     var showAdminScreen by rememberSaveable { mutableStateOf(false) }
-    val hasAdmin: Boolean = com.nongyu.appplus.BuildConfig.BUILD_HAS_ADMIN
+    val hasAdmin: Boolean = com.nongyu.appplus.shell.state.AdminEntryPoint.installed
     val visibleFruits = remember(hasAdmin) {
         com.nongyu.appplus.profile.logic.RootFruitId.entries.filter {
             hasAdmin || it != com.nongyu.appplus.profile.logic.RootFruitId.ADMIN
@@ -296,15 +297,12 @@ fun ProfileHome(
                 showSettingsSheet = true
             },
         )
-        // 管理台：仅 admin 补丁包可见（BUILD_HAS_ADMIN=true）
-        if (hasAdmin) {
-            com.nongyu.appplus.admin.ui.AdminScreen(
-                visible = showAdminScreen,
-                isNight = isNight,
-                uiScale = uiScale,
-                onDismiss = { showAdminScreen = false },
-            )
-        }
+        // 管理台：由 admin 补丁包通过 AdminEntryPoint 注入；
+        // 普通包里没有装配，这里渲染为空，dex 中也不存在任何 admin 代码。
+        com.nongyu.appplus.shell.state.AdminEntryPoint.render(
+            visible = showAdminScreen,
+            onDismiss = { showAdminScreen = false },
+        )
         ProfileSettingsSheet(
             visible = showSettingsSheet,
             isNight = isNight,

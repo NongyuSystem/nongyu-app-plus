@@ -61,6 +61,12 @@ import com.nongyu.appplus.webvpn.ui.WebVpnDialogHost
 fun NongyuApp() {
     val state = LoginSessionHolder.state.value
 
+    // 首帧打一条页面基线日志：初始就是登录页时 recompute 会因「值未变」静默，
+    // 没有这条就无法在 logcat 里确认「启动时在哪一页」。
+    LaunchedEffect(Unit) {
+        com.nongyu.appplus.shell.state.CurrentPageHolder.logBaseline()
+    }
+
     // 转场进度：0 = 只有登录页（缺口等于按钮本身），1 = 登录页完全消失。
     val progress = remember { Animatable(0f) }
     var playing by remember { mutableStateOf(false) }

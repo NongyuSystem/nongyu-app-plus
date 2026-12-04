@@ -49,6 +49,22 @@ object CurrentPageHolder {
     private var _dialog: GlobalDialog? = null
     private var _orb: OrbLayer? = null
 
+    /** 是否已经打过首帧基线日志（避免每次启动第一帧静默）。 */
+    private var baselineLogged = false
+
+    /**
+     * 打首帧基线日志。
+     *
+     * 为什么要它：初始值就是登录页，若启动后状态没有变化，
+     * [recompute] 会因为「值相同」直接返回，日志一条都没有 ——
+     * 排查时无法确认「当时到底在哪一页」。
+     */
+    internal fun logBaseline() {
+        if (baselineLogged) return
+        baselineLogged = true
+        Log.i(TAG, "page=${_currentPage.value} prev=none dialog=null orb=null baseline=true")
+    }
+
     internal fun updateShellPage(page: Page) {
         if (_shellPage != page) {
             _shellPage = page
