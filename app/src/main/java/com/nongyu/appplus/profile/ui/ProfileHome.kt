@@ -67,6 +67,8 @@ fun ProfileHome(
     var showInboxSheet by rememberSaveable { mutableStateOf(false) }
     var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
     var showSchoolSiteSheet by rememberSaveable { mutableStateOf(false) }
+    // 深链指定的站点 id（null = 不指定，进页面不自动选站）
+    var requestedSchoolSiteId by remember { mutableStateOf<Long?>(null) }
     var aboutSubpage by rememberSaveable { mutableStateOf(AppPageId.PROFILE_ABOUT_INTRO) }
     var settingsSubpage by rememberSaveable { mutableStateOf(AppPageId.PROFILE_SETTING_TIMETABLE) }
     var requestedAboutPage by remember { mutableStateOf<String?>(null) }
@@ -103,6 +105,10 @@ fun ProfileHome(
                 showInboxSheet = false
                 rootRevealProgress.snapTo(1f)
                 showSchoolSiteSheet = true
+                // 深链可能指定具体站点（profile:school_site:site:7）：透传给浏览器页选中它
+                val targetPage = com.nongyu.appplus.shell.model.PageCodec.parseBase(target)
+                val sitePage = targetPage as? com.nongyu.appplus.shell.model.Page.ProfileSub.SchoolSiteChild.Site
+                requestedSchoolSiteId = sitePage?.siteId
             }
             target == AppPageId.PROFILE_ABOUT || target.startsWith("${AppPageId.PROFILE_ABOUT}:") -> {
                 showInboxSheet = false
@@ -271,6 +277,8 @@ fun ProfileHome(
             uiScale = uiScale,
             onDismiss = { showSchoolSiteSheet = false },
             settingsState = settingsState,
+            requestedSiteId = requestedSchoolSiteId,
+            onRequestedSiteConsumed = { requestedSchoolSiteId = null },
             onOpenFullSettings = {
                 // 关掉浏览器页，打开个人设置页的「浏览器」分区
                 showSchoolSiteSheet = false

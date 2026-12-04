@@ -100,6 +100,12 @@ fun SchoolSiteSheet(
     settingsState: com.nongyu.appplus.shell.state.SettingsPanelState? = null,
     /** 专属设置面板里点「打开完整设置页」时的跳转动作。 */
     onOpenFullSettings: () -> Unit = {},
+    /**
+     * 深链要求进入后自动选中的站点 id（`profile:school_site:site:<id>`）。
+     * 消费后会通过 [onRequestedSiteConsumed] 清掉，避免重复触发。
+     */
+    requestedSiteId: Long? = null,
+    onRequestedSiteConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val repo = remember(context) { SchoolSiteRepository(NetHolder.schoolSites(context)) }
@@ -154,6 +160,24 @@ fun SchoolSiteSheet(
 
     val activeTab = BrowserTabs.active(tabs, activeId)
     LaunchedEffect(activeTab?.url) { currentUrl = activeTab?.url ?: "" }
+
+    // 深链指定了站点且清单已就绪：自动打开该站点并聚焦（消费一次后清空请求）
+    LaunchedEffect(requestedSiteId, sites) {
+        val targetId = requestedSiteId ?: return@LaunchedEffect
+        if (sites.isEmpty()) return@LaunchedEffect
+        val site = sites.firstOrNull { it.id == targetId }
+        if (site == null) {
+            // 该 id 不在清单里（可能已下线）：不猜，只消费掉请求
+            onRequestedSiteConsumed()
+            return@LaunchedEffect
+        }
+        BrowserTabs.openOrFocus(tabs, activeId, site) { nextId++ }
+            .let { (newTabs, newActive) ->
+                tabs = newTabs
+                activeId = newActive
+            }
+        onRequestedSiteConsumed()
+    }
 
     // 复用公用二级页容器（自带防事件穿透 + 返回键 + 推入动效），只隐藏标题、贴屏
     com.nongyu.appplus.profile.ui.ProfileSubpageScaffold(
