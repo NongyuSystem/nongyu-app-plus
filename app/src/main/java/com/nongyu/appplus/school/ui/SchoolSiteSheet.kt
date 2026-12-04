@@ -311,18 +311,18 @@ fun SchoolSiteSheet(
                         },
                     )
                 } else {
-                    // 已绑定站点的窗口：嵌导航栏 + WebView
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    // 已绑定站点的窗口：Row 布局——导航栏占固定宽，WebView 占剩余宽（不用 offset，避免超宽被裁）
+                    Row(modifier = Modifier.fillMaxSize()) {
                         if (navVisible) {
+                            // 导航栏容器：宽 120dp，收起按钮 overlay 在右缘中部
                             Box(
                                 modifier = Modifier
-                                    .width((132f * uiScale).dp)
+                                    .width((120f * uiScale).dp)
                                     .fillMaxHeight(),
                             ) {
                                 Column(
                                     modifier = Modifier
-                                        .width((120f * uiScale).dp)
-                                        .fillMaxHeight()
+                                        .fillMaxSize()
                                         .background(cardBg),
                                 ) {
                                     Text(
@@ -360,11 +360,11 @@ fun SchoolSiteSheet(
                                         }
                                     }
                                 }
-                                // < 收起按钮：导航右缘中部，突出（offset 让它压在导航右边界上，一半在内一半在外）
+                                // < 收起按钮：压在导航右缘中部，一半在内一半在外
                                 Box(
                                     modifier = Modifier
-                                        .offset(x = (120f * uiScale).dp - (14f * uiScale).dp)
-                                        .align(Alignment.CenterStart)
+                                        .align(Alignment.CenterEnd)
+                                        .offset(x = (12f * uiScale).dp)
                                         .size((28f * uiScale).dp)
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(cardBg)
@@ -380,10 +380,8 @@ fun SchoolSiteSheet(
                                     )
                                 }
                             }
-                        }
-
-                        // 收起后的 > 展开按钮（盒子左缘）
-                        if (!navVisible) {
+                        } else {
+                            // 收起后的 > 展开按钮（盒子左缘）
                             Box(
                                 modifier = Modifier
                                     .width((26f * uiScale).dp)
@@ -401,13 +399,8 @@ fun SchoolSiteSheet(
                             }
                         }
 
-                        // WebView 区（按 tab.id 重建，避免状态串）
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .then(if (navVisible) Modifier.offset(x = (132f * uiScale).dp) else Modifier.offset(x = (26f * uiScale).dp))
-                                .fillMaxWidth(),
-                        ) {
+                        // WebView 占剩余全部宽度（Row 的 weight 保证不超宽、不被裁）
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                             androidx.compose.runtime.key(tab.id) {
                                 SchoolWebView(
                                     tab = tab,
