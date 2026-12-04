@@ -271,6 +271,21 @@ object NetHolder {
     }
 
     /**
+     * 校内网站清单（school 能力域第 1 步，契约先定、后端待提供）。
+     *
+     * 需 Bearer，与 [api] / [cache] 共享同一个 Retrofit 与拦截器。
+     * 后端路由 `GET /school/sites` 尚未提供，调用会得到 404，由
+     * `school/data/SchoolSiteRepository` 回退占位清单 —— 本 getter 只负责装配接口。
+     * 惰性装配：首次调用才建 client，不在冷启动路径上。
+     */
+    fun schoolSites(context: Context): com.nongyu.appplus.net.api.SchoolSiteApi {
+        val r = retrofitRef ?: synchronized(this) {
+            retrofitRef ?: buildRetrofit(context.applicationContext).also { retrofitRef = it }
+        }
+        return r.create(com.nongyu.appplus.net.api.SchoolSiteApi::class.java)
+    }
+
+    /**
      * UI 侧「网关票失效/缺失」回调注入点（WebVPN 登录弹窗）。
      *
      * 与 [setOnSessionInvalidUi] 同构：**UI → net 注入**，net 层不 import webvpn。

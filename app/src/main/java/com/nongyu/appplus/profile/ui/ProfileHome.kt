@@ -30,6 +30,7 @@ import com.nongyu.appplus.profile.logic.FieldBackdropLogic
 import com.nongyu.appplus.profile.logic.ProfileRootLogic
 import com.nongyu.appplus.profile.model.ProfileFieldItem
 import com.nongyu.appplus.profile.model.ProfileSnapshot
+import com.nongyu.appplus.school.ui.SchoolSiteSheet
 import com.nongyu.appplus.shell.model.AppPageId
 import com.nongyu.appplus.shell.model.PageNavigationRequest
 import com.nongyu.appplus.shell.state.PROFILE_TAB
@@ -65,6 +66,7 @@ fun ProfileHome(
     var showAboutSheet by rememberSaveable { mutableStateOf(false) }
     var showInboxSheet by rememberSaveable { mutableStateOf(false) }
     var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
+    var showSchoolSiteSheet by rememberSaveable { mutableStateOf(false) }
     var aboutSubpage by rememberSaveable { mutableStateOf(AppPageId.PROFILE_ABOUT_INTRO) }
     var settingsSubpage by rememberSaveable { mutableStateOf(AppPageId.PROFILE_SETTING_TIMETABLE) }
     var requestedAboutPage by remember { mutableStateOf<String?>(null) }
@@ -214,6 +216,7 @@ fun ProfileHome(
             uiScale = uiScale,
             onFruitClick = { fruit ->
                 when (fruit) {
+                    com.nongyu.appplus.profile.logic.RootFruitId.SCHOOL_SITE -> showSchoolSiteSheet = true
                     com.nongyu.appplus.profile.logic.RootFruitId.ABOUT -> showAboutSheet = true
                     com.nongyu.appplus.profile.logic.RootFruitId.INBOX -> showInboxSheet = true
                     com.nongyu.appplus.profile.logic.RootFruitId.SETTINGS -> showSettingsSheet = true
@@ -249,6 +252,12 @@ fun ProfileHome(
             isNight = isNight,
             uiScale = uiScale,
             onDismiss = { showInboxSheet = false },
+        )
+        SchoolSiteSheet(
+            visible = showSchoolSiteSheet,
+            isNight = isNight,
+            uiScale = uiScale,
+            onDismiss = { showSchoolSiteSheet = false },
         )
         ProfileSettingsSheet(
             visible = showSettingsSheet,
