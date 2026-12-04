@@ -96,6 +96,14 @@ fun ProfileHome(
                 showSettingsSheet = false
                 showInboxSheet = true
             }
+            target == AppPageId.PROFILE_SCHOOL_SITE ||
+                target.startsWith("${AppPageId.PROFILE_SCHOOL_SITE}:") -> {
+                showAboutSheet = false
+                showSettingsSheet = false
+                showInboxSheet = false
+                rootRevealProgress.snapTo(1f)
+                showSchoolSiteSheet = true
+            }
             target == AppPageId.PROFILE_ABOUT || target.startsWith("${AppPageId.PROFILE_ABOUT}:") -> {
                 showInboxSheet = false
                 showSettingsSheet = false
@@ -127,6 +135,8 @@ fun ProfileHome(
     val introP = profileIntroProgress.value
     val rootP = rootRevealProgress.value
     val activeSubpage = when {
+        // 学校网站浏览器页优先级高于设置/关于/信息：它是全屏子窗体
+        showSchoolSiteSheet -> AppPageId.PROFILE_SCHOOL_SITE
         showSettingsSheet -> settingsSubpage
         showAboutSheet -> aboutSubpage
         showInboxSheet -> AppPageId.PROFILE_INBOX
