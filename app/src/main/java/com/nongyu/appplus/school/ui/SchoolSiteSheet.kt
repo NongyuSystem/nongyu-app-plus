@@ -9,6 +9,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -16,8 +17,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -32,11 +36,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,10 +57,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,6 +93,10 @@ fun SchoolSiteSheet(
     uiScale: Float,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 设置面板状态：提供后，设置按钮在页内展开「浏览器」专属设置子页。 */
+    settingsState: com.nongyu.appplus.shell.state.SettingsPanelState? = null,
+    /** 专属设置面板里点「打开完整设置页」时的跳转动作。 */
+    onOpenFullSettings: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val repo = remember(context) { SchoolSiteRepository(NetHolder.schoolSites(context)) }
@@ -104,6 +120,8 @@ fun SchoolSiteSheet(
     var navVisible by remember { mutableStateOf(true) }
     var currentUrl by remember { mutableStateOf("") }
     var backRequest by remember { mutableIntStateOf(0) }
+    // 浏览器专属设置：复用抽离出来的单分区滑入面板（与课程表设置同一套布局与动效）
+    val sectionSettings = com.nongyu.appplus.settings.ui.rememberSectionSettingsPanelState()
 
     LaunchedEffect(visible) {
         if (visible && !initialized) {
@@ -127,31 +145,20 @@ fun SchoolSiteSheet(
     val activeTab = BrowserTabs.active(tabs, activeId)
     LaunchedEffect(activeTab?.url) { currentUrl = activeTab?.url ?: "" }
 
-    BackHandler(enabled = visible) { onDismiss() }
-
-    androidx.compose.animation.AnimatedVisibility(
+    // 复用公用二级页容器（自带防事件穿透 + 返回键 + 推入动效），只隐藏标题、贴屏
+    com.nongyu.appplus.profile.ui.ProfileSubpageScaffold(
         visible = visible,
-        modifier = modifier.fillMaxSize(),
-        enter = slideInHorizontally(
-            animationSpec = tween(240, easing = FastOutSlowInEasing),
-            initialOffsetX = { it },
-        ),
-        exit = slideOutHorizontally(
-            animationSpec = tween(220, easing = FastOutSlowInEasing),
-            targetOffsetX = { it },
-        ),
+        title = "学校网站",
+        isNight = isNight,
+        uiScale = uiScale,
+        onDismiss = onDismiss,
+        modifier = modifier,
+        showHeader = false,
+        edgeToEdge = true,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .drawBehind {
-                    val bleed = 200.dp.toPx()
-                    drawRect(
-                        color = bgColor,
-                        topLeft = Offset(0f, -bleed),
-                        size = Size(size.width, size.height + bleed * 2f),
-                    )
-                }
                 .padding(bottom = (76f * uiScale).dp),
         ) {
             // ===== 第 1 行：圆形 X + 窗口标签 + 圆形 + =====
@@ -173,29 +180,78 @@ fun SchoolSiteSheet(
                     desc = "退出学校网站",
                     onClick = onDismiss,
                 )
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    tabs.forEach { tab ->
-                        TabChip(
-                            modifier = Modifier.weight(1f),
-                            tab = tab,
-                            selected = tab.id == activeId,
-                            isNight = isNight,
-                            uiScale = uiScale,
-                            height = tabHeight,
-                            accent = accent,
-                            onClick = { activeId = tab.id },
-                            onClose = {
-                                BrowserTabs.close(tabs, activeId, tab.id) { nextId++ }
-                                    .let { (newTabs, newActive) ->
-                                        tabs = newTabs
-                                        activeId = newActive
+                // 标签区：可见数量按可用宽度算，放不下的收进 V 展开菜单
+                var overflowExpanded by remember { mutableStateOf(false) }
+                BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                    val minTabWidth = 64.dp   // 单个标签最小宽度（可按数量收缩，放更多窗口）
+                    val gap = 6.dp
+                    // 若全放得下则全放；否则留一格给「V」按钮
+                    val maxFitFull = ((maxWidth + gap) / (minTabWidth + gap)).toInt().coerceAtLeast(1)
+                    val allFit = tabs.size <= maxFitFull
+                    val visibleCount = if (allFit) tabs.size else (maxFitFull - 1).coerceAtLeast(1)
+                    val visibleTabs = tabs.take(visibleCount)
+                    val hiddenTabs = tabs.drop(visibleCount)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        visibleTabs.forEach { tab ->
+                            TabChip(
+                                modifier = Modifier.weight(1f),
+                                tab = tab,
+                                selected = tab.id == activeId,
+                                isNight = isNight,
+                                uiScale = uiScale,
+                                height = tabHeight,
+                                accent = accent,
+                                onClick = { activeId = tab.id },
+                                onClose = {
+                                    BrowserTabs.close(tabs, activeId, tab.id) { nextId++ }
+                                        .let { (newTabs, newActive) ->
+                                            tabs = newTabs
+                                            activeId = newActive
+                                        }
+                                },
+                            )
+                        }
+                        // 多余窗口：V 展开箭头 + 下拉
+                        if (hiddenTabs.isNotEmpty()) {
+                            Box {
+                                CircleIconButton(
+                                    icon = R.drawable.ic_web_expand_down,
+                                    tint = titleColor,
+                                    sizeDp = tabHeight,
+                                    iconDp = (16f * uiScale).dp,
+                                    cardBg = cardBg,
+                                    cardBorder = cardBorder,
+                                    desc = "更多窗口",
+                                    onClick = { overflowExpanded = true },
+                                )
+                                DropdownMenu(
+                                    expanded = overflowExpanded,
+                                    onDismissRequest = { overflowExpanded = false },
+                                ) {
+                                    hiddenTabs.forEach { tab ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = tab.title,
+                                                    fontSize = (12f * uiScale).sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            },
+                                            onClick = {
+                                                activeId = tab.id
+                                                overflowExpanded = false
+                                            },
+                                        )
                                     }
-                            },
-                        )
+                                }
+                            }
+                        }
                     }
                 }
                 CircleIconButton(
@@ -271,7 +327,11 @@ fun SchoolSiteSheet(
                     cardBg = cardBg,
                     cardBorder = cardBorder,
                     desc = "设置",
-                    onClick = { showTextToast(context, "浏览器设置（待开放）", uiScale = uiScale) },
+                    onClick = {
+                        sectionSettings.open(
+                            com.nongyu.appplus.settings.model.SettingsSectionKey.Browser,
+                        )
+                    },
                 )
             }
 
@@ -294,90 +354,171 @@ fun SchoolSiteSheet(
                     .background(bgColor)
                     .border(1.dp, cardBorder, boxShape),
             ) {
-                // 左侧导航栏：新建标签页与站点页都常驻，可收起/展开
-                if (navVisible) {
-                    Box(
-                        modifier = Modifier
-                            .width((122f * uiScale).dp)
-                            .fillMaxHeight(),
-                    ) {
+                // 第1+2步：导航盒 + 中部右凸卡扣，用一根连贯轮廓线画出（右缘在扣处不隔断导航与扣）
+                val railBorder = cardBorder
+                val density = LocalDensity.current.density
+                // 第4步：收起时导航宽度动画到 0，卡扣保留在原位显示 >
+                val navWAnim by animateDpAsState(
+                    targetValue = if (navVisible) (61f * uiScale).dp else 0.dp,
+                    animationSpec = tween(280, easing = FastOutSlowInEasing),
+                    label = "navWidth",
+                )
+                val navW = navWAnim.value                  // 当前动画宽度 dp
+                val claspOut = 15f * uiScale              // 卡扣凸出宽度 dp（原 10，放大 1.5 倍）
+                // 卡扣垂直中心位置（占高度比例），长按可拖动
+                val claspHalf = 0.045f                     // 卡扣半高占比（总高 9%）
+                var claspCenter by remember { mutableFloatStateOf(0.5f) }
+                // 注意：整条不加 clickable，只有卡扣那一小块可点（见下方图标区域）
+                Box(
+                    modifier = Modifier
+                        .width((navW + claspOut).dp)
+                        .fillMaxHeight(),
+                ) {
+                androidx.compose.foundation.Canvas(
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    val h = size.height
+                    val d = density
+                    val stroke = 1.5f * d
+                    val navRight = navW * d - stroke      // 导航盒右缘（px）
+                    val claspRight = size.width - stroke  // 卡扣右缘（px）
+                    val r = 16f * uiScale * d             // 导航盒上下圆角（px）
+                    val ct = h * (claspCenter - claspHalf)   // 卡扣上沿（随拖动位置）
+                    val cb = h * (claspCenter + claspHalf)   // 卡扣下沿
+                    val cc = 6f * uiScale * d             // 卡扣圆角（px，放大 1.5 倍）
+                    // 先填充导航区背景（圆角矩形），再画连贯描边
+                    drawRoundRect(
+                        color = cardBg,
+                        topLeft = androidx.compose.ui.geometry.Offset.Zero,
+                        size = androidx.compose.ui.geometry.Size(navRight, h),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                    )
+                    val p = androidx.compose.ui.graphics.Path().apply {
+                        // 从导航左上角（圆角后）顺时针
+                        moveTo(0f, r)
+                        quadraticTo(0f, 0f, r, 0f)              // 左上圆角
+                        lineTo(navRight - r, 0f)                // 上边线（到右上圆角起点）
+                        quadraticTo(navRight, 0f, navRight, r)  // 右上圆角
+                        lineTo(navRight, ct - cc)               // 导航右缘上段
+                        // 向右凸出成卡扣
+                        quadraticTo(navRight, ct, navRight + cc, ct)
+                        lineTo(claspRight - cc, ct)
+                        quadraticTo(claspRight, ct, claspRight, ct + cc)
+                        lineTo(claspRight, cb - cc)
+                        quadraticTo(claspRight, cb, claspRight - cc, cb)
+                        lineTo(navRight + cc, cb)
+                        quadraticTo(navRight, cb, navRight, cb + cc)
+                        // 导航右缘下段
+                        lineTo(navRight, h - r)
+                        quadraticTo(navRight, h, navRight - r, h) // 右下圆角
+                        lineTo(r, h)
+                        quadraticTo(0f, h, 0f, h - r)           // 左下圆角
+                        close()
+                    }
+                    drawPath(
+                        path = p,
+                        color = railBorder,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
+                    )
+                }
+                // 第5步：导航栏内容——每个站点「圆角矩形图标(首字) + 下方完整名称」
+                LazyColumn(
+                    modifier = Modifier
+                        .width(navW.dp)
+                        .fillMaxHeight()
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(sites, key = { it.url }) { site ->
+                        val selected = activeTab?.site?.url == site.url
                         Column(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .background(cardBg),
-                        ) {
-                            Text(
-                                text = "校内站点",
-                                color = titleColor,
-                                fontSize = (12f * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(10.dp),
-                            )
-                            LazyColumn(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
-                            ) {
-                                items(sites, key = { it.url }) { site ->
-                                    val selected = activeTab?.site?.url == site.url
-                                    Text(
-                                        text = site.name,
-                                        color = if (selected) accent else titleColor,
-                                        fontSize = (12f * uiScale).sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape((10f * uiScale).dp))
-                                            .background(if (selected) accent.copy(alpha = 0.14f) else bgColor)
-                                            .border(1.dp, if (selected) accent.copy(alpha = 0.5f) else cardBorder, RoundedCornerShape((10f * uiScale).dp))
-                                            .clickable {
-                                                BrowserTabs.openOrFocus(tabs, activeId, site) { nextId++ }
-                                                    .let { (newTabs, newActive) ->
-                                                        tabs = newTabs
-                                                        activeId = newActive
-                                                    }
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 11.dp),
-                                    )
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape((12f * uiScale).dp))
+                                .background(if (selected) accent.copy(alpha = 0.12f) else Color.Transparent)
+                                .clickable {
+                                    BrowserTabs.openOrFocus(tabs, activeId, site) { nextId++ }
+                                        .let { (newTabs, newActive) ->
+                                            tabs = newTabs
+                                            activeId = newActive
+                                        }
                                 }
-                            }
-                        }
-                        // 收起把手：凸形折角图标，贴在导航右缘中部、向外突出
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .offset(x = (13f * uiScale).dp)
-                                .size((30f * uiScale).dp)
-                                .clickable { navVisible = false },
-                            contentAlignment = Alignment.Center,
+                                .padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Image(
-                                painter = painterResource(R.drawable.ic_nav_collapse_tab),
-                                contentDescription = "收起导航栏",
-                                colorFilter = ColorFilter.tint(if (isNight) Color(0xFFA7B5AC) else Color(0xFF5C6B60)),
-                                modifier = Modifier.size((26f * uiScale).dp),
+                            Box(
+                                modifier = Modifier
+                                    .size((34f * uiScale).dp)
+                                    .clip(RoundedCornerShape((10f * uiScale).dp))
+                                    .background(accent.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = site.name.take(1),
+                                    color = accent,
+                                    fontSize = (16f * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Text(
+                                text = site.name,
+                                color = titleColor,
+                                fontSize = (10f * uiScale).sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
                             )
                         }
                     }
-                } else {
-                    // 收起状态：盒子左缘保留凸形展开把手
-                    Box(
-                        modifier = Modifier
-                            .width((26f * uiScale).dp)
-                            .fillMaxHeight()
-                            .background(cardBg)
-                            .clickable { navVisible = true },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_nav_collapse_tab),
-                            contentDescription = "展开导航栏",
-                            colorFilter = ColorFilter.tint(if (isNight) Color(0xFFA7B5AC) else Color(0xFF5C6B60)),
-                            modifier = Modifier.size((24f * uiScale).dp),
+                }
+                // 第3步：卡扣中部放 < 图标（只有卡扣那一小块可点；长按可上下拖动调整位置）
+                var railHeightPx by remember { mutableFloatStateOf(0f) }
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width((navW + claspOut).dp)
+                        .onSizeChanged { railHeightPx = it.height.toFloat() },
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(
+                            x = (navW + claspOut / 2f - 14f).dp,
+                            // 卡扣中心相对顶部的位置，减去图标块半高（52dp*uiScale/2）
+                            y = if (railHeightPx > 0f)
+                                (claspCenter * railHeightPx / density - 18f * uiScale).dp
+                            else 0.dp,
                         )
-                    }
+                        .width((28f).dp)
+                        .height((36f * uiScale).dp)
+                        .pointerInput(railHeightPx, density) {
+                            detectDragGesturesAfterLongPress(
+                                onDrag = { change, drag ->
+                                    change.consume()
+                                    if (railHeightPx > 0f) {
+                                        val delta = drag.y / railHeightPx
+                                        claspCenter = (claspCenter + delta)
+                                            .coerceIn(claspHalf + 0.02f, 1f - claspHalf - 0.02f)
+                                    }
+                                },
+                            )
+                        }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { navVisible = !navVisible },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(
+                            if (navVisible) R.drawable.ic_web_back else R.drawable.ic_web_forward
+                        ),
+                        contentDescription = if (navVisible) "收起导航栏" else "展开导航栏",
+                        colorFilter = ColorFilter.tint(if (isNight) Color(0xFFA7B5AC) else Color(0xFF5C6B60)),
+                        modifier = Modifier.size((16f * uiScale).dp),
+                    )
+                }
                 }
 
                 // 右侧内容区：新建标签页显示快捷入口；站点页显示 WebView
@@ -420,6 +561,14 @@ fun SchoolSiteSheet(
             }
         }
     }
+
+    // ===== 浏览器专属设置：抽离的单分区滑入面板（与课程表设置同一套布局与动效）=====
+    com.nongyu.appplus.settings.ui.SectionSettingsPanel(
+        state = sectionSettings,
+        uiScale = uiScale,
+        profileSnapshot = null,
+        onOpenFullSettings = onOpenFullSettings,
+    )
 }
 
 /** 新建标签页内容：站点快捷入口。 */
