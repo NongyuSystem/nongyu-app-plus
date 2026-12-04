@@ -72,14 +72,9 @@ import com.nongyu.appplus.school.model.SchoolSite
 /**
  * 校内网站浏览器（school 能力域）。
  *
- * 布局（维护者 2026-12-04 定）：
- * - 顶部第一行：活跃窗口标签（Chrome 风格圆角矩形，自适应宽度）；第二行：URL + 回退/系统浏览器/设置。
- * - 左侧：后端站点导航栏，紧贴屏幕左边缘，`<` 按钮在导航栏右缘中部突出；可收起。
- * - 中间：内嵌 WebView 渲染网页。
- * - 无标题栏（原来的「学校网站」标题位置改为窗口标签）；底部留 76dp 避开主壳底栏。
- *
- * 自己写全屏容器而不用 ProfileSubpageScaffold —— 后者带固定标题 Row 与 20dp 左右 padding，
- * 无法满足「紧贴左屏」「删标题」「窗口占标题位」三条。
+ * 布局：顶部窗口标签行（含 + / 关闭）+ URL 行（回退/系统浏览器/设置/退出）；
+ * 主体是一个圆角 WebView 盒子，左侧导航栏嵌在盒子内，可收起；
+ * 默认「新建标签页」显示站点快捷入口，不加载 WebView（杜绝白屏）。
  */
 @Composable
 fun SchoolSiteSheet(
@@ -98,17 +93,27 @@ fun SchoolSiteSheet(
     val titleColor = if (isNight) Color(0xFFF2F5F3) else colors.surface.colorText
     val subColor = if (isNight) Color(0xFFA7B5AC) else colors.surface.colorTextSecondary
     val accent = colors.brand.colorBrand
+    val boxShape = RoundedCornerShape((16f * uiScale).dp)
 
     var sites by remember { mutableStateOf<List<SchoolSite>>(emptyList()) }
     var fromPlaceholder by remember { mutableStateOf(false) }
     var tabs by remember { mutableStateOf<List<BrowserTab>>(emptyList()) }
     var activeId by remember { mutableLongStateOf(-1L) }
     var nextId by remember { mutableLongStateOf(1L) }
+    var initialized by remember { mutableStateOf(false) }
     var navVisible by remember { mutableStateOf(true) }
     var currentUrl by remember { mutableStateOf("") }
     var backRequest by remember { mutableIntStateOf(0) }
 
+    // 首次打开：默认一个新建标签页
     LaunchedEffect(visible) {
+        if (visible && !initialized) {
+            BrowserTabs.initial(nextId++).let { (tabs0, active0) ->
+                tabs = tabs0
+                activeId = active0
+            }
+            initialized = true
+        }
         if (visible) {
             when (val res = repo.load()) {
                 is SchoolSiteRepository.Result.Success -> {
@@ -121,9 +126,7 @@ fun SchoolSiteSheet(
     }
 
     val activeTab = BrowserTabs.active(tabs, activeId)
-    LaunchedEffect(activeTab?.id, activeTab?.url) {
-        currentUrl = activeTab?.url ?: ""
-    }
+    LaunchedEffect(activeTab?.url) { currentUrl = activeTab?.url ?: "" }
 
     BackHandler(enabled = visible) { onDismiss() }
 
@@ -150,17 +153,27 @@ fun SchoolSiteSheet(
                         size = Size(size.width, size.height + bleed * 2f),
                     )
                 }
-                // 关键：无 20dp 左右 padding，让左侧导航能贴屏；底部留 76dp 避开底栏。
                 .padding(bottom = (76f * uiScale).dp),
         ) {
-            // ===== 第 1 行：活跃窗口（Chrome 风格圆角矩形，占原标题位置）=====
+            // ===== 第 1 行：退出键 + 窗口标签 + 新增 =====
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height((46f * uiScale).dp)
+                    .height((48f * uiScale).dp)
                     .padding(start = 10.dp, end = 10.dp, top = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // 恢复退出键
+                RoundIconButton(
+                    icon = R.drawable.ic_web_close,
+                    tint = titleColor,
+                    uiScale = uiScale,
+                    cardBg = cardBg,
+                    cardBorder = cardBorder,
+                    desc = "退出学校网站",
+                    onClick = onDismiss,
+                )
                 LazyRow(
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -175,23 +188,30 @@ fun SchoolSiteSheet(
                             accent = accent,
                             onClick = { activeId = tab.id },
                             onClose = {
-                                BrowserTabs.close(tabs, activeId, tab.id).let { (newTabs, newActive) ->
-                                    tabs = newTabs
-                                    activeId = newActive
-                                }
+                                BrowserTabs.close(tabs, activeId, tab.id) { nextId++ }
+                                    .let { (newTabs, newActive) ->
+                                        tabs = newTabs
+                                        activeId = newActive
+                                    }
                             },
                         )
                     }
                 }
-                // 无窗口时给个提示，占住标题位
-                if (tabs.isEmpty()) {
-                    Text(
-                        text = "学校网站",
-                        color = subColor,
-                        fontSize = (13f * uiScale).sp,
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
-                }
+                // + 新增窗口
+                RoundIconButton(
+                    icon = R.drawable.ic_web_add,
+                    tint = accent,
+                    uiScale = uiScale,
+                    cardBg = cardBg,
+                    cardBorder = cardBorder,
+                    desc = "新建标签页",
+                    onClick = {
+                        BrowserTabs.addNewTab(tabs) { nextId++ }.let { (newTabs, newActive) ->
+                            tabs = newTabs
+                            activeId = newActive
+                        }
+                    },
+                )
             }
 
             // ===== 第 2 行：URL + 回退 / 系统浏览器 / 设置 =====
@@ -203,7 +223,7 @@ fun SchoolSiteSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = currentUrl.ifBlank { "未打开页面" },
+                    text = currentUrl.ifBlank { "新建标签页" },
                     color = if (currentUrl.isBlank()) subColor else titleColor,
                     fontSize = (12f * uiScale).sp,
                     maxLines = 1,
@@ -215,15 +235,14 @@ fun SchoolSiteSheet(
                         .border(1.dp, cardBorder, RoundedCornerShape(8.dp))
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                 )
-                // 回退（移到系统浏览器按钮旁）
                 RoundIconButton(
                     icon = R.drawable.ic_web_back,
-                    tint = if (activeTab != null) titleColor else cardBorder,
+                    tint = if (activeTab?.isNewTab == false) titleColor else cardBorder,
                     uiScale = uiScale,
                     cardBg = cardBg,
                     cardBorder = cardBorder,
                     desc = "回退",
-                    onClick = { backRequest++ },
+                    onClick = { if (activeTab?.isNewTab == false) backRequest++ },
                 )
                 RoundIconButton(
                     icon = R.drawable.ic_web_external,
@@ -236,6 +255,8 @@ fun SchoolSiteSheet(
                         val url = currentUrl
                         if (url.isNotBlank()) {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        } else {
+                            showTextToast(context, "当前标签页没有网址", uiScale = uiScale)
                         }
                     },
                 )
@@ -255,136 +276,148 @@ fun SchoolSiteSheet(
                     text = "示例数据（后端清单接口尚未提供）",
                     color = accent,
                     fontSize = (11f * uiScale).sp,
-                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(horizontal = 10.dp),
                 )
             }
 
-            // ===== 主体：左侧贴屏导航 + 中间 WebView =====
-            Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                // 左侧导航栏紧贴屏幕左边缘
-                AnimatedVisibility(
-                    visible = navVisible,
-                    enter = slideInHorizontally(
-                        animationSpec = tween(220, easing = FastOutSlowInEasing),
-                        initialOffsetX = { -it },
-                    ),
-                    exit = slideOutHorizontally(
-                        animationSpec = tween(200, easing = FastOutSlowInEasing),
-                        targetOffsetX = { -it },
-                    ),
-                ) {
-                    Box(modifier = Modifier.fillMaxHeight()) {
-                        Column(
-                            modifier = Modifier
-                                .width((132f * uiScale).dp)
-                                .fillMaxHeight()
-                                .background(cardBg),
-                        ) {
-                            Text(
-                                text = "校内站点",
-                                color = titleColor,
-                                fontSize = (12f * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(12.dp),
-                            )
-                            LazyColumn(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+            // ===== 主体：圆角 WebView 盒子，导航栏嵌在盒子内 =====
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .clip(boxShape)
+                    .background(bgColor)
+                    .border(1.dp, cardBorder, boxShape),
+            ) {
+                val tab = activeTab
+                if (tab == null || tab.isNewTab) {
+                    // 新建标签页：站点快捷入口（不加载 WebView，杜绝白屏）
+                    NewTabContent(
+                        sites = sites,
+                        isNight = isNight,
+                        uiScale = uiScale,
+                        titleColor = titleColor,
+                        subColor = subColor,
+                        accent = accent,
+                        cardBg = cardBg,
+                        cardBorder = cardBorder,
+                        onPick = { site ->
+                            BrowserTabs.openOrFocus(tabs, activeId, site) { nextId++ }
+                                .let { (newTabs, newActive) ->
+                                    tabs = newTabs
+                                    activeId = newActive
+                                }
+                        },
+                    )
+                } else {
+                    // 已绑定站点的窗口：嵌导航栏 + WebView
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (navVisible) {
+                            Box(
+                                modifier = Modifier
+                                    .width((132f * uiScale).dp)
+                                    .fillMaxHeight(),
                             ) {
-                                items(sites, key = { it.url }) { site ->
-                                    val selected = activeTab?.site?.url == site.url
+                                Column(
+                                    modifier = Modifier
+                                        .width((120f * uiScale).dp)
+                                        .fillMaxHeight()
+                                        .background(cardBg),
+                                ) {
                                     Text(
-                                        text = site.name,
-                                        color = if (selected) accent else titleColor,
-                                        fontSize = (13f * uiScale).sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(if (selected) accent.copy(alpha = 0.12f) else Color.Transparent)
-                                            .clickable {
-                                                BrowserTabs.openOrFocus(tabs, site) { nextId++ }
-                                                    .let { (newTabs, newActive) ->
-                                                        tabs = newTabs
-                                                        activeId = newActive
+                                        text = "校内站点",
+                                        color = titleColor,
+                                        fontSize = (12f * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(10.dp),
+                                    )
+                                    LazyColumn(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        items(sites, key = { it.url }) { site ->
+                                            val selected = tab.site?.url == site.url
+                                            Text(
+                                                text = site.name,
+                                                color = if (selected) accent else titleColor,
+                                                fontSize = (12f * uiScale).sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .background(if (selected) accent.copy(alpha = 0.12f) else Color.Transparent)
+                                                    .clickable {
+                                                        BrowserTabs.openOrFocus(tabs, activeId, site) { nextId++ }
+                                                            .let { (newTabs, newActive) ->
+                                                                tabs = newTabs
+                                                                activeId = newActive
+                                                            }
                                                     }
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                // < 收起按钮：导航右缘中部，突出（offset 让它压在导航右边界上，一半在内一半在外）
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = (120f * uiScale).dp - (14f * uiScale).dp)
+                                        .align(Alignment.CenterStart)
+                                        .size((28f * uiScale).dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(cardBg)
+                                        .border(1.dp, cardBorder, RoundedCornerShape(6.dp))
+                                        .clickable { navVisible = false },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Image(
+                                        painter = painterResource(R.drawable.ic_web_collapse),
+                                        contentDescription = "收起导航栏",
+                                        colorFilter = ColorFilter.tint(subColor),
+                                        modifier = Modifier.size((14f * uiScale).dp),
                                     )
                                 }
                             }
                         }
-                        // < 按钮：贴在导航栏右缘中部、向外突出
+
+                        // 收起后的 > 展开按钮（盒子左缘）
+                        if (!navVisible) {
+                            Box(
+                                modifier = Modifier
+                                    .width((26f * uiScale).dp)
+                                    .fillMaxHeight()
+                                    .background(cardBg)
+                                    .clickable { navVisible = true },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Image(
+                                    painter = painterResource(R.drawable.ic_web_external),
+                                    contentDescription = "展开导航栏",
+                                    colorFilter = ColorFilter.tint(subColor),
+                                    modifier = Modifier.size((16f * uiScale).dp),
+                                )
+                            }
+                        }
+
+                        // WebView 区（按 tab.id 重建，避免状态串）
                         Box(
                             modifier = Modifier
-                                .offset(x = (132f * uiScale).dp - 10.dp)
-                                .align(Alignment.CenterStart)
-                                .size((26f * uiScale).dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(cardBg)
-                                .border(1.dp, cardBorder, RoundedCornerShape(6.dp))
-                                .clickable { navVisible = false },
-                            contentAlignment = Alignment.Center,
+                                .fillMaxHeight()
+                                .then(if (navVisible) Modifier.offset(x = (132f * uiScale).dp) else Modifier.offset(x = (26f * uiScale).dp))
+                                .fillMaxWidth(),
                         ) {
-                            Image(
-                                painter = painterResource(R.drawable.ic_web_collapse),
-                                contentDescription = "收起导航栏",
-                                colorFilter = ColorFilter.tint(subColor),
-                                modifier = Modifier.size((16f * uiScale).dp),
-                            )
-                        }
-                    }
-                }
-
-                // 收起后贴左屏的 > 展开按钮
-                if (!navVisible) {
-                    Box(
-                        modifier = Modifier
-                            .width((28f * uiScale).dp)
-                            .fillMaxHeight()
-                            .background(cardBg)
-                            .clickable { navVisible = true },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_web_back),
-                            contentDescription = "展开导航栏",
-                            colorFilter = ColorFilter.tint(subColor),
-                            modifier = Modifier.size((18f * uiScale).dp),
-                        )
-                    }
-                }
-
-                // 中间 WebView 内容区
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .background(bgColor)
-                        .border(1.dp, cardBorder),
-                ) {
-                    val tab = activeTab
-                    if (tab == null) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = "从左侧选择一个校内站点开始浏览",
-                                color = subColor,
-                                fontSize = (14f * uiScale).sp,
-                            )
-                        }
-                    } else {
-                        androidx.compose.runtime.key(tab.id) {
-                            SchoolWebView(
-                                tab = tab,
-                                backRequest = backRequest,
-                                modifier = Modifier.fillMaxSize(),
-                                onUrlChanged = { url ->
-                                    currentUrl = url
-                                    tabs = BrowserTabs.updateUrl(tabs, tab.id, url)
-                                },
-                            )
+                            androidx.compose.runtime.key(tab.id) {
+                                SchoolWebView(
+                                    tab = tab,
+                                    backRequest = backRequest,
+                                    modifier = Modifier.fillMaxSize(),
+                                    onUrlChanged = { url ->
+                                        if (url != currentUrl) currentUrl = url
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -393,7 +426,80 @@ fun SchoolSiteSheet(
     }
 }
 
-/** 内嵌 WebView：每个标签独立实例，key(tab.id) 重建避免状态串。 */
+/** 新建标签页内容：站点快捷入口网格，避免空白 WebView。 */
+@Composable
+private fun NewTabContent(
+    sites: List<SchoolSite>,
+    isNight: Boolean,
+    uiScale: Float,
+    titleColor: Color,
+    subColor: Color,
+    accent: Color,
+    cardBg: Color,
+    cardBorder: Color,
+    onPick: (SchoolSite) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "新建标签页",
+            color = titleColor,
+            fontSize = (16f * uiScale).sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = "选择一个校内站点开始浏览",
+            color = subColor,
+            fontSize = (12f * uiScale).sp,
+        )
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(sites, key = { it.url }) { site ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, RoundedCornerShape(10.dp))
+                        .clickable { onPick(site) }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size((32f * uiScale).dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(accent.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = site.name.take(1),
+                            color = accent,
+                            fontSize = (16f * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Column {
+                        Text(text = site.name, color = titleColor, fontSize = (13f * uiScale).sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = site.description.ifBlank { site.url },
+                            color = subColor,
+                            fontSize = (11f * uiScale).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 内嵌 WebView。 */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun SchoolWebView(
@@ -445,7 +551,7 @@ private fun SchoolWebView(
     )
 }
 
-/** 圆形图标按钮（全部 XML 矢量图标）。 */
+/** 圆形图标按钮。 */
 @Composable
 private fun RoundIconButton(
     icon: Int,
@@ -475,10 +581,7 @@ private fun RoundIconButton(
     }
 }
 
-/**
- * Chrome 风格窗口标签：圆角矩形，宽度按内容自适应（按窗口数量/文字长度伸缩），
- * 文字用 Ellipsis 收尾且不超出盒子 —— 不做硬性裁切。
- */
+/** Chrome 风格窗口标签，带 × 关闭。 */
 @Composable
 private fun TabChip(
     tab: BrowserTab,
@@ -491,6 +594,7 @@ private fun TabChip(
 ) {
     val cardBg = if (isNight) Color(0xFF1E2420) else Color.White
     val border = if (selected) accent else Color(0xFFC8D0C9)
+    val textColor = if (isNight) Color(0xFFF2F5F3) else Color(0xFF2A332D)
     Row(
         modifier = Modifier
             .widthIn(min = (72f * uiScale).dp, max = (150f * uiScale).dp)
@@ -498,28 +602,32 @@ private fun TabChip(
             .background(if (selected) accent.copy(alpha = 0.14f) else cardBg)
             .border(1.dp, border, RoundedCornerShape((14f * uiScale).dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             text = tab.title,
-            color = if (selected) accent else titleColorFor(isNight),
+            color = if (selected) accent else textColor,
             fontSize = (12f * uiScale).sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        Text(
-            text = "×",
-            color = Color(0xFF8A938D),
-            fontSize = (14f * uiScale).sp,
-            modifier = Modifier.clickable(onClick = onClose),
-        )
+        Box(
+            modifier = Modifier
+                .size((16f * uiScale).dp)
+                .clip(RoundedCornerShape(4.dp))
+                .clickable(onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_web_close),
+                contentDescription = "关闭窗口",
+                colorFilter = ColorFilter.tint(Color(0xFF8A938D)),
+                modifier = Modifier.size((12f * uiScale).dp),
+            )
+        }
     }
 }
-
-@Composable
-private fun titleColorFor(isNight: Boolean): Color =
-    if (isNight) Color(0xFFF2F5F3) else Color(0xFF2A332D)

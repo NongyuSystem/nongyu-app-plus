@@ -3,7 +3,7 @@ package com.nongyu.appplus.school.logic
 import com.nongyu.appplus.school.model.BrowserTab
 import com.nongyu.appplus.school.model.SchoolSite
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 浏览器窗口管理纯逻辑单测。 */
@@ -14,45 +14,75 @@ class BrowserTabsTest {
     private fun allocateId() = idCounter++
 
     @Test
-    fun `新站点开新窗口并成为活跃`() {
-        val (tabs, active) = BrowserTabs.openOrFocus(emptyList(), site("教务", "https://jw.example.com"), ::allocateId)
+    fun `初始状态是一个新建标签页`() {
+        val (tabs, active) = BrowserTabs.initial(allocateId())
         assertEquals(1, tabs.size)
+        assertTrue(tabs[0].isNewTab)
         assertEquals(tabs[0].id, active)
-        assertEquals("https://jw.example.com", tabs[0].url)
     }
 
     @Test
-    fun `重复点同站点只切到已有窗口不新开`() {
-        val (tabs1, a1) = BrowserTabs.openOrFocus(emptyList(), site("教务", "https://jw.example.com"), ::allocateId)
-        val (tabs2, a2) = BrowserTabs.openOrFocus(tabs1, site("教务", "https://jw.example.com"), ::allocateId)
+    fun `点站点在新建标签页就地加载不新增窗口`() {
+        val (tabs0, active) = BrowserTabs.initial(allocateId())
+        val (tabs, newActive) = BrowserTabs.openOrFocus(tabs0, active, site("教务", "https://jw.example.com"), ::allocateId)
+        assertEquals(1, tabs.size)
+        assertEquals(active, newActive)
+        assertEquals("教务", tabs[0].title)
+        assertEquals("https://jw.example.com", tabs[0].url)
+        assertTrue(!tabs[0].isNewTab)
+    }
+
+    @Test
+    fun `非新建标签页点新站点会新开窗口`() {
+        val (tabs0, active) = BrowserTabs.initial(allocateId())
+        val (tabs1, a1) = BrowserTabs.openOrFocus(tabs0, active, site("A", "https://a.example.com"), ::allocateId)
+        val (tabs2, a2) = BrowserTabs.openOrFocus(tabs1, a1, site("B", "https://b.example.com"), ::allocateId)
+        assertEquals(2, tabs2.size)
+        assertEquals(tabs2[1].id, a2)
+    }
+
+    @Test
+    fun `重复点同站点只聚焦已有窗口`() {
+        val (tabs0, active) = BrowserTabs.initial(allocateId())
+        val (tabs1, a1) = BrowserTabs.openOrFocus(tabs0, active, site("A", "https://a.example.com"), ::allocateId)
+        val (tabs2, a2) = BrowserTabs.openOrFocus(tabs1, a1, site("A", "https://a.example.com"), ::allocateId)
         assertEquals(1, tabs2.size)
         assertEquals(a1, a2)
     }
 
     @Test
-    fun `关闭活跃窗口落到相邻窗口`() {
-        val (tabs, active) = BrowserTabs.openOrFocus(emptyList(), site("A", "https://a.example.com"), ::allocateId)
-            .let { BrowserTabs.openOrFocus(it.first, site("B", "https://b.example.com"), ::allocateId) }
-        val bId = tabs[1].id
-        val (remaining, newActive) = BrowserTabs.close(tabs, active, bId)
-        assertEquals(1, remaining.size)
-        assertEquals(tabs[0].id, newActive)
+    fun `新增空白标签页并聚焦`() {
+        val (tabs0, _) = BrowserTabs.initial(allocateId())
+        val (tabs, active) = BrowserTabs.addNewTab(tabs0, ::allocateId)
+        assertEquals(2, tabs.size)
+        assertTrue(tabs[1].isNewTab)
+        assertEquals(tabs[1].id, active)
     }
 
     @Test
-    fun `关闭最后一个窗口后无活跃窗口`() {
-        val (tabs, active) = BrowserTabs.openOrFocus(emptyList(), site("A", "https://a.example.com"), ::allocateId)
-        val (remaining, newActive) = BrowserTabs.close(tabs, active, active)
-        assertNull(remaining.firstOrNull())
-        assertEquals(-1L, newActive)
+    fun `关闭活跃窗口落到相邻`() {
+        val (tabs0, a0) = BrowserTabs.initial(allocateId())
+        val (tabs1, a1) = BrowserTabs.addNewTab(tabs0, ::allocateId)
+        val (remaining, newActive) = BrowserTabs.close(tabs1, a1, a1, ::allocateId)
+        assertEquals(1, remaining.size)
+        assertEquals(a0, newActive)
+    }
+
+    @Test
+    fun `关闭最后一个窗口会自动补新建标签页`() {
+        val (tabs, active) = BrowserTabs.initial(allocateId())
+        val (remaining, newActive) = BrowserTabs.close(tabs, active, active, ::allocateId)
+        assertEquals(1, remaining.size)
+        assertTrue(remaining[0].isNewTab)
+        assertEquals(remaining[0].id, newActive)
     }
 
     @Test
     fun `更新 url 只改指定窗口`() {
-        val (tabs, _) = BrowserTabs.openOrFocus(emptyList(), site("A", "https://a.example.com"), ::allocateId)
-            .let { BrowserTabs.openOrFocus(it.first, site("B", "https://b.example.com"), ::allocateId) }
-        val updated = BrowserTabs.updateUrl(tabs, tabs[0].id, "https://a.example.com/score")
+        val (tabs0, a0) = BrowserTabs.initial(allocateId())
+        val (tabs1, a1) = BrowserTabs.addNewTab(tabs0, ::allocateId)
+        val updated = BrowserTabs.updateUrl(tabs1, a0, "https://a.example.com/score")
         assertEquals("https://a.example.com/score", updated[0].url)
-        assertEquals("https://b.example.com", updated[1].url)
+        assertEquals("", updated[1].url)
     }
 }
