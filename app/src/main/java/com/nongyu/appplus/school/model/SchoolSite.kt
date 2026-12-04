@@ -1,25 +1,40 @@
 package com.nongyu.appplus.school.model
 
 /**
- * 校内网站条目（school 能力域，第 1 步）。
+ * 校内网站条目（school 能力域）。
  *
- * 数据来源：后端 `GET /school/sites`，原始形状是 `List<Map<String,String>>`，
- * 每个站点含「网站名 / 网站 url / cookie 罐 / 解释」四个概念字段。
- * 本模型是解析后的领域对象，[cookieJar] 暂原样保留，供第 2 步接 WebVPN/后端代取使用。
+ * 数据来源：后端 `GET /school/sites` 的信封 `{"data":[SiteView...]}`，
+ * 字段为 `id` / `name` / `url` / `description`（见后端 `internal/school/sites/contract.go`）。
+ *
+ * [id] 用于调用 cookie 端点 `GET /school/sites/{id}/cookies`；
+ * 0 表示清单里没带 id（旧占位数据），此时无法取 cookie，按无 cookie 加载。
  */
 data class SchoolSite(
+    val id: Long,
     val name: String,
     val url: String,
-    val cookieJar: String,
     val description: String,
-)
+) {
+    /** 是否具备取 cookie 的能力。 */
+    val hasCookieSource: Boolean get() = id > 0
+}
 
-/**
- * 站点分组（第 1 步 UI 按组展示）。
- *
- * 第 1 步先用语义分组占位；第 2 步后端清单到位后可改为按后端字段分组。
- */
+/** 站点分组（UI 按组展示用）。 */
 data class SchoolSiteGroup(
     val title: String,
     val sites: List<SchoolSite>,
 )
+
+/**
+ * 从后端取回的 cookie（[SchoolSiteBrowser] 灌进 WebView 用）。
+ *
+ * [available] 为 false 表示该站点没配请求链路，属正常态：按无 cookie 加载。
+ */
+data class SiteCookies(
+    val siteId: Long,
+    val mode: String,
+    val available: Boolean,
+    val cookies: List<Cookie>,
+) {
+    data class Cookie(val name: String, val value: String)
+}
