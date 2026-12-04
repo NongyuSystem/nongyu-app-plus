@@ -83,6 +83,10 @@ object BrowserTabs {
     fun updateUrl(tabs: List<BrowserTab>, id: Long, url: String): List<BrowserTab> =
         tabs.map { if (it.id == id) it.copy(url = url) else it }
 
+    /** 更新页面标题（WebView onPageFinished 读到的 document.title）。 */
+    fun updateTitle(tabs: List<BrowserTab>, id: Long, title: String): List<BrowserTab> =
+        tabs.map { if (it.id == id && title.isNotBlank()) it.copy(title = title) else it }
+
     /** 活跃窗口；找不到时返回 null。 */
     fun active(tabs: List<BrowserTab>, activeId: Long): BrowserTab? =
         tabs.firstOrNull { it.id == activeId }

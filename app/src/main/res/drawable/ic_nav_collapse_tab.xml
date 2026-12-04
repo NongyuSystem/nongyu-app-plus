@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!--
+      向右旋转 90 度的「凸形 + 折角圆弧」把手：
+      竖长圆角条，左侧中部向外鼓出半圆（凸形），右缘上下为折角圆弧。
+    -->
+    <path
+        android:pathData="M8,4.5 L14.5,4.5 A1,1 0 0,1 15.5,5.5 L15.5,9.2 A1,1 0 0,0 17.6,9.2 C18.4,10.3 18.4,13.7 17.6,14.8 A1,1 0 0,0 15.5,14.8 L15.5,18.5 A1,1 0 0,1 14.5,19.5 L8,19.5 A1,1 0 0,1 7,18.5 L7,5.5 A1,1 0 0,1 8,4.5 Z"
+        android:fillColor="#000000"
+        android:fillAlpha="0.15" />
+    <path
+        android:pathData="M8,4.5 L14.5,4.5 A1,1 0 0,1 15.5,5.5 L15.5,9.2 A1,1 0 0,0 17.6,9.2 C18.4,10.3 18.4,13.7 17.6,14.8 A1,1 0 0,0 15.5,14.8 L15.5,18.5 A1,1 0 0,1 14.5,19.5 L8,19.5 A1,1 0 0,1 7,18.5 L7,5.5 A1,1 0 0,1 8,4.5 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="1.4"
+        android:strokeLineJoin="round" />
+    <!-- 凸形上的箭头，指向右（收起方向） -->
+    <path
+        android:pathData="M9.5,10.5 L12.5,12 L9.5,13.5"
+        android:strokeColor="#000000"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

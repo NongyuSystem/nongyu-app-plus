@@ -78,6 +78,16 @@ class BrowserTabsTest {
     }
 
     @Test
+    fun `更新标题用页面 title-空标题不改`() {
+        val (tabs0, a0) = BrowserTabs.initial(allocateId())
+        val (tabs1, _) = BrowserTabs.addNewTab(tabs0, ::allocateId)
+        val updated = BrowserTabs.updateTitle(tabs1, a0, "教务系统 - 四川农业大学")
+        assertEquals("教务系统 - 四川农业大学", updated[0].title)
+        val unchanged = BrowserTabs.updateTitle(updated, a0, "")
+        assertEquals("教务系统 - 四川农业大学", unchanged[0].title)
+    }
+
+    @Test
     fun `更新 url 只改指定窗口`() {
         val (tabs0, a0) = BrowserTabs.initial(allocateId())
         val (tabs1, a1) = BrowserTabs.addNewTab(tabs0, ::allocateId)
