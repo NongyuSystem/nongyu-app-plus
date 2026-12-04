@@ -1,156 +1,207 @@
 package com.nongyu.appplus.shell.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/**
+ * 主壳页面推导测试（SSOT 重构后）。
+ *
+ * 输入改为 [AppPageId.ShellPageInput]，返回结构化 [Page]。
+ */
 class AppPageIdTest {
+
+    private fun input(
+        tab: Int = AppPageId.TAB_PROFILE,
+        settingsOpen: Boolean = false,
+        settingsSectionName: String? = null,
+        orbMode: OrbMode = OrbMode.Idle,
+        rulerDragging: Boolean = false,
+        locationEditOpen: Boolean = false,
+        weekEditOpen: Boolean = false,
+        locationNavOpen: Boolean = false,
+        addingSchedule: Boolean = false,
+        scheduleDetailOpen: Boolean = false,
+        courseDetailOpen: Boolean = false,
+        profileFieldDetailOpen: Boolean = false,
+        profileFieldKey: String? = null,
+        profileSubpage: Page? = null,
+    ) = AppPageId.ShellPageInput(
+        selectedTab = tab,
+        orbMode = orbMode,
+        settingsOpen = settingsOpen,
+        settingsSectionName = settingsSectionName,
+        rulerDragging = rulerDragging,
+        locationEditOpen = locationEditOpen,
+        weekEditOpen = weekEditOpen,
+        locationNavOpen = locationNavOpen,
+        addingSchedule = addingSchedule,
+        scheduleDetailOpen = scheduleDetailOpen,
+        courseDetailOpen = courseDetailOpen,
+        profileFieldDetailOpen = profileFieldDetailOpen,
+        profileFieldKey = profileFieldKey,
+        profileSubpage = profileSubpage,
+    )
 
     @Test
     fun `timetable settings resolves to timetable setting`() {
         val page = AppPageId.resolveMainShellPage(
-            selectedTab = 1,
-            orbMode = OrbMode.Idle,
-            settingsOpen = true,
-            settingsSectionName = "timetable",
-            rulerDragging = false,
-            locationEditOpen = false,
-            weekEditOpen = false,
-            locationNavOpen = false,
-            addingSchedule = false,
-            scheduleDetailOpen = false,
-            courseDetailOpen = false,
-            profileFieldDetailOpen = false,
-            profileSubpage = null,
+            input(tab = AppPageId.TAB_TIMETABLE, settingsOpen = true, settingsSectionName = "timetable"),
         )
-        assertEquals(AppPageId.TIMETABLE_SETTING, page)
+        assertEquals(Page.TimetableSub.Setting, page)
     }
 
     @Test
-    fun `4th level agreement and 3rd level profile field detail resolve cleanly`() {
-        assertEquals(
-            "profile:about:agreement:privacy",
-            AppPageId.aboutAgreementDetail("privacy"),
+    fun `profile field detail resolves to structured page`() {
+        val page = AppPageId.resolveMainShellPage(
+            input(tab = AppPageId.TAB_PROFILE, profileFieldDetailOpen = true, profileFieldKey = "studentNo"),
         )
-        val fieldPage = AppPageId.resolveMainShellPage(
-            selectedTab = 3,
-            orbMode = OrbMode.Idle,
-            settingsOpen = false,
-            settingsSectionName = null,
-            rulerDragging = false,
-            locationEditOpen = false,
-            weekEditOpen = false,
-            locationNavOpen = false,
-            addingSchedule = false,
-            scheduleDetailOpen = false,
-            courseDetailOpen = false,
-            profileFieldDetailOpen = true,
-            profileFieldKey = "studentNo",
-            profileSubpage = null,
-        )
-        assertEquals("profile:field_detail:studentNo", fieldPage)
+        assertEquals(Page.ProfileSub.FieldDetail("studentNo"), page)
+        assertEquals("profile:field_detail:studentNo", page.path)
     }
 
     @Test
     fun `school site subpage wins over roots and reports itself`() {
-        // 浏览器页打开时，profileSubpage 上报的就是 profile:school_site
         val page = AppPageId.resolveMainShellPage(
-            selectedTab = 3,
-            orbMode = OrbMode.Idle,
-            settingsOpen = false,
-            settingsSectionName = null,
-            rulerDragging = false,
-            locationEditOpen = false,
-            weekEditOpen = false,
-            locationNavOpen = false,
-            addingSchedule = false,
-            scheduleDetailOpen = false,
-            courseDetailOpen = false,
-            profileFieldDetailOpen = false,
-            profileSubpage = AppPageId.PROFILE_SCHOOL_SITE,
+            input(tab = AppPageId.TAB_PROFILE, profileSubpage = Page.ProfileSub.SchoolSite),
         )
-        assertEquals(AppPageId.PROFILE_SCHOOL_SITE, page)
-        // 专属设置子窗体
-        assertEquals(
-            AppPageId.PROFILE_SCHOOL_SITE_SETTINGS,
-            AppPageId.resolveMainShellPage(
-                selectedTab = 3,
-                orbMode = OrbMode.Idle,
-                settingsOpen = false,
-                settingsSectionName = null,
-                rulerDragging = false,
-                locationEditOpen = false,
-                weekEditOpen = false,
-                locationNavOpen = false,
-                addingSchedule = false,
-                scheduleDetailOpen = false,
-                courseDetailOpen = false,
-                profileFieldDetailOpen = false,
-                profileSubpage = AppPageId.PROFILE_SCHOOL_SITE_SETTINGS,
+        assertEquals(Page.ProfileSub.SchoolSite, page)
+        assertEquals("profile:school_site", page.path)
+
+        val settingsPage = AppPageId.resolveMainShellPage(
+            input(
+                tab = AppPageId.TAB_PROFILE,
+                profileSubpage = Page.ProfileSub.SchoolSiteChild.Settings,
             ),
+        )
+        assertEquals(Page.ProfileSub.SchoolSiteChild.Settings, settingsPage)
+        assertEquals("profile:school_site:settings", settingsPage.path)
+    }
+
+    @Test
+    fun `cross domain subpage is rejected and falls back to profile`() {
+        // 传入非个人页域的 Page（如 Timetable）不该被当成个人页子页
+        val page = AppPageId.resolveMainShellPage(
+            input(tab = AppPageId.TAB_PROFILE, profileSubpage = Page.Timetable),
+        )
+        assertEquals(Page.Profile, page)
+    }
+
+    @Test
+    fun `timetable sub pages`() {
+        assertEquals(
+            Page.TimetableSub.Ruler,
+            AppPageId.resolveMainShellPage(
+                input(tab = AppPageId.TAB_TIMETABLE, rulerDragging = true),
+            ),
+        )
+        assertEquals(
+            Page.TimetableSub.AddSchedule,
+            AppPageId.resolveMainShellPage(
+                input(tab = AppPageId.TAB_TIMETABLE, addingSchedule = true),
+            ),
+        )
+        assertEquals(
+            Page.TimetableSub.CourseDetail.Location,
+            AppPageId.resolveMainShellPage(
+                input(tab = AppPageId.TAB_TIMETABLE, locationEditOpen = true),
+            ),
+        )
+    }
+
+    @Test
+    fun `settings section maps to structured page`() {
+        assertEquals(
+            Page.ProfileSub.SettingBrowser,
+            AppPageId.resolveMainShellPage(
+                input(tab = AppPageId.TAB_PROFILE, settingsOpen = true, settingsSectionName = "browser"),
+            ),
+        )
+        // 未知分区回落到课程表设置
+        assertEquals(
+            Page.ProfileSub.SettingTimetable,
+            AppPageId.resolveMainShellPage(
+                input(tab = AppPageId.TAB_PROFILE, settingsOpen = true, settingsSectionName = "nonsense"),
+            ),
+        )
+        assertEquals(Page.ProfileSub.SettingUser, AppPageId.settingPageOf("user"))
+        assertNull(AppPageId.settingPageOf("nonsense"))
+        assertNull(AppPageId.settingPageOf(null))
+    }
+
+    @Test
+    fun `root tabs`() {
+        assertEquals(Page.All, AppPageId.resolveMainShellPage(input(tab = AppPageId.TAB_ALL)))
+        assertEquals(Page.Timetable, AppPageId.resolveMainShellPage(input(tab = AppPageId.TAB_TIMETABLE)))
+        assertEquals(Page.Explore, AppPageId.resolveMainShellPage(input(tab = AppPageId.TAB_EXPLORE)))
+        assertEquals(Page.Profile, AppPageId.resolveMainShellPage(input(tab = AppPageId.TAB_PROFILE)))
+    }
+
+    @Test
+    fun `resolveMainShellPagePath 与结构化结果一致`() {
+        val i = input(tab = AppPageId.TAB_PROFILE, profileSubpage = Page.ProfileSub.Inbox)
+        assertEquals(
+            AppPageId.resolveMainShellPage(i).path,
+            AppPageId.resolveMainShellPagePath(i),
         )
     }
 
     @Test
     fun `school site detail id is dynamic and manual fallback`() {
-        assertEquals("profile:school_site:site:7", AppPageId.schoolSiteDetail(7))
-        assertEquals("profile:school_site:site:manual", AppPageId.schoolSiteDetail(0))
+        assertEquals("profile:school_site:site:7", PageCodec.toPath(Page.ProfileSub.SchoolSiteChild.Site(7)))
+        assertEquals(
+            "profile:school_site:site:manual",
+            PageCodec.toPath(Page.ProfileSub.SchoolSiteChild.Site(0)),
+        )
     }
 
     @Test
     fun `school site ids are known and parse to profile page`() {
-        assertTrue(AppPageId.ALL_KNOWN.contains(AppPageId.PROFILE_SCHOOL_SITE))
-        assertTrue(AppPageId.ALL_KNOWN.contains(AppPageId.PROFILE_SCHOOL_SITE_SETTINGS))
-        val parsed = PageNavigationParser.parse(AppPageId.PROFILE_SCHOOL_SITE)
-        assertTrue(parsed is ParsedPageTarget.ProfilePage)
-        assertEquals(
-            AppPageId.PROFILE_SCHOOL_SITE,
-            (parsed as ParsedPageTarget.ProfilePage).fullPageId,
-        )
+        assertTrue(PageCodec.ALL_PATHS.contains(Page.ProfileSub.SchoolSite.path))
+        assertTrue(PageCodec.ALL_PATHS.contains(Page.ProfileSub.SchoolSiteChild.Settings.path))
+        val parsed = PageCodec.parse(Page.ProfileSub.SchoolSite.path)
+        assertTrue(parsed is Page.ProfileSub)
+        assertEquals(Page.ProfileSub.SchoolSite, parsed)
     }
 
     @Test
-    fun `root dialogs include underlying page context`() {
+    fun `active dialog picks by fixed priority`() {
+        assertEquals(
+            GlobalDialog.WebVpn,
+            AppPageId.activeDialog(webVpnDialogOpen = true, updateDialogOpen = true, logoutDialogOpen = true),
+        )
+        assertEquals(
+            GlobalDialog.Update,
+            AppPageId.activeDialog(webVpnDialogOpen = false, updateDialogOpen = true, logoutDialogOpen = true),
+        )
+        assertEquals(
+            GlobalDialog.Logout,
+            AppPageId.activeDialog(webVpnDialogOpen = false, updateDialogOpen = false, logoutDialogOpen = true),
+        )
+        assertNull(AppPageId.activeDialog(false, false, false))
+    }
+
+    @Test
+    fun `dialog suffix keeps underlying page`() {
         assertEquals(
             "timetable:setting@dialog:webvpn",
-            AppPageId.resolveRootPage(
-                isLoginScreen = false,
-                webVpnDialogOpen = true,
-                updateDialogOpen = false,
-                logoutDialogOpen = false,
-                shellPage = AppPageId.TIMETABLE_SETTING,
-            ),
+            PageCodec.withDialog(Page.TimetableSub.Setting, GlobalDialog.WebVpn),
         )
         assertEquals(
             "profile:about:agreement:user_terms@dialog:update",
-            AppPageId.resolveRootPage(
-                isLoginScreen = false,
-                webVpnDialogOpen = false,
-                updateDialogOpen = true,
-                logoutDialogOpen = false,
-                shellPage = AppPageId.aboutAgreementDetail("user_terms"),
+            PageCodec.withDialog(
+                Page.ProfileSub.AboutAgreement("user_terms"),
+                GlobalDialog.Update,
             ),
         )
         assertEquals(
             "profile:setting:user@dialog:logout",
-            AppPageId.resolveRootPage(
-                isLoginScreen = false,
-                webVpnDialogOpen = false,
-                updateDialogOpen = false,
-                logoutDialogOpen = true,
-                shellPage = AppPageId.PROFILE_SETTING_USER,
-            ),
+            PageCodec.withDialog(Page.ProfileSub.SettingUser, GlobalDialog.Logout),
         )
         assertEquals(
             "login:campus:password@dialog:update",
-            AppPageId.resolveRootPage(
-                isLoginScreen = true,
-                loginSubpage = AppPageId.LOGIN_CAMPUS_PASSWORD,
-                webVpnDialogOpen = false,
-                updateDialogOpen = true,
-                logoutDialogOpen = false,
-                shellPage = AppPageId.TIMETABLE,
-            ),
+            PageCodec.withDialog(Page.Login.CampusPassword, GlobalDialog.Update),
         )
     }
 }

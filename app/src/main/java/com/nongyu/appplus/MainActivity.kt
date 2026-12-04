@@ -113,5 +113,45 @@ class MainActivity : ComponentActivity() {
         // 冷启动不再自动拉皮肤目录，改为手动触发
         // （`SkinUpdateScheduler.requestManualUpdate(...)`，由将来的设置页/检查更新按钮调用）。
         // 这样启动路径上**一个皮肤网络入口都没有**，比 ADR-0006 的要求更保守。
+
+        // 深链：nongyu://page/<页面 path>。首帧后再处理，避免打断开屏动画。
+        dispatchDeepLink(intent)
+    }
+
+    /**
+     * 前台时收到深链（singleTask/singleTop 下复用实例）。
+     *
+     * 与 [onCreate] 共用 [dispatchDeepLink]，两处行为一致。
+     */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        dispatchDeepLink(intent)
+    }
+
+    /**
+     * 解析并派发 `nongyu://` 深链。
+     *
+     * 解析全部走纯逻辑的 [com.nongyu.appplus.shell.model.DeepLinkParser]：
+     * - 斜杠/冒号两种写法等价；
+     * - 无法识别的页面**不猜**，只记一条日志并忽略；
+     * - 页面标识来自 SSOT（[com.nongyu.appplus.shell.model.PageCodec]），与内部跳转同一套。
+     */
+    private fun dispatchDeepLink(intent: android.content.Intent?) {
+        val data = intent?.data ?: return
+        if (!data.scheme.equals(com.nongyu.appplus.shell.model.DeepLinkParser.SCHEME, true)) return
+
+        val normalized = com.nongyu.appplus.shell.model.DeepLinkParser.toPagePath(data.toString())
+        val page = com.nongyu.appplus.shell.model.DeepLinkParser.parse(data.toString())
+        android.util.Log.i(
+            "NongyuDeepLink",
+            "uri=$data normalized=$normalized page=${page?.path ?: "unrecognized"}",
+        )
+        if (page == null) return
+
+        // 首帧之后派发，避免影响开屏去向
+        window.decorView.post {
+            com.nongyu.appplus.shell.state.PageNavigator.navigateTo(page.path)
+        }
     }
 }

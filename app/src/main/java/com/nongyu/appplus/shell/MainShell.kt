@@ -47,6 +47,7 @@ import com.nongyu.appplus.shell.intent.CardAction
 import com.nongyu.appplus.shell.intent.currentOpenCard
 import com.nongyu.appplus.shell.model.AppPageId
 import com.nongyu.appplus.shell.model.OrbMode
+import com.nongyu.appplus.shell.model.PageCodec
 import com.nongyu.appplus.shell.model.PageNavigationParser
 import com.nongyu.appplus.shell.model.PageNavigationRequest
 import com.nongyu.appplus.shell.model.ParsedPageTarget
@@ -123,20 +124,22 @@ fun MainShell() {
     AutoDismissPlaceholderHint(placeholderHint) { placeholderHint = null }
 
     val resolvedShellPage = AppPageId.resolveMainShellPage(
-        selectedTab = selectedTab,
-        orbMode = mode,
-        settingsOpen = settingsState.open,
-        settingsSectionName = settingsState.sectionKey.name,
-        rulerDragging = rulerState.dragging,
-        locationEditOpen = dialogToggles.locationEdit,
-        weekEditOpen = dialogToggles.weekEdit,
-        locationNavOpen = dialogToggles.locationNav,
-        addingSchedule = scheduleForm.adding != null,
-        scheduleDetailOpen = scheduleForm.detailId != null,
-        courseDetailOpen = detailCourse != null,
-        profileFieldDetailOpen = detailProfileField != null,
-        profileFieldKey = detailProfileField?.key?.name,
-        profileSubpage = profileSubpage,
+        AppPageId.ShellPageInput(
+            selectedTab = selectedTab,
+            orbMode = mode,
+            settingsOpen = settingsState.open,
+            settingsSectionName = settingsState.sectionKey.name,
+            rulerDragging = rulerState.dragging,
+            locationEditOpen = dialogToggles.locationEdit,
+            weekEditOpen = dialogToggles.weekEdit,
+            locationNavOpen = dialogToggles.locationNav,
+            addingSchedule = scheduleForm.adding != null,
+            scheduleDetailOpen = scheduleForm.detailId != null,
+            courseDetailOpen = detailCourse != null,
+            profileFieldDetailOpen = detailProfileField != null,
+            profileFieldKey = detailProfileField?.key?.name,
+            profileSubpage = profileSubpage?.let { PageCodec.parse(it) },
+        ),
     )
     LaunchedEffect(resolvedShellPage) {
         CurrentPageHolder.updateShellPage(resolvedShellPage)

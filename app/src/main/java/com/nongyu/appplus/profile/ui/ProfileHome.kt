@@ -134,17 +134,19 @@ fun ProfileHome(
 
     val introP = profileIntroProgress.value
     val rootP = rootRevealProgress.value
-    val activeSubpage = when {
-        // 学校网站浏览器页优先级高于设置/关于/信息：它是全屏子窗体
-        showSchoolSiteSheet -> AppPageId.PROFILE_SCHOOL_SITE
-        showSettingsSheet -> settingsSubpage
-        showAboutSheet -> aboutSubpage
-        showInboxSheet -> AppPageId.PROFILE_INBOX
-        rootP > 0.35f -> AppPageId.PROFILE_ROOTS
+    // 结构化推导当前个人页子页（不再拼字符串），浏览器页优先级最高：它是全屏子窗体
+    val activeSubpage: com.nongyu.appplus.shell.model.Page.ProfileSub? = when {
+        showSchoolSiteSheet -> com.nongyu.appplus.shell.model.Page.ProfileSub.SchoolSite
+        showSettingsSheet -> com.nongyu.appplus.shell.model.PageCodec.parse(settingsSubpage)
+            as? com.nongyu.appplus.shell.model.Page.ProfileSub
+        showAboutSheet -> com.nongyu.appplus.shell.model.PageCodec.parse(aboutSubpage)
+            as? com.nongyu.appplus.shell.model.Page.ProfileSub
+        showInboxSheet -> com.nongyu.appplus.shell.model.Page.ProfileSub.Inbox
+        rootP > 0.35f -> com.nongyu.appplus.shell.model.Page.ProfileSub.Roots
         else -> null
     }
     LaunchedEffect(activeSubpage) {
-        onSubpageChange(activeSubpage)
+        onSubpageChange(activeSubpage?.path)
     }
     val orbSizePx = with(density) { orbSize.toPx() }
     val worldShiftY = if (containerHeightPx > 0f) {

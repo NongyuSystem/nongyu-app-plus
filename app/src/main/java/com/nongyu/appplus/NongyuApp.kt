@@ -194,8 +194,14 @@ fun NongyuApp() {
         LaunchedEffect(state.destination, webVpnReq, updateManualOpen, updateAutoOpen) {
             com.nongyu.appplus.shell.state.CurrentPageHolder.updateRoot(
                 isLoginScreen = state.destination == LoginDestination.LOGIN_CENTER,
-                webVpnDialogOpen = webVpnReq != null,
-                updateDialogOpen = updateManualOpen || updateAutoOpen,
+            )
+            // 根层全局弹窗：WebVPN / 更新（互斥，按固定优先级）
+            com.nongyu.appplus.shell.state.CurrentPageHolder.updateDialog(
+                com.nongyu.appplus.shell.model.AppPageId.activeDialog(
+                    webVpnDialogOpen = webVpnReq != null,
+                    updateDialogOpen = updateManualOpen || updateAutoOpen,
+                    logoutDialogOpen = false,
+                ),
             )
         }
     }

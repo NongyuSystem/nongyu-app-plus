@@ -129,73 +129,130 @@ object AppPageId {
 
     fun withDialog(basePage: String, dialogId: String): String = "$basePage@$dialogId"
 
-    /** 由主壳内部状态推导当前页面标识。 */
-    fun resolveMainShellPage(
-        selectedTab: Int,
-        orbMode: OrbMode,
-        settingsOpen: Boolean,
-        settingsSectionName: String?,
-        rulerDragging: Boolean,
-        locationEditOpen: Boolean,
-        weekEditOpen: Boolean,
-        locationNavOpen: Boolean,
-        addingSchedule: Boolean,
-        scheduleDetailOpen: Boolean,
-        courseDetailOpen: Boolean,
-        profileFieldDetailOpen: Boolean,
-        profileFieldKey: String? = null,
-        profileSubpage: String?,
-    ): String {
-        if (rulerDragging && selectedTab == 1) return TIMETABLE_RULER
-        when (orbMode) {
-            OrbMode.Listening -> return ORB_LISTENING
-            OrbMode.Input -> return ORB_INPUT
-            OrbMode.Idle -> Unit
+    /**
+     * 主壳当前页推导的**输入**（把原来的 13 个散参数聚成一个不可变值）。
+     *
+     * 这样调用方新增一个页面状态时，只需在本类加字段；推导函数签名不变，
+     * 测试也可以直接构造输入而不必摆 13 个具名实参。
+     */
+    data class ShellPageInput(
+        val selectedTab: Int,
+        val orbMode: OrbMode = OrbMode.Idle,
+        val settingsOpen: Boolean = false,
+        val settingsSectionName: String? = null,
+        val rulerDragging: Boolean = false,
+        val locationEditOpen: Boolean = false,
+        val weekEditOpen: Boolean = false,
+        val locationNavOpen: Boolean = false,
+        val addingSchedule: Boolean = false,
+        val scheduleDetailOpen: Boolean = false,
+        val courseDetailOpen: Boolean = false,
+        val profileFieldDetailOpen: Boolean = false,
+        val profileFieldKey: String? = null,
+        /** 个人页当前二级/三级子页（结构化，来自 ProfileHome）。 */
+        val profileSubpage: Page? = null,
+    )
+
+    /**
+     * 由主壳状态推导当前页面（**结构化**返回，不再返回裸字符串）。
+     *
+     * 页面之间是层级关系，因此用 `is Page.ProfileSub` 判层级，不再靠 `startsWith`。
+     */
+    fun resolveMainShellPage(input: ShellPageInput): Page {
+        if (input.rulerDragging && input.selectedTab == TAB_TIMETABLE) {
+            return Page.TimetableSub.Ruler
         }
-        if (settingsOpen) {
-            return when (settingsSectionName) {
-                "timetable", null -> TIMETABLE_SETTING
-                else -> "${tabRoot(selectedTab)}:setting"
+        // 星云球层由 CurrentPageHolder 单独叠加，这里只推导基础页
+        if (input.settingsOpen) {
+            return when (val section = input.settingsSectionName) {
+                "timetable", null -> Page.TimetableSub.Setting
+                else -> settingPageOf(section) ?: Page.ProfileSub.SettingTimetable
             }
         }
-        if (selectedTab == 1) {
-            if (locationEditOpen) return TIMETABLE_COURSE_LOCATION
-            if (weekEditOpen) return TIMETABLE_COURSE_WEEK
-            if (locationNavOpen) return TIMETABLE_COURSE_NAV
-            if (addingSchedule) return TIMETABLE_ADD_SCHEDULE
-            if (scheduleDetailOpen) return TIMETABLE_SCHEDULE_DETAIL
-            if (courseDetailOpen) return TIMETABLE_COURSE_DETAIL
-            return TIMETABLE
+        if (input.selectedTab == TAB_TIMETABLE) {
+            return when {
+                input.locationEditOpen -> Page.TimetableSub.CourseDetail.Location
+                input.weekEditOpen -> Page.TimetableSub.CourseDetail.Week
+                input.locationNavOpen -> Page.TimetableSub.CourseDetail.Nav
+                input.addingSchedule -> Page.TimetableSub.AddSchedule
+                input.scheduleDetailOpen -> Page.TimetableSub.ScheduleDetail
+                input.courseDetailOpen -> Page.TimetableSub.CourseDetail.Root
+                else -> Page.Timetable
+            }
         }
-        if (selectedTab == 3) {
-            if (!profileSubpage.isNullOrBlank()) return profileSubpage
-            if (profileFieldDetailOpen) return profileFieldDetail(profileFieldKey)
-            return PROFILE
+        if (input.selectedTab == TAB_PROFILE) {
+            input.profileSubpage?.let { sub ->
+                // 只接受个人页域内的子页；跨域传入视为无效，回落到 Profile
+                if (sub is Page.ProfileSub) return sub
+            }
+            if (input.profileFieldDetailOpen) return Page.ProfileSub.FieldDetail(input.profileFieldKey)
+            return Page.Profile
         }
-        return tabRoot(selectedTab)
+        return tabRoot(input.selectedTab)
     }
 
-    /** 根节点叠层：弹窗叠加时保留其所在的页面前缀（`<所在页面>@dialog:<弹窗名>`）。 */
+    /** 兼容旧调用：返回 path 字符串。新代码请用 [resolveMainShellPage]。 */
+    fun resolveMainShellPagePath(input: ShellPageInput): String =
+        resolveMainShellPage(input).path
+
+    /**
+     * 根节点叠层：弹窗叠加时保留所在页面前缀（`<页面>@dialog:<名>`）。
+     *
+     * 全局弹窗同一时刻只会有一个（见 [GlobalDialog]），按固定优先级取。
+     */
     fun resolveRootPage(
         isLoginScreen: Boolean,
-        loginSubpage: String = LOGIN_CAMPUS_PASSWORD,
-        webVpnDialogOpen: Boolean,
-        updateDialogOpen: Boolean,
-        logoutDialogOpen: Boolean,
-        shellPage: String,
-    ): String {
-        val basePage = if (isLoginScreen) loginSubpage else shellPage
-        if (webVpnDialogOpen) return withDialog(basePage, DIALOG_WEBVPN)
-        if (updateDialogOpen) return withDialog(basePage, DIALOG_UPDATE)
-        if (logoutDialogOpen) return withDialog(basePage, DIALOG_LOGOUT)
+        loginSubpage: Page.Login = Page.Login.CampusPassword,
+        webVpnDialogOpen: Boolean = false,
+        updateDialogOpen: Boolean = false,
+        logoutDialogOpen: Boolean = false,
+        shellPage: Page,
+    ): Page {
+        val basePage: Page = if (isLoginScreen) loginSubpage else shellPage
+        // 这里返回「基础页」，弹窗由 CurrentPageHolder 叠加成 path
         return basePage
     }
 
-    private fun tabRoot(selectedTab: Int): String = when (selectedTab) {
-        0 -> ALL
-        1 -> TIMETABLE
-        2 -> EXPLORE
-        3 -> PROFILE
-        else -> ALL
+    /** 当前生效的全局弹窗（多选时按固定优先级）。 */
+    fun activeDialog(
+        webVpnDialogOpen: Boolean,
+        updateDialogOpen: Boolean,
+        logoutDialogOpen: Boolean,
+    ): GlobalDialog? = when {
+        webVpnDialogOpen -> GlobalDialog.WebVpn
+        updateDialogOpen -> GlobalDialog.Update
+        logoutDialogOpen -> GlobalDialog.Logout
+        else -> null
+    }
+
+    /** 设置分区名 → 结构化设置页。 */
+    fun settingPageOf(sectionName: String?): Page? {
+        val name = sectionName?.trim().orEmpty()
+        if (name.isEmpty()) return null
+        return when (name) {
+            "timetable" -> Page.ProfileSub.SettingTimetable
+            "activity" -> Page.ProfileSub.SettingActivity
+            "browser" -> Page.ProfileSub.SettingBrowser
+            "app" -> Page.ProfileSub.SettingApp
+            "user" -> Page.ProfileSub.SettingUser
+            "permissions" -> Page.ProfileSub.SettingPermissions
+            "skin" -> Page.ProfileSub.SettingSkin
+            "about" -> Page.ProfileSub.SettingAbout
+            else -> null
+        }
+    }
+
+    /** Tab 序号常量（避免散落的魔法数字）。 */
+    const val TAB_ALL = 0
+    const val TAB_TIMETABLE = 1
+    const val TAB_EXPLORE = 2
+    const val TAB_PROFILE = 3
+
+    private fun tabRoot(selectedTab: Int): Page = when (selectedTab) {
+        TAB_ALL -> Page.All
+        TAB_TIMETABLE -> Page.Timetable
+        TAB_EXPLORE -> Page.Explore
+        TAB_PROFILE -> Page.Profile
+        else -> Page.All
     }
 }
