@@ -9,13 +9,11 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import retrofit2.Retrofit
-import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import com.nongyu.appplus.net.model.NetJson
-import okhttp3.MediaType.Companion.toMediaType
 
 /**
- * 校内网站清单接口解码单测（school 第 1 步）。
- * 重点：信封 data/items/sites 三种 key、裸数组兜底、非法 JSON 返回 null。
+ * 校内网站清单接口解码单测。
+ * 重点：只认信封的 data（items/sites/裸数组都不认，维护者 2026-12-04 定）。
  */
 class SchoolSiteApiTest {
 
@@ -59,20 +57,21 @@ class SchoolSiteApiTest {
     }
 
     @Test
-    fun `信封 items 与 sites 同样解出`() = runTest {
-        enqueue("""{"items":[{"name":"图书馆","url":"https://lib.example.com"}]}""")
-        assertEquals("图书馆", SchoolSiteApi.decodeSites(api.list().body())!![0]["name"])
-
-        enqueue("""{"sites":[{"name":"门户","url":"https://portal.example.com"}]}""")
-        assertEquals("门户", SchoolSiteApi.decodeSites(api.list().body())!![0]["name"])
+    fun `data 为空返回空列表`() = runTest {
+        enqueue("""{"data":[]}""")
+        assertEquals(0, SchoolSiteApi.decodeSites(api.list().body())?.size)
     }
 
     @Test
-    fun `裸数组兜底`() = runTest {
-        enqueue("""[{"name":"裸数组","url":"https://raw.example.com"}]""")
-        val list = SchoolSiteApi.decodeSites(api.list().body())
-        assertEquals(1, list?.size)
-        assertEquals("裸数组", list!![0]["name"])
+    fun `只认 data-其他 key 与裸数组都不认`() = runTest {
+        enqueue("""{"items":[{"name":"X","url":"https://x.example.com"}]}""")
+        assertNull(SchoolSiteApi.decodeSites(api.list().body()))
+
+        enqueue("""{"sites":[{"name":"Y","url":"https://y.example.com"}]}""")
+        assertNull(SchoolSiteApi.decodeSites(api.list().body()))
+
+        enqueue("""[{"name":"Z","url":"https://z.example.com"}]""")
+        assertNull(SchoolSiteApi.decodeSites(api.list().body()))
     }
 
     @Test
