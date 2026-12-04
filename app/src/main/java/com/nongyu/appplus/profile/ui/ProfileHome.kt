@@ -258,6 +258,14 @@ fun ProfileHome(
             isNight = isNight,
             uiScale = uiScale,
             onDismiss = { showSchoolSiteSheet = false },
+            settingsState = settingsState,
+            onOpenFullSettings = {
+                // 关掉浏览器页，打开个人设置页的「浏览器」分区
+                showSchoolSiteSheet = false
+                settingsSubpage = AppPageId.PROFILE_SETTING_BROWSER
+                requestedSettingSection = "browser"
+                showSettingsSheet = true
+            },
         )
         ProfileSettingsSheet(
             visible = showSettingsSheet,

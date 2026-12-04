@@ -55,6 +55,10 @@ fun ProfileSubpageScaffold(
     uiScale: Float,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 是否显示默认的返回键+标题行；学校网站页改为自己渲染窗口标签行时传 false。 */
+    showHeader: Boolean = true,
+    /** 是否去掉左右 20dp 内边距（贴屏）；学校网站页传 true。 */
+    edgeToEdge: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     AnimatedVisibility(
@@ -93,8 +97,9 @@ fun ProfileSubpageScaffold(
                     indication = null,
                     onClick = {},
                 )
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = if (edgeToEdge) 0.dp else 20.dp),
         ) {
+            if (showHeader) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -136,6 +141,7 @@ fun ProfileSubpageScaffold(
                     fontSize = (18f * uiScale).sp,
                     fontWeight = FontWeight.Bold,
                 )
+            }
             }
 
             content()
