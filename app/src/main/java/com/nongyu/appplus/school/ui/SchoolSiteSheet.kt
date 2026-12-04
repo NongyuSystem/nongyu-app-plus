@@ -17,6 +17,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -120,6 +123,10 @@ fun SchoolSiteSheet(
     var navVisible by remember { mutableStateOf(true) }
     var currentUrl by remember { mutableStateOf("") }
     var backRequest by remember { mutableIntStateOf(0) }
+    // URL 栏编辑态与「加载新地址」请求
+    var editingUrl by remember { mutableStateOf(false) }
+    var urlInput by remember { mutableStateOf("") }
+    var navigateTo by remember { mutableStateOf<String?>(null) }
     // 浏览器专属设置：复用抽离出来的单分区滑入面板（与课程表设置同一套布局与动效）
     val sectionSettings = com.nongyu.appplus.settings.ui.rememberSectionSettingsPanelState()
 
@@ -275,6 +282,46 @@ fun SchoolSiteSheet(
             }
 
             // ===== 第 2 行：URL + 回退 / 系统浏览器 / 设置 =====
+            // 提交 URL：规范化后请求 WebView 加载
+            fun commitUrl() {
+                val raw = urlInput.trim()
+                if (raw.isBlank()) {
+                    editingUrl = false
+                    return
+                }
+                val withScheme = if (raw.startsWith("http://") || raw.startsWith("https://")) {
+                    raw
+                } else {
+                    "https://$raw"
+                }
+                editingUrl = false
+                // 当前是「新建标签页」时，就地把这个地址填进去（创建真实 WebView 页面）
+                val cur = BrowserTabs.active(tabs, activeId)
+                if (cur == null || cur.isNewTab) {
+                    val host = runCatching { java.net.URI(withScheme).host }.getOrNull()
+                    val title = host?.removePrefix("www.") ?: withScheme
+                    if (cur == null) {
+                        val tab = BrowserTab(
+                            id = nextId++,
+                            site = null,
+                            url = withScheme,
+                            title = title,
+                        )
+                        tabs = tabs + tab
+                        activeId = tab.id
+                    } else {
+                        tabs = tabs.map {
+                            if (it.id == cur.id) it.copy(url = withScheme, title = title) else it
+                        }
+                    }
+                } else {
+                    tabs = tabs.map {
+                        if (it.id == cur.id) it.copy(url = withScheme) else it
+                    }
+                }
+                navigateTo = withScheme
+                currentUrl = withScheme
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -282,19 +329,50 @@ fun SchoolSiteSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = currentUrl.ifBlank { "新建标签页" },
-                    color = if (currentUrl.isBlank()) subColor else titleColor,
-                    fontSize = (12f * uiScale).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                )
+                // URL 栏：点击进入编辑，回车加载
+                if (editingUrl) {
+                    BasicTextField(
+                        value = urlInput,
+                        onValueChange = { urlInput = it },
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            color = titleColor,
+                            fontSize = (12f * uiScale).sp,
+                        ),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Go,
+                        ),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                            onGo = { commitUrl() },
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(cardBg)
+                            .border(1.dp, accent, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                } else {
+                    Text(
+                        text = currentUrl.ifBlank { "新建标签页" },
+                        color = if (currentUrl.isBlank()) subColor else titleColor,
+                        fontSize = (12f * uiScale).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, RoundedCornerShape(8.dp))
+                            .clickable {
+                                urlInput = currentUrl
+                                editingUrl = true
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                }
                 CircleIconButton(
                     icon = R.drawable.ic_web_back,
                     tint = if (activeTab?.isNewTab == false) titleColor else cardBorder,
@@ -550,6 +628,7 @@ fun SchoolSiteSheet(
                             SchoolWebView(
                                 tab = tab,
                                 backRequest = backRequest,
+                                navigateTo = navigateTo,
                                 modifier = Modifier.fillMaxSize(),
                                 onUrlChanged = { url ->
                                     if (url != currentUrl) currentUrl = url
@@ -653,12 +732,14 @@ private fun NewTabContent(
 private fun SchoolWebView(
     tab: BrowserTab,
     backRequest: Int,
+    navigateTo: String?,
     modifier: Modifier = Modifier,
     onUrlChanged: (String) -> Unit,
     onTitleChanged: (String) -> Unit,
 ) {
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var lastHandledBack by remember { mutableIntStateOf(-1) }
+    var lastNavigated by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -696,6 +777,11 @@ private fun SchoolWebView(
             if (backRequest != lastHandledBack && backRequest > 0) {
                 lastHandledBack = backRequest
                 if (webView.canGoBack()) webView.goBack()
+            }
+            // URL 栏提交的新地址：只执行一次
+            if (navigateTo != null && navigateTo != lastNavigated) {
+                lastNavigated = navigateTo
+                webView.loadUrl(navigateTo)
             }
         },
     )

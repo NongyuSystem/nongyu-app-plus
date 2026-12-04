@@ -12,5 +12,11 @@ data class BrowserTab(
     val url: String = "",
     val title: String = site?.name ?: "新建标签页",
 ) {
-    val isNewTab: Boolean get() = site == null || url.isBlank()
+    /**
+     * 是否是「新建标签页」空态。
+     *
+     * 判据是 **url 为空**：只要用户在 URL 栏填了地址（哪怕不是从站点清单点进来的、
+     * [site] 仍为 null），它就是真实页面，应当渲染 WebView。
+     */
+    val isNewTab: Boolean get() = url.isBlank()
 }

@@ -50,6 +50,12 @@ object AppPageId {
     const val PROFILE_INBOX = "profile:inbox"
     const val PROFILE_ME = "profile:me"
     const val PROFILE_SCHOOL_SITE = "profile:school_site"
+    /** 学校网站浏览器页内的专属设置子窗体。 */
+    const val PROFILE_SCHOOL_SITE_SETTINGS = "profile:school_site:settings"
+
+    /** 浏览器页内某个具体站点的页面（动态拼 id）：`profile:school_site:site:<id>`。 */
+    fun schoolSiteDetail(siteId: Long): String =
+        "$PROFILE_SCHOOL_SITE:site:${if (siteId > 0) siteId else "manual"}"
 
     // 个人页 · 设置（二级与三级）
     const val PROFILE_SETTING = "profile:setting"
@@ -98,6 +104,7 @@ object AppPageId {
         PROFILE_INBOX,
         PROFILE_ME,
         PROFILE_SCHOOL_SITE,
+        PROFILE_SCHOOL_SITE_SETTINGS,
         PROFILE_SETTING_TIMETABLE,
         PROFILE_SETTING_ACTIVITY,
         PROFILE_SETTING_BROWSER,
