@@ -92,7 +92,8 @@ fun SchoolSiteSheet(
     val subColor = if (isNight) Color(0xFFA7B5AC) else colors.surface.colorTextSecondary
     val accent = colors.brand.colorBrand
     val boxShape = RoundedCornerShape((16f * uiScale).dp)
-    val tabHeight = (38f * uiScale).dp
+    // 标签高度由 38dp 减到 3/4 ≈ 28dp；上边框下拉，底边与圆形 X 对齐
+    val tabHeight = (28f * uiScale).dp
 
     var sites by remember { mutableStateOf<List<SchoolSite>>(emptyList()) }
     var fromPlaceholder by remember { mutableStateOf(false) }
@@ -159,7 +160,7 @@ fun SchoolSiteSheet(
                     .fillMaxWidth()
                     .height((48f * uiScale).dp)
                     .padding(start = 10.dp, end = 10.dp, top = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CircleIconButton(
@@ -175,7 +176,7 @@ fun SchoolSiteSheet(
                 Row(
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Bottom,
                 ) {
                     tabs.forEach { tab ->
                         TabChip(
