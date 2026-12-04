@@ -9,7 +9,9 @@ import org.junit.Test
 /** 浏览器窗口管理纯逻辑单测。 */
 class BrowserTabsTest {
 
-    private fun site(name: String, url: String) = SchoolSite(name, url, "", "")
+    private var siteId = 1L
+    private fun site(name: String, url: String) =
+        SchoolSite(id = siteId++, name = name, url = url, description = "")
     private var idCounter = 1L
     private fun allocateId() = idCounter++
 

@@ -112,7 +112,7 @@ fun SchoolSiteSheet(
     val tabHeight = (28f * uiScale).dp
 
     var sites by remember { mutableStateOf<List<SchoolSite>>(emptyList()) }
-    var fromPlaceholder by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
     var tabs by remember { mutableStateOf<List<BrowserTab>>(emptyList()) }
     var activeId by remember { mutableLongStateOf(-1L) }
     var nextId by remember { mutableLongStateOf(1L) }
@@ -135,9 +135,12 @@ fun SchoolSiteSheet(
             when (val res = repo.load()) {
                 is SchoolSiteRepository.Result.Success -> {
                     sites = res.sites
-                    fromPlaceholder = res.fromPlaceholder
+                    loadError = null
                 }
-                is SchoolSiteRepository.Result.Failure -> sites = emptyList()
+                is SchoolSiteRepository.Result.Failure -> {
+                    sites = emptyList()
+                    loadError = res.message
+                }
             }
         }
     }
@@ -335,9 +338,9 @@ fun SchoolSiteSheet(
                 )
             }
 
-            if (fromPlaceholder) {
+            loadError?.let { err ->
                 Text(
-                    text = "示例数据（后端清单接口尚未提供）",
+                    text = err,
                     color = accent,
                     fontSize = (11f * uiScale).sp,
                     modifier = Modifier.padding(horizontal = 10.dp),
