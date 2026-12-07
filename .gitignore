@@ -93,3 +93,4 @@ shots/
 
 # 管理端补丁包源码仅保留本地，不进公开仓库
 /app/src/admin/
+/app/src/testAdmin/
