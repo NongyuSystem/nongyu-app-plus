@@ -86,7 +86,7 @@ class AdminUserRepositoryTest {
     }
 
     @Test
-    fun `详情解出 profile 子对象与 className 映射`() = runTest {
+fun `详情解出 profile 子对象与 className 映射`() = runTest {
         enqueue(
             """{"id":12,"studentNo":"2024001","role":1,"status":0,"createdAt":"2026-12-01T00:00:00Z","profile":{"name":"张三","college":"信息工程学院","major":"软件工程","className":"软工2401","grade":"2024","nickname":"小张"}}""",
         )
@@ -97,6 +97,79 @@ class AdminUserRepositoryTest {
         assertEquals("软工2401", u.profile?.class_Name)
         assertEquals("信息工程学院", u.profile?.college)
         assertEquals("/admin/users/12", server.takeRequest().path)
+    }
+
+    @Test
+    fun `超管档案能解出登录审计与头像源地址`() = runTest {
+        enqueue(
+            """{"id":12,"studentNo":"2024001","role":2,"status":0,"createdAt":"x",
+               "profile":{"name":"张三","idCard":"510100200001011234","idCardSuffix4":"1234",
+                          "avatarSourceUrl":"https://school/avatar.jpg","updatedAt":"2026-12-07T00:00:00Z",
+                          "lastLoginIp":"10.0.0.1","lastLoginDevice":"dev-abc","lastLoginAt":"2026-12-07T01:00:00Z"}}""",
+        )
+        val p = (repo.detail(12) as AdminResult.Success).data.profile!!
+        assertEquals("510100200001011234", p.idCard)
+        assertEquals("1234", p.idCardSuffix4)
+        assertEquals("https://school/avatar.jpg", p.avatarSourceUrl)
+        assertEquals("10.0.0.1", p.lastLoginIp)
+        assertEquals("dev-abc", p.lastLoginDevice)
+        assertEquals("2026-12-07T01:00:00Z", p.lastLoginAt)
+    }
+
+    @Test
+    fun `学籍档案块字段名小写且能解出`() = runTest {
+        enqueue(
+            """{"id":12,"studentNo":"2024001","role":2,"status":0,"createdAt":"x",
+               "studentProfile":{"studentNo":"2024001","oneCardNo":"C001","studentName":"张三",
+                 "sex":"1","sexName":"男","nationality":"01","nationalityName":"汉族",
+                 "idCardSuffix4":"1234","collegeNo":"01","collegeName":"信息工程学院",
+                 "specialtyNo":"0809","specialtyName":"软件工程","grade":"2024",
+                 "classNo":"01","className":"软工2401","campusName":"成都校区",
+                 "dormAddress":"1栋301","studyYears":"4","inSchoolDate":"2024-09",
+                 "studentStateName":"在读","currentStateName":"正常",
+                 "examineeNo":"E001","highSchool":"某中学","sourceLocation":"四川",
+                 "email":"a@b.c","mobilePhone":"138","wechat":"wx","qq":"10001",
+                 "emergencyContact":"李四","emergencyRelationship":"父亲","emergencyTelephone":"139",
+                 "familyAddress":"某地","familyDetailAddress":"某街1号","familyTelephone":"028","familyPostalNo":"610000",
+                 "namePinyin":"zhangsan","bloodTypeName":"A","height":"175","weight":"65",
+                 "nativePlace":"四川","nickname":"小张","avatarUrl":"https://a/b.jpg",
+                 "syncedAt":"2026-12-01T00:00:00Z","updatedAt":"2026-12-07T00:00:00Z"}}""",
+        )
+        val sp = (repo.detail(12) as AdminResult.Success).data.studentProfile!!
+        assertEquals("2024001", sp.studentNo)
+        assertEquals("C001", sp.oneCardNo)
+        assertEquals("男", sp.sexName)
+        assertEquals("汉族", sp.nationalityName)
+        assertEquals("信息工程学院", sp.collegeName)
+        assertEquals("软工2401", sp.className)
+        assertEquals("1栋301", sp.dormAddress)
+        assertEquals("李四", sp.emergencyContact)
+        assertEquals("某街1号", sp.familyDetailAddress)
+        assertEquals("A", sp.bloodTypeName)
+        assertEquals("2026-12-07T00:00:00Z", sp.updatedAt)
+    }
+
+    @Test
+    fun `学籍档案未同步时为 null 不是错误`() = runTest {
+        // 后端：非超管或尚未同步都给 null，且非超管根本不读库
+        enqueue("""{"id":12,"studentNo":"2024001","role":1,"status":0,"createdAt":"x","studentProfile":null}""")
+        val r = repo.detail(12)
+        assertTrue(r is AdminResult.Success)
+        assertEquals(null, (r as AdminResult.Success).data.studentProfile)
+    }
+
+    @Test
+    fun `学籍档案解出后不含身份证密文字段`() = runTest {
+        // 后端已用 json:"-" 屏蔽 IDCardSealed；客户端 DTO 也没有该字段。
+        // 这里只验证「该块能正常解析」且「密文键被忽略而不报错」。
+        enqueue(
+            """{"id":12,"studentNo":"2024001","role":2,"status":0,"createdAt":"x",
+               "studentProfile":{"studentNo":"2024001","idCardSuffix4":"1234","IDCardSealed":"AAAA"}}""",
+        )
+        val sp = (repo.detail(12) as AdminResult.Success).data.studentProfile!!
+        assertEquals("1234", sp.idCardSuffix4)
+        // 未知键（大写 IDCardSealed）被忽略，不导致整条解析失败
+        assertEquals("2024001", sp.studentNo)
     }
 
     @Test
