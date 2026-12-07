@@ -80,15 +80,6 @@ interface IdentityApi {
     @POST("identity/login")
     suspend fun login(@Body body: RequestBody): Response<LoginDto>
 
-    /**
-     * `POST /identity/login/admin` —— 管理台登录，额外要求 `role >= 1`。
-     *
-     * 公开端点（不挂 Bearer），仍要签名。成功路径需要 `DATABASE_URL`。
-     */
-    @PublicEndpoint
-    @POST("identity/login/admin")
-    suspend fun loginAdmin(@Body body: RequestBody): Response<LoginDto>
-
     /** `POST /identity/mailcode/send` —— 公开（不挂 Bearer，但仍要 NY1 签名）。 */
     @PublicEndpoint
     @POST("identity/mailcode/send")

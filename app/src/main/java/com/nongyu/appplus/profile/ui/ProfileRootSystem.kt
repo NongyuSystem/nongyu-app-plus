@@ -63,8 +63,9 @@ fun ProfileRootSystem(
         RootFruitId.SETTINGS to painterResource(R.drawable.ic_toolbar_settings),
         RootFruitId.ME to painterResource(R.drawable.ic_nav_person),
         RootFruitId.INBOX to painterResource(R.drawable.ic_root_inbox),
-        // 管理端复用设置齿轮图标，避免为补丁包单独加一份矢量资源
-        RootFruitId.ADMIN to painterResource(R.drawable.ic_toolbar_settings),
+        RootFruitId.ADMIN to painterResource(
+            com.nongyu.appplus.shell.state.AdminEntryPoint.entryIconRes ?: R.drawable.ic_toolbar_settings
+        ),
     )
 
     Canvas(
@@ -851,9 +852,14 @@ private fun DrawScope.drawPotatoAndFunctionCard(
         val iconSizePx = 35f * uiScale * density
         val maxLabelWidthPx = iconSizePx * 0.49f
 
+        val displayLabel = if (node.id == RootFruitId.ADMIN) {
+            com.nongyu.appplus.shell.state.AdminEntryPoint.entryLabel
+        } else {
+            node.id.label
+        }
         var labelSp = 5.6f * uiScale
         var titleLayout = textMeasurer.measure(
-            text = node.id.label,
+            text = displayLabel,
             style = TextStyle(
                 color = iconTint,
                 fontSize = labelSp.sp,
@@ -863,7 +869,7 @@ private fun DrawScope.drawPotatoAndFunctionCard(
         while (titleLayout.size.width > maxLabelWidthPx && labelSp > 2.8f) {
             labelSp *= (maxLabelWidthPx / titleLayout.size.width).coerceAtMost(0.92f)
             titleLayout = textMeasurer.measure(
-                text = node.id.label,
+                text = displayLabel,
                 style = TextStyle(
                     color = iconTint,
                     fontSize = labelSp.sp,

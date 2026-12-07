@@ -10,6 +10,7 @@ import com.nongyu.appplus.net.api.IdentityApi
 import com.nongyu.appplus.net.api.PresenceApi
 import com.nongyu.appplus.net.api.SecondClassApi
 import com.nongyu.appplus.net.api.WebVpnApi
+import com.nongyu.appplus.net.auth.AuthTokenProvider
 import com.nongyu.appplus.net.auth.DefaultSessionInvalidListener
 import com.nongyu.appplus.net.auth.MinimalSessionStore
 import com.nongyu.appplus.net.auth.SessionStore
@@ -184,6 +185,16 @@ object NetHolder {
             retrofitRef ?: buildRetrofit(context.applicationContext).also { retrofitRef = it }
         }
         return r.create(IdentityApi::class.java)
+    }
+
+    /**
+     * 供扩展 flavor（如独立包）按接口类型创建 Retrofit 服务，共享同一连接池与签名/鉴权拦截器。
+     */
+    fun <T> createService(context: Context, serviceClass: Class<T>): T {
+        val r = retrofitRef ?: synchronized(this) {
+            retrofitRef ?: buildRetrofit(context.applicationContext).also { retrofitRef = it }
+        }
+        return r.create(serviceClass)
     }
 
     /**
@@ -379,6 +390,33 @@ object NetHolder {
         )
 
         // 4) baseUrl 规范化（空串会在这里抛带明确文案的异常，不静默失败）
+        val baseUrl = com.nongyu.appplus.net.core.UrlBuilder.normalize(NetConfig.BASE_URL)
+        return Retrofit.Builder()
+            .baseUrl(baseUrl)
+            .client(client)
+            .addConverterFactory(NetJson.converterFactory())
+            .build()
+    }
+
+    /**
+     * 构造带独立 Token 提供方的 Retrofit（供独立 scope 会话使用，不干扰主 App 会话）。
+     */
+    fun buildScopedRetrofit(
+        tokenProvider: () -> String?,
+        onSessionInvalid: () -> Unit = {},
+    ): Retrofit {
+        val client: OkHttpClient = OkHttpFactory.build(
+            tokenProvider = AuthTokenProvider { tokenProvider() },
+            sessionInvalidListener = SessionInvalidListener { onSessionInvalid() },
+            loggingEnabled = netLoggingEnabled(),
+            logger = AndroidLogger,
+            requestSigner = AppRequestSigner.fromBase64(
+                BuildConfig.APP_SIGNING_KEY_ID,
+                BuildConfig.APP_SIGNING_KEY_B64,
+            ),
+            webVpnTicketRequired = { code, status -> onWebVpnTicketRequired?.invoke(code, status) },
+            campusNetworkEnabled = true,
+        )
         val baseUrl = com.nongyu.appplus.net.core.UrlBuilder.normalize(NetConfig.BASE_URL)
         return Retrofit.Builder()
             .baseUrl(baseUrl)

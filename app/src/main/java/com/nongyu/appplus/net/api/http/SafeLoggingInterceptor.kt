@@ -160,10 +160,9 @@ class SafeLoggingInterceptor(
             "idCardSuffix4", "token", "accessToken", "refreshToken",
         )
 
-        /** 整体不记 body 的路径（前缀匹配）。 */
+        /** 整体不记 body 的路径（前缀匹配；`/identity/login` 已覆盖管理端登录路径）。 */
         private val BODY_BLACKLIST_PATHS = listOf(
             "/identity/login",
-            "/identity/login/admin",
             "/identity/mailcode/send",
         )
     }

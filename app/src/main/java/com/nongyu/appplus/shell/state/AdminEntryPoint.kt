@@ -32,11 +32,27 @@ object AdminEntryPoint {
     @Volatile
     private var renderer: (@Composable (visible: Boolean, onDismiss: () -> Unit) -> Unit)? = null
 
+    /** 入口展示名（仅由 admin flavor 注入，普通包保持空串）。 */
+    @Volatile
+    var entryLabel: String = ""
+        private set
+
+    /** 入口图标资源 ID（仅由 admin flavor 注入，普通包为 null）。 */
+    @Volatile
+    var entryIconRes: Int? = null
+        private set
+
     /** 本包是否装配了管理台。 */
     val installed: Boolean get() = renderer != null
 
     /** 由 admin flavor 的装配点调用。 */
-    fun install(renderer: @Composable (visible: Boolean, onDismiss: () -> Unit) -> Unit) {
+    fun install(
+        label: String = "",
+        iconRes: Int? = null,
+        renderer: @Composable (visible: Boolean, onDismiss: () -> Unit) -> Unit,
+    ) {
+        this.entryLabel = label
+        this.entryIconRes = iconRes
         this.renderer = renderer
     }
 

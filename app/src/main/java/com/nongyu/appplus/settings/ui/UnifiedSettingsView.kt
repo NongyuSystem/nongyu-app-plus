@@ -72,6 +72,7 @@ import com.nongyu.appplus.settings.logic.SettingsBuilders
 import com.nongyu.appplus.settings.logic.SettingsLinkage
 import com.nongyu.appplus.settings.logic.SettingsSearch
 import com.nongyu.appplus.settings.logic.SkinSettings
+import com.nongyu.appplus.settings.logic.SettingsExtensionPoint
 import com.nongyu.appplus.settings.logic.TimetableSettings
 import com.nongyu.appplus.settings.logic.UserSettings
 import com.nongyu.appplus.settings.model.BrowserUaMode
@@ -173,6 +174,10 @@ fun rememberUnifiedSettingsController(
         subpage = activeSubpage,
         uiScale = uiScale,
         onDismiss = { activeSubpage = null },
+    )
+    SettingsExtensionOverlay.Render(
+        isNight = settingsState.profileNightMode,
+        uiScale = uiScale,
     )
 
     if (showTermStartDateDialog) {
@@ -594,7 +599,9 @@ fun rememberUnifiedSettingsController(
                     PageNavigator.navigateTo(AppPageId.PROFILE_ABOUT_INTRO)
                 }
 
-                else -> Unit
+                else -> {
+                    SettingsExtensionPoint.handleClick(key)
+                }
             }
         },
         onChoiceSelected = { key, index ->
@@ -617,7 +624,9 @@ fun rememberUnifiedSettingsController(
                         SettingsLinkage.setStartupTab(this, index)
                     }
                 }
-                else -> Unit
+                else -> {
+                    SettingsExtensionPoint.handleClick(key)
+                }
             }
         },
     )
@@ -1175,7 +1184,7 @@ private fun sectionIconRes(key: SettingsSectionKey): Int = when (key) {
     SettingsSectionKey.Permissions -> R.drawable.ic_about_agreement
     SettingsSectionKey.Skin -> R.drawable.ic_about_intro
     SettingsSectionKey.About -> R.drawable.ic_root_about
-    else -> R.drawable.ic_toolbar_settings
+    else -> SettingsExtensionPoint.iconRes() ?: R.drawable.ic_toolbar_settings
 }
 
 private fun sectionNavLabel(section: SettingsSection): String = when (section.key) {

@@ -20,12 +20,9 @@ enum class RootFruitId(val label: String) {
     ME("我"),
     INBOX("信息"),
     /**
-     * 管理端入口（仅 admin 补丁包可见）。
-     *
-     * 是否显示由调用方按 `BuildConfig.BUILD_HAS_ADMIN` 过滤，
-     * 枚举本身常驻，避免 main 源集出现两套 UI 分支。
+     * 扩展入口（仅 admin 补丁包可见，展示名由 AdminEntryPoint 注入，不在 main 保留字面量）。
      */
-    ADMIN("管理端"),
+    ADMIN(""),
 }
 
 data class StemSoilJunction(

@@ -607,6 +607,6 @@ object SettingsBuilders {
                 skinLabel = skinLabel,
             ),
             AboutShortcutSettings.build(),
-        ),
+        ) + SettingsExtensionPoint.sections(),
     )
 }
