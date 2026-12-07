@@ -174,36 +174,47 @@ data class ApiErrorDto(
     val message: String? = null,
 )
 
+/**
+ * 一台登录设备（后端 `internal/identity/flow/account.go` 的 `DeviceView`）。
+ *
+ * ## 只有 5 个字段，且时间都是 **Unix 秒（JSON 数字）**
+ * ```go
+ * SessionID string `json:"sessionId"`
+ * DeviceID  string `json:"deviceId"`   // 可能为空串（老客户端没上报）
+ * CreatedAt int64  `json:"createdAt"`
+ * ExpiresAt int64  `json:"expiresAt"`
+ * Current   bool   `json:"current"`
+ * ```
+ *
+ * ## 曾把 `createdAt` 写成 `String?` 导致设备列表「不可用」
+ * 后端发的是数字，DTO 声明成字符串时 kotlinx 会抛解析异常；
+ * 异常被 UI 的 `runCatching` 吞掉后返回 null，于是界面显示「网络异常」——
+ * 而其它接口都正常，因为只有这一个 DTO 解析失败。
+ * 由 `DeviceListContractTest` 钉住。
+ */
 @Serializable
 data class DeviceSessionDto(
-    val sessionId: String? = null,
-    val id: String? = null,
-    val deviceId: String? = null,
-    val deviceName: String? = null,
-    val platform: String? = null,
-    val ip: String? = null,
-    val current: Boolean? = null,
-    val isCurrent: Boolean? = null,
-    val createdAt: String? = null,
-    val lastSeenAt: String? = null,
-    val expiresAt: Long? = null,
-) {
-    val resolvedSessionId: String?
-        get() = sessionId?.takeIf { it.isNotBlank() } ?: id?.takeIf { it.isNotBlank() }
+    val sessionId: String = "",
+    /** 客户端登录时上报的设备标识；老版本客户端可能为空串。 */
+    val deviceId: String = "",
+    /** 建会话时间，**Unix 秒**。 */
+    val createdAt: Long = 0,
+    /** 过期时间，**Unix 秒**。 */
+    val expiresAt: Long = 0,
+    /** 是否为当前这条会话。 */
+    val current: Boolean = false,
+)
 
-    val resolvedCurrent: Boolean
-        get() = current == true || isCurrent == true
-}
-
+/**
+ * `GET /identity/devices` 的响应。
+ *
+ * 后端只发一种是 ``{"items":[...]}``（`gin.H{"items": items}`），
+ * 所以这里只认 `items`——不再多形状兜底。
+ */
 @Serializable
 data class DeviceListDto(
-    val items: List<DeviceSessionDto>? = null,
-    val devices: List<DeviceSessionDto>? = null,
-    val data: List<DeviceSessionDto>? = null,
-) {
-    val resolvedItems: List<DeviceSessionDto>
-        get() = items ?: devices ?: data ?: emptyList()
-}
+    val items: List<DeviceSessionDto> = emptyList(),
+)
 
 @Serializable
 data class SendBindEmailCodeRequest(

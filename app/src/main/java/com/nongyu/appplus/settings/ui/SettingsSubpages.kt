@@ -461,7 +461,7 @@ fun SettingsSubpageBody(
                                 }
                                 loading = false
                                 if (resp != null && resp.isSuccessful) {
-                                    devices = resp.body()?.resolvedItems.orEmpty()
+                                    devices = resp.body()?.items.orEmpty()
                                 } else {
                                     val code = resp?.code()
                                     errorMsg = if (code != null) "获取设备列表失败（HTTP $code）" else "网络异常，暂时仅展示本机信息"
@@ -501,16 +501,17 @@ fun SettingsSubpageBody(
                             )
                         } else {
                             devices.forEach { dev ->
-                                val sid = dev.resolvedSessionId
-                                val isCurrent = dev.resolvedCurrent || (dev.deviceId != null && dev.deviceId == localDeviceId)
-                                val name = dev.deviceName?.takeIf { it.isNotBlank() }
-                                    ?: dev.platform?.takeIf { it.isNotBlank() }
-                                    ?: dev.deviceId?.takeIf { it.isNotBlank() }
-                                    ?: "在线设备"
+                                val sid = dev.sessionId
+                                // 后端 DeviceView 的 current 是服务端判定的当前会话；
+                                // 另外用本机设备标识兜底（老会话可能 deviceId 为空串）。
+                                val isCurrent = dev.current ||
+                                    (dev.deviceId.isNotBlank() && dev.deviceId == localDeviceId)
+                                // 后端只下发 deviceId，没有设备名/平台/IP。
+                                val name = dev.deviceId.takeIf { it.isNotBlank() } ?: "未知设备"
+                                // 时间字段是 Unix 秒，格式化成可读文本。
                                 val metaParts = listOfNotNull(
-                                    dev.platform?.takeIf { it.isNotBlank() },
-                                    dev.ip?.takeIf { it.isNotBlank() },
-                                    dev.lastSeenAt?.takeIf { it.isNotBlank() }?.let { "活跃：$it" },
+                                    "登录于 ${dev.createdAt.formatUnixSeconds()}",
+                                    "有效期至 ${dev.expiresAt.formatUnixSeconds()}",
                                 )
                                 Row(
                                     modifier = Modifier
@@ -556,7 +557,7 @@ fun SettingsSubpageBody(
                                                         }
                                                         busyAction = false
                                                         if (resp != null && resp.isSuccessful) {
-                                                            devices = devices.filterNot { it.resolvedSessionId == sid }
+                                                            devices = devices.filterNot { it.sessionId == sid }
                                                             showTextToast(context, "已将该设备踢下线", uiScale = uiScale)
                                                         } else {
                                                             val code = resp?.code()
@@ -1147,6 +1148,18 @@ private fun OriginalTimetableWebDialog(
             )
         }
     }
+}
+
+/**
+ * 把 Unix 秒格式化成 `yyyy-MM-dd HH:mm`。
+ *
+ * 后端 `DeviceView` 的 `createdAt` / `expiresAt` 都是 Unix 秒（int64），
+ * 用它直接转本地时间显示。非正数视为「未知」。
+ */
+private fun Long.formatUnixSeconds(): String {
+    if (this <= 0L) return "未知"
+    return java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.CHINA)
+        .format(java.util.Date(this * 1000L))
 }
 
 @Composable
