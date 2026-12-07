@@ -113,11 +113,23 @@ class AdminAboutRepositoryTest {
     }
 
     @Test
-    fun `新建荣誉响应是裸对象无信封`() = runTest {
-        enqueue("""{"id":1,"title":"优秀","issuer":"学校"}""", 201)
-        val r = repo.createHonor(AdminHonorRequest(title = "优秀", issuer = "学校"))
-        assertEquals(1L, (r as AdminResult.Success).data.id)
-        assertEquals("/admin/about/honors", server.takeRequest().path)
+    fun `新建荣誉请求体带 sortOrder 且回显能核对`() = runTest {
+        enqueue("""{"id":1,"title":"优秀","issuer":"学校","sortOrder":7}""", 201)
+        val r = repo.createHonor(
+            AdminHonorRequest(title = "优秀", issuer = "学校", sortOrder = 7),
+        )
+        // 回显含 sortOrder，管理端才能核对后端真的写进去了
+        assertEquals(7, (r as AdminResult.Success).data.sortOrder)
+        val sent = server.takeRequest().body.readUtf8()
+        assertTrue("应含 sortOrder：$sent", sent.contains("\"sortOrder\":7"))
+    }
+
+    @Test
+    fun `修改荣誉能带回 sortOrder 不丢排序`() = runTest {
+        enqueue("""{"ok":true,"id":1}""")
+        repo.updateHonor(1, AdminHonorRequest(title = "改", sortOrder = 7))
+        val sent = server.takeRequest().body.readUtf8()
+        assertTrue("应含 sortOrder：7：$sent", sent.contains("\"sortOrder\":7"))
     }
 
     @Test
@@ -149,9 +161,12 @@ class AdminAboutRepositoryTest {
     }
 
     @Test
-    fun `新建人员走 admin 端点`() = runTest {
-        enqueue("""{"id":2,"group":"iot","name":"张三","role":"开发"}""", 201)
-        repo.createContributor(AdminContributorRequest(group = "iot", name = "张三", role = "开发"))
+    fun `新建人员回显含 sortOrder`() = runTest {
+        enqueue("""{"id":2,"group":"iot","name":"张三","role":"开发","sortOrder":3}""", 201)
+        val r = repo.createContributor(
+            AdminContributorRequest(group = "iot", name = "张三", role = "开发", sortOrder = 3),
+        )
+        assertEquals(3, (r as AdminResult.Success).data.sortOrder)
         assertEquals("/admin/about/contributors", server.takeRequest().path)
     }
 
