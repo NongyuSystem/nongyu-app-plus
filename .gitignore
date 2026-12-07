@@ -85,3 +85,8 @@ shots/
 # 这些目录由 git worktree add 生成，是另一份工作副本，
 # 若不入 gitignore，换机器后会被 git 当成上千个待提交文件。
 .worktrees/
+
+### Office 临时锁文件（不入库）###
+# Word 打开文档时在同目录生成 ~$xxx.docx / ~$xxx.xlsx 锁文件，
+# 里面是「谁正在编辑」的二进制记录，无内容价值。
+~$*
