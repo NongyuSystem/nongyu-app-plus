@@ -70,6 +70,10 @@ fun ProfileHome(
     // 管理端：是否出现「管理端」土豆，取决于装配接缝是否被 admin 包安装，
     // 而不是读 flavor 开关——这样「有没有代码」与「显不显示」是同一个真源。
     var showAdminScreen by rememberSaveable { mutableStateOf(false) }
+    // 管理台内部当前页（由 admin 源集上报；main 不认识取值，只原样携带）
+    var adminReportedPage by remember {
+        mutableStateOf<com.nongyu.appplus.shell.model.Page.ProfileSub?>(null)
+    }
     val hasAdmin: Boolean = com.nongyu.appplus.shell.state.AdminEntryPoint.installed
     val visibleFruits = remember(hasAdmin) {
         com.nongyu.appplus.profile.logic.RootFruitId.entries.filter {
@@ -299,6 +303,34 @@ fun ProfileHome(
         )
         // 管理台：由 admin 补丁包通过 AdminEntryPoint 注入；
         // 普通包里没有装配，这里渲染为空，dex 中也不存在任何 admin 代码。
+        //
+        // 页面状态上报（C）：admin 切模块/子页时把路径报过来，这里转成 Page 写进
+        // CurrentPageHolder，`NongyuPage` 日志因此能看到管理台当前在哪一屏。
+        // main 不认识那些路径取值，只原样拼接（见 Page.ProfileSub.AdminPage 注释）。
+        val adminPages = com.nongyu.appplus.shell.state.AdminEntryPoint
+        LaunchedEffect(adminPages.installed) {
+            if (!adminPages.installed) return@LaunchedEffect
+            adminPages.installPageReporter { subPath ->
+                adminReportedPage = if (subPath.isBlank()) {
+                    com.nongyu.appplus.shell.model.Page.ProfileSub.AdminRoot
+                } else {
+                    com.nongyu.appplus.shell.model.Page.ProfileSub.AdminPage(subPath)
+                }
+            }
+        }
+        LaunchedEffect(showAdminScreen, adminReportedPage) {
+            when {
+                !showAdminScreen -> adminReportedPage = null
+                adminReportedPage == null ->
+                    com.nongyu.appplus.shell.state.CurrentPageHolder.updateAdminPage(
+                        com.nongyu.appplus.shell.model.Page.ProfileSub.AdminRoot,
+                    )
+                else ->
+                    com.nongyu.appplus.shell.state.CurrentPageHolder.updateAdminPage(
+                        adminReportedPage,
+                    )
+            }
+        }
         com.nongyu.appplus.shell.state.AdminEntryPoint.render(
             visible = showAdminScreen,
             onDismiss = { showAdminScreen = false },

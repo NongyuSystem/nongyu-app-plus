@@ -49,6 +49,9 @@ object CurrentPageHolder {
     private var _dialog: GlobalDialog? = null
     private var _orb: OrbLayer? = null
 
+    /** 管理台内部页面；null 表示当前不在管理台（普通包恒为 null）。 */
+    private var _adminPage: Page? = null
+
     /** 是否已经打过首帧基线日志（避免每次启动第一帧静默）。 */
     private var baselineLogged = false
 
@@ -115,10 +118,31 @@ object CurrentPageHolder {
         }
     }
 
+    /**
+     * 管理台内部页面（由 admin 源集上报）。
+     *
+     * ## 为什么单独存一份而不是塞进 `_shellPage`
+     * `_shellPage` 由 `MainShell` 按 Tab/弹窗状态推导，管理台开在个人页之上时
+     * 它仍会算出 `profile:roots` 之类。如果管理台的页面写进同一字段，会被下一帧
+     * 推导覆盖回去。因此这里存成**独立的最高优先级覆盖层**，null 表示不在管理台。
+     *
+     * @param page 管理台根或内部子页；null 表示已离开管理台
+     */
+    internal fun updateAdminPage(page: Page?) {
+        if (_adminPage != page) {
+            _adminPage = page
+            recompute()
+        }
+    }
+
     private fun recompute() {
-        // 优先级：星云球层 > 弹窗后缀 > 基础页
+        // 优先级：管理台 > 星云球层 > 弹窗后缀 > 基础页
+        //
+        // 管理台是全屏子窗体，它开着时用户看到的永远是它，
+        // 因此排在最前——否则日志会把「在管理台」误报成底下那一页。
         val basePage = if (_isLoginScreen) _loginSubpage else _shellPage
         val resolved = when {
+            _adminPage != null -> _adminPage!!.path
             _orb != null -> _orb!!.path
             _dialog != null -> PageCodec.withDialog(basePage, _dialog!!)
             else -> basePage.path

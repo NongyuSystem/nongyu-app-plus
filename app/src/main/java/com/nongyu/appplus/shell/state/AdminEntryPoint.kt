@@ -45,6 +45,35 @@ object AdminEntryPoint {
     /** 本包是否装配了管理台。 */
     val installed: Boolean get() = renderer != null
 
+    /**
+     * 管理台内页面变化的上报回调（admin 源集 → main）。
+     *
+     * ## 为什么要它
+     * 管理台原先完全不在 `Page` SSOT 里，`NongyuPage` 日志永远看不到管理台，
+     * 排查时无法确认「当时在管理台哪一屏」。
+     *
+     * admin 每次切模块/子页时调用 [reportPage]，main 把结果并入
+     * `CurrentPageHolder` 的页面状态；main 因此**不需要认识** admin 的模块清单。
+     *
+     * 参数是模块路径（如 `users`、`about/honors`），空串表示回到管理台根。
+     */
+    @Volatile
+    private var pageReporter: ((subPath: String) -> Unit)? = null
+
+    /** 由 admin flavor 的装配点注入上报通道。 */
+    fun installPageReporter(reporter: (subPath: String) -> Unit) {
+        this.pageReporter = reporter
+    }
+
+    /**
+     * admin 侧在页面切换时调用。
+     *
+     * 未注入（普通包）时静默丢弃，不会崩。
+     */
+    fun reportPage(subPath: String) {
+        pageReporter?.invoke(subPath)
+    }
+
     /** 由 admin flavor 的装配点调用。 */
     fun install(
         label: String = "",

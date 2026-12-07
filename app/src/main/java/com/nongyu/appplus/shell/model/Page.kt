@@ -109,6 +109,30 @@ sealed interface Page {
             }
         }
 
+        // ── 管理台（三级） ────────────────────────────────
+        //
+        // main 侧只知道「进了管理台」这一层；管理台内部的模块/子页由
+        // `src/admin` 自己的 AdminPage 层级负责（那边不进 main，main 不 import）。
+        //
+        // 为什么要这个占位：管理台原先完全不在 Page SSOT 里，`NongyuPage` 日志
+        // 因此永远看不到管理台，排查时无法确认「当时在管理台哪一层」。
+        // 有了它，日志与深链至少能落到 `profile:admin`。
+
+        /** 管理台根（三级）。 */
+        data object AdminRoot : ProfileSub { override val childPath = "admin" }
+
+        /**
+         * 管理台内的具体页面（四级）。
+         *
+         * [subPath] 由 admin 源集上报的模块路径给出（如 `users`、`about/honors`）。
+         * **main 不认识那些取值**，只负责原样拼进 path 并写日志——
+         * 因此这里用 String 而不是枚举，避免 main 反向依赖 admin 的模块清单。
+         */
+        data class AdminPage(val subPath: String) : ProfileSub {
+            override val childPath: String
+                get() = if (subPath.isBlank()) "admin" else "admin:$subPath"
+        }
+
         // ── 设置（三级 + 四级） ────────────────────────────
 
         sealed interface Setting : ProfileSub {

@@ -91,6 +91,35 @@ class PageCodecTest {
     }
 
     @Test
+    fun `管理台根与内部子页能往返解析`() {
+        // 管理台根（B 方案：main 只知道「进了管理台」）
+        assertEquals("profile:admin", Page.ProfileSub.AdminRoot.path)
+        assertEquals(Page.ProfileSub.AdminRoot, PageCodec.parse("profile:admin"))
+
+        // 内部子页：main 不认识取值，只原样携带（由 admin 源集决定语义）
+        assertEquals(
+            Page.ProfileSub.AdminPage("users"),
+            PageCodec.parse("profile:admin:users"),
+        )
+        assertEquals(
+            Page.ProfileSub.AdminPage("about/honors"),
+            PageCodec.parse("profile:admin:about/honors"),
+        )
+        // 往返一致
+        listOf("users", "ops/audit", "jiaowu/maps").forEach { sub ->
+            val p = Page.ProfileSub.AdminPage(sub)
+            assertEquals(p, PageCodec.parse(PageCodec.toPath(p)))
+        }
+    }
+
+    @Test
+    fun `管理台页面属于个人页子页`() {
+        // 让「跨域子页回落」那类判断能把管理台认成个人页子页
+        assertTrue(Page.ProfileSub.AdminRoot is Page.ProfileSub)
+        assertTrue(Page.ProfileSub.AdminPage("users") is Page.ProfileSub)
+    }
+
+    @Test
     fun `无弹窗时 splitDialog 的 dialog 为 null`() {
         val (base, dialog) = PageCodec.splitDialog("profile:inbox")
         assertEquals("profile:inbox", base)

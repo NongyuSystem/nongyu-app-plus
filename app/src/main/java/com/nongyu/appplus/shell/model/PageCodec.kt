@@ -38,6 +38,7 @@ object PageCodec {
             listOf(
                 Page.ProfileSub.Roots, Page.ProfileSub.Inbox, Page.ProfileSub.Me,
                 Page.ProfileSub.SchoolSite, Page.ProfileSub.SchoolSiteChild.Settings,
+                Page.ProfileSub.AdminRoot,
                 Page.ProfileSub.SettingTimetable, Page.ProfileSub.SettingActivity,
                 Page.ProfileSub.SettingBrowser, Page.ProfileSub.SettingApp,
                 Page.ProfileSub.SettingUser, Page.ProfileSub.SettingPermissions,
@@ -95,6 +96,18 @@ object PageCodec {
                 val idPart = rest.removePrefix("school_site:site:")
                 val id = idPart.toLongOrNull() ?: 0L
                 return Page.ProfileSub.SchoolSiteChild.Site(id)
+            }
+        }
+
+        // 管理台：admin / admin:<模块路径>
+        //
+        // main 不校验 <模块路径> 的取值（那是 admin 源集的知识），
+        // 只要能拼回同一个 path 就接受——保证 parse(toPath(p)) == p 仍成立。
+        when {
+            rest == "admin" -> return Page.ProfileSub.AdminRoot
+            rest.startsWith("admin:") -> {
+                val sub = rest.removePrefix("admin:")
+                if (sub.isNotBlank()) return Page.ProfileSub.AdminPage(sub)
             }
         }
 
