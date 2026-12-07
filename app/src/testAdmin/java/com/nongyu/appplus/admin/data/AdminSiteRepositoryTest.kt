@@ -76,6 +76,36 @@ class AdminSiteRepositoryTest {
     }
 
     @Test
+    fun `列表的 steps 空时是空数组不是 null`() = runTest {
+        // 后端 AdminListWithSteps 在 steps 为 nil 时补成 []Step{}，
+        // 所以管理端能区分「确知为空链路」与「后端没告诉」——steps 编辑器依赖这一点。
+        enqueue("""{"items":[{"id":2,"name":"无链路","url":"https://b.sicau.edu.cn","enabled":true,"steps":[]}]}""")
+        val r = repo.list()
+        val site = (r as AdminResult.Success).data[0]
+        assertEquals(emptyList<SiteStepDto>(), site.steps)
+    }
+
+    @Test
+    fun `列表能解多步链路并按顺序保序`() = runTest {
+        enqueue(
+            """{"items":[{"id":3,"name":"三步","url":"https://c.sicau.edu.cn","enabled":true,"steps":[
+               {"method":"GET","url":"https://c.sicau.edu.cn/a","cookieFrom":"S1"},
+               {"method":"POST","url":"https://c.sicau.edu.cn/b","headers":{"Content-Type":"application/json"},"body":"{}","cookieFrom":"S2"},
+               {"method":"GET","url":"https://c.sicau.edu.cn/c"}
+            ]}]}""",
+        )
+        val r = repo.list()
+        val steps = (r as AdminResult.Success).data[0].steps!!
+        assertEquals(3, steps.size)
+        // 顺序就是执行顺序，不能被重排
+        assertEquals("https://c.sicau.edu.cn/a", steps[0].url)
+        assertEquals("https://c.sicau.edu.cn/b", steps[1].url)
+        assertEquals("POST", steps[1].method)
+        assertEquals("S2", steps[1].cookieFrom)
+        assertEquals(null, steps[2].cookieFrom)
+    }
+
+    @Test
     fun `创建走 POST 且响应是裸对象无信封`() = runTest {
         enqueue("""{"id":9,"name":"新站","url":"https://a.sicau.edu.cn","enabled":true}""", 201)
         val r = repo.create(
