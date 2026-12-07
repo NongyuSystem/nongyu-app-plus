@@ -33,7 +33,7 @@ val MOCK_TERM_START: LocalDate = LocalDate.of(2026, 9, 7)
  * 学期开始前返回 1（钳制，不返回 0 或负数）；超过总周数时钳到 [TOTAL_WEEKS]。
  * 这样 `currentWeek` 永远落在合法范围内，切周逻辑不用到处判空。
  */
-fun weekOfTerm(today: LocalDate, termStart: LocalDate = MOCK_TERM_START): Int {
+fun weekOfTerm(today: LocalDate, termStart: LocalDate = TermStartHolder.current): Int {
     val days = ChronoUnit.DAYS.between(termStart, today)
     // 负数（开学前）向下取整会得到 -1，所以要 floorDiv 而不是整数除
     val week = Math.floorDiv(days, 7L).toInt() + 1

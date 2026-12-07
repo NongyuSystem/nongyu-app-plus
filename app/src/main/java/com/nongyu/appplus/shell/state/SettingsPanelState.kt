@@ -14,6 +14,9 @@ import com.nongyu.appplus.settings.logic.SettingsLinkage
 import com.nongyu.appplus.settings.model.SettingsSectionKey
 import com.nongyu.appplus.settings.model.SettingsSnapshot
 import com.nongyu.appplus.settings.ui.settingsTween
+import com.nongyu.appplus.timetable.data.MOCK_TERM_START
+import com.nongyu.appplus.timetable.data.TermStartHolder
+import java.time.LocalDate
 
 /**
  * 全局设置面板的开关、齿轮动画与持久化偏好状态。
@@ -50,6 +53,17 @@ class SettingsPanelState(
         get() = snapshot.profileNightMode
         set(value) = updateSnapshot { copy(profileNightMode = value) }
 
+    /** 学期首日（开学日期）；写入时同步全局 SSOT 与持久化快照。 */
+    var termStart: LocalDate
+        get() = if (snapshot.termStartEpochDay == 0L) {
+            MOCK_TERM_START
+        } else {
+            LocalDate.ofEpochDay(snapshot.termStartEpochDay)
+        }
+        set(value) = updateSnapshot {
+            copy(termStartEpochDay = TermStartHolder.resolveToMonday(value).toEpochDay())
+        }
+
     fun updateSnapshot(transform: SettingsSnapshot.() -> SettingsSnapshot) {
         val next = SettingsLinkage.normalize(snapshot.transform())
         if (next != snapshot) {
@@ -80,6 +94,14 @@ fun rememberSettingsPanelState(): SettingsPanelState {
     val currentSnapshot = state.snapshot
     LaunchedEffect(currentSnapshot) {
         store.write(currentSnapshot)
+        // 开学日期写进课表层 SSOT，供周次/日历/考勤全链路消费
+        TermStartHolder.initialize(
+            if (currentSnapshot.termStartEpochDay == 0L) {
+                MOCK_TERM_START
+            } else {
+                LocalDate.ofEpochDay(currentSnapshot.termStartEpochDay)
+            },
+        )
     }
 
     return state

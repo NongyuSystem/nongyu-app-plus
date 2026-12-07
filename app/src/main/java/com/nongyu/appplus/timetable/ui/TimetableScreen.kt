@@ -56,7 +56,7 @@ import com.nongyu.appplus.timetable.model.mergeAdjacent
 import com.nongyu.appplus.timetable.logic.TimetableAxis
 import com.nongyu.appplus.timetable.model.TOTAL_WEEKS
 import com.nongyu.appplus.timetable.logic.TimetableGeometry
-import com.nongyu.appplus.timetable.data.MOCK_TERM_START
+import com.nongyu.appplus.timetable.data.TermStartHolder
 import com.nongyu.appplus.timetable.data.weekOfTerm
 import com.nongyu.appplus.timetable.ui.holiday.TimetableTitleBlock
 import com.nongyu.appplus.timetable.model.CourseEntry
@@ -166,8 +166,17 @@ fun TimetableScreen(
 
         // ---- 切周 / 切天 状态（#18）----
         val today = remember { LocalDate.now() }
-        val thisWeek = remember(today) { weekOfTerm(today) }
+        val termStart by TermStartHolder.termStart
+        val thisWeek = remember(today, termStart) { weekOfTerm(today, termStart) }
         var currentWeek by remember { mutableStateOf(thisWeek) }
+        // 开学日期变化后，把当前显示周同步到新的"本周"（首次不触发，避免覆盖用户手动切周）
+        var lastTermStart by remember { mutableStateOf(termStart) }
+        LaunchedEffect(termStart) {
+            if (lastTermStart != termStart) {
+                lastTermStart = termStart
+                currentWeek = thisWeek
+            }
+        }
         // true = 按天模式（一天占满宽）
         var dayMode by remember { mutableStateOf(externalDayMode ?: false) }
         LaunchedEffect(externalDayMode) {
@@ -292,7 +301,7 @@ fun TimetableScreen(
         // 周模式：选一天 → 跳到它所属的周；天模式：直接跳到那一天。
         if (showJumpDialog) {
             val currentDate = remember(currentWeek, currentDay) {
-                MOCK_TERM_START.plusWeeks((currentWeek - 1).toLong()).plusDays(currentDay.toLong())
+                termStart.plusWeeks((currentWeek - 1).toLong()).plusDays(currentDay.toLong())
             }
             JumpToDateDialog(
                 dayMode = dayMode,

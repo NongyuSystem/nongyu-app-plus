@@ -12,7 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.nongyu.appplus.timetable.data.CourseReviewRepository
 import com.nongyu.appplus.timetable.data.CourseUserStore
 import com.nongyu.appplus.timetable.data.LocationScope
-import com.nongyu.appplus.timetable.data.MOCK_TERM_START
+import com.nongyu.appplus.timetable.data.TermStartHolder
 import com.nongyu.appplus.timetable.logic.AttendanceStats
 import com.nongyu.appplus.timetable.logic.NOTE_DEBOUNCE_MS
 import com.nongyu.appplus.timetable.logic.ReviewLine
@@ -223,14 +223,16 @@ fun rememberCourseDetailState(
         }
     }
     // 学期统计：总课次 / 已上课次 / 剩余（可请假）次数
+    // termStart 进 remember key：改开学日期后统计立即重算
+    val termStart by TermStartHolder.termStart
     val attendanceStats: AttendanceStats.Stats? =
-        remember(courseId, attendanceByDate.value) {
+        remember(courseId, attendanceByDate.value, termStart) {
             if (detailCourse == null) {
                 null
             } else {
                 AttendanceStats.compute(
                     course = detailCourse,
-                    termStart = MOCK_TERM_START,
+                    termStart = termStart,
                     today = LocalDate.now(),
                 )
             }

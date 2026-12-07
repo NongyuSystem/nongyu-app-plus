@@ -65,6 +65,7 @@ import com.nongyu.appplus.timetable.logic.weekLabelCn
 import com.nongyu.appplus.timetable.logic.totalWeeksLabelCn
 import com.nongyu.appplus.timetable.data.weekOfTerm
 import com.nongyu.appplus.timetable.data.mondayOfWeek
+import com.nongyu.appplus.timetable.data.TermStartHolder
 import com.nongyu.appplus.timetable.logic.RowGapKind
 import com.nongyu.appplus.timetable.model.CourseEntry
 import com.nongyu.appplus.timetable.model.ScheduleEntry
@@ -277,8 +278,9 @@ fun TimetableGrid(
     // 显示这一周的周一：跟着 currentWeek 走，日期才会随切周变化。
     // 之前写死 LocalDate.now()，导致切到别的周时表头日期不变、
     // 而且「今天」在别的周也照样高亮（维护者实测反馈）。
-    val mondayOfWeek = remember(currentWeek) {
-        thisWeekMonday.plusWeeks((currentWeek - weekOfTerm(LocalDate.now())).toLong())
+    val termStart by TermStartHolder.termStart
+    val mondayOfWeek = remember(currentWeek, termStart) {
+        thisWeekMonday.plusWeeks((currentWeek - weekOfTerm(LocalDate.now(), termStart)).toLong())
     }
     // 只有「显示的这一周」就是本周时，才把今天高亮；切到别的周不高亮任何一天。
     val showingThisWeek = currentWeek == weekOfTerm(LocalDate.now())

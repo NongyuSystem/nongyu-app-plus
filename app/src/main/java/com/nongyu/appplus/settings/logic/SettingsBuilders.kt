@@ -36,6 +36,7 @@ object TimetableSettings {
         val ViewSchedules = SettingsEntryKey("timetable.viewSchedules")
         val ViewCourses = SettingsEntryKey("timetable.viewCourses")
         val ViewOriginalWebTimetable = SettingsEntryKey("timetable.viewOriginalWeb")
+        val TermStartDate = SettingsEntryKey("timetable.termStartDate")
         val LastSyncTime = SettingsEntryKey("timetable.lastSyncTime")
         val UpdateSchedule = SettingsEntryKey("timetable.updateSchedule")
         val QuietRefresh = SettingsEntryKey("timetable.quietRefresh")
@@ -49,6 +50,7 @@ object TimetableSettings {
     fun build(
         snapshot: SettingsSnapshot,
         lastSyncSummary: String,
+        termStartSummary: String = "",
     ): SettingsSection = SettingsSection(
         key = SettingsSectionKey.Timetable,
         title = "课程表设置",
@@ -121,6 +123,15 @@ object TimetableSettings {
                 key = Keys.ViewOriginalWebTimetable,
                 title = "查看原先课表页",
                 subtitle = "弹窗打开教务原始课表网页",
+            ),
+            SettingsActionEntry(
+                key = Keys.TermStartDate,
+                title = "修改开学日期",
+                subtitle = if (termStartSummary.isBlank()) {
+                    "开学第一天（会自动对齐到当周周一）"
+                } else {
+                    "当前：$termStartSummary（点选新日期，自动对齐周一）"
+                },
             ),
             SettingsInfoEntry(
                 key = Keys.LastSyncTime,
@@ -569,11 +580,13 @@ object SettingsBuilders {
         cacheSizeText: String = "0 B",
         versionSummary: String = "",
         lastSyncSummary: String = "尚未同步",
+        termStartSummary: String = "",
     ): SettingsContent = SettingsContent(
         sections = listOf(
             TimetableSettings.build(
                 snapshot = snapshot,
                 lastSyncSummary = lastSyncSummary,
+                termStartSummary = termStartSummary,
             ),
             ActivitySettings.build(),
             BrowserSettings.build(snapshot = snapshot),

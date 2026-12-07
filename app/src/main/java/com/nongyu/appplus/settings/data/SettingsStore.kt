@@ -35,6 +35,7 @@ class SettingsStore(
             alwaysUseWebVpnInBrowser = prefs.getBoolean(KEY_ALWAYS_WEBVPN, false),
             disableWebVpn = prefs.getBoolean(KEY_DISABLE_WEBVPN, false),
             useSystemBrowserForPartialOps = prefs.getBoolean(KEY_USE_SYSTEM_BROWSER, false),
+            termStartEpochDay = prefs.getLong(KEY_TERM_START_EPOCH_DAY, 0L),
         ),
     )
 
@@ -57,6 +58,7 @@ class SettingsStore(
             .putBoolean(KEY_ALWAYS_WEBVPN, clean.alwaysUseWebVpnInBrowser)
             .putBoolean(KEY_DISABLE_WEBVPN, clean.disableWebVpn)
             .putBoolean(KEY_USE_SYSTEM_BROWSER, clean.useSystemBrowserForPartialOps)
+            .putLong(KEY_TERM_START_EPOCH_DAY, clean.termStartEpochDay)
             .apply()
     }
 
@@ -82,5 +84,6 @@ class SettingsStore(
         const val KEY_ALWAYS_WEBVPN = "browser.alwaysWebVpn"
         const val KEY_DISABLE_WEBVPN = "browser.disableWebVpn"
         const val KEY_USE_SYSTEM_BROWSER = "browser.useSystemBrowser"
+        const val KEY_TERM_START_EPOCH_DAY = "timetable.termStartEpochDay"
     }
 }

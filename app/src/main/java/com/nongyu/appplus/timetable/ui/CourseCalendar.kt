@@ -31,7 +31,7 @@ import com.nongyu.appplus.design.NongyuTheme
 import java.time.LocalDate
 import java.time.YearMonth
 import com.nongyu.appplus.timetable.model.TOTAL_WEEKS
-import com.nongyu.appplus.timetable.data.MOCK_TERM_START
+import com.nongyu.appplus.timetable.data.TermStartHolder
 import com.nongyu.appplus.timetable.model.CourseEntry
 
 /**
@@ -41,7 +41,7 @@ import com.nongyu.appplus.timetable.model.CourseEntry
  * `occursIn(week)`，命中的周取该周对应星期几的日期。
  * 周次编辑与地点编辑共用这个集合（「有关联」的那部分）。
  */
-fun classDaysOf(course: CourseEntry, termStartMonday: LocalDate = MOCK_TERM_START): Set<LocalDate> {
+fun classDaysOf(course: CourseEntry, termStartMonday: LocalDate = TermStartHolder.current): Set<LocalDate> {
     val out = mutableSetOf<LocalDate>()
     for (week in 1..TOTAL_WEEKS) {
         if (!course.occursIn(week)) continue

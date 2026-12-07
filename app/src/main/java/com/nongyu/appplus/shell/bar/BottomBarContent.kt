@@ -23,7 +23,7 @@ import com.nongyu.appplus.shell.state.BarMorphState
 import com.nongyu.appplus.shell.state.CourseDetailState
 import com.nongyu.appplus.shell.state.ScheduleFormState
 import com.nongyu.appplus.skin.NavIconKey
-import com.nongyu.appplus.timetable.data.MOCK_TERM_START
+import com.nongyu.appplus.timetable.data.TermStartHolder
 import com.nongyu.appplus.timetable.model.CourseEntry
 
 /**
@@ -192,7 +192,7 @@ fun BottomBarContent(
                     teacher = detailState.teacherOverride ?: course.teacher,
                     attendance = detailState.attendanceByDate,
                     attendanceStats = detailState.attendanceStats,
-                    termStart = MOCK_TERM_START,
+                    termStart = TermStartHolder.current,
                     note = detailState.noteText,
                     comments = detailState.comments,
                     hasMoreReviews = detailState.hasMoreReviews,

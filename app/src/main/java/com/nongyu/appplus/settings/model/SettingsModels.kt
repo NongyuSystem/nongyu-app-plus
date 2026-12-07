@@ -143,4 +143,6 @@ data class SettingsSnapshot(
     val alwaysUseWebVpnInBrowser: Boolean = false,
     val disableWebVpn: Boolean = false,
     val useSystemBrowserForPartialOps: Boolean = false,
+    /** 学期首日（开学日期）的 epochDay；0 表示沿用默认锚点 MOCK_TERM_START。 */
+    val termStartEpochDay: Long = 0L,
 )

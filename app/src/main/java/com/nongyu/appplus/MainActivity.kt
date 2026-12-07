@@ -69,6 +69,19 @@ class MainActivity : ComponentActivity() {
         // 同一 SessionStore 实例由 NetHolder 持有，供 token 来源 / 失效分流 / 校验复用。
         LoginSessionHolder.initialize(NetHolder.sessionStore(applicationContext))
 
+        // 开学日期：首帧前从设置持久化灌入课表 SSOT（只读本地，不碰网络）。
+        // 否则首帧周次会先按默认锚点算一遍再跳变（用户看到周次闪一下）。
+        com.nongyu.appplus.timetable.data.TermStartHolder.initialize(
+            com.nongyu.appplus.settings.data.SettingsStore(applicationContext)
+                .read().termStartEpochDay.let { epoch ->
+                    if (epoch == 0L) {
+                        com.nongyu.appplus.timetable.data.MOCK_TERM_START
+                    } else {
+                        java.time.LocalDate.ofEpochDay(epoch)
+                    }
+                },
+        )
+
         // WebVPN：后端票缺失/失效（409/401）时驱动顶层登录弹窗。
         // 与上面会话失效回调用同一套「UI → net 注入」做法：只存函数引用，
         // 不装配网络、不发请求（ADR-0006 安全）。判定与闸门都在 webvpn/ 侧。

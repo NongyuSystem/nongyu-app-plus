@@ -137,6 +137,7 @@ fun rememberUnifiedSettingsController(
     var isSignedIn by remember { mutableStateOf(false) }
     var safetyDialog by remember { mutableStateOf<AccountSafetyDialog?>(null) }
     var activeSubpage by remember { mutableStateOf<SettingsSubpage?>(null) }
+    var showTermStartDateDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(safetyDialog) {
         CurrentPageHolder.updateLogoutDialog(safetyDialog == AccountSafetyDialog.LOGOUT)
@@ -162,6 +163,7 @@ fun rememberUnifiedSettingsController(
             }
         } else {
             activeSubpage = null
+            showTermStartDateDialog = false
         }
     }
 
@@ -172,6 +174,18 @@ fun rememberUnifiedSettingsController(
         uiScale = uiScale,
         onDismiss = { activeSubpage = null },
     )
+
+    if (showTermStartDateDialog) {
+        TermStartDateDialog(
+            currentTermStart = settingsState.termStart,
+            uiScale = uiScale,
+            onPick = { picked ->
+                settingsState.termStart = picked
+                showTextToast(context, "开学日期已设为 $picked", uiScale = uiScale)
+            },
+            onDismiss = { showTermStartDateDialog = false },
+        )
+    }
 
     safetyDialog?.let { dlg ->
         var safetyBusy by remember(dlg) { mutableStateOf(false) }
@@ -329,6 +343,7 @@ fun rememberUnifiedSettingsController(
         cacheSizeText = cacheSizeText,
         versionSummary = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
         lastSyncSummary = lastSyncSummary,
+        termStartSummary = settingsState.termStart.toString(),
     )
 
     return UnifiedSettingsController(
@@ -380,6 +395,9 @@ fun rememberUnifiedSettingsController(
                 }
                 TimetableSettings.Keys.ViewOriginalWebTimetable -> {
                     activeSubpage = SettingsSubpage.OriginalWebTimetable
+                }
+                TimetableSettings.Keys.TermStartDate -> {
+                    showTermStartDateDialog = true
                 }
                 TimetableSettings.Keys.UpdateSchedule -> {
                     settingsState.updateSnapshot {
