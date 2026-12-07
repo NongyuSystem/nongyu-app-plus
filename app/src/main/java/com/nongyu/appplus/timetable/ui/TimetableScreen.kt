@@ -252,9 +252,9 @@ fun TimetableScreen(
 
         // ---- 真实课表数据（票：真实数据填充）----
         //
-        // 数据来源：后端 `course` 回传缓存（GET /school/cache/course）。
-        // **不再使用 MOCK_COURSES** —— 维护者要求填真实数据，
-        // 静默回退假数据会让人以为已接通，所以失败时保留空列表并记下原因。
+        // 数据来源：后端 `course` 回传缓存（GET /school/jiaowu/cache/course）。
+        // 维护者要求填真实数据：静默回退假数据会让人以为已接通，
+        // 所以失败时保留空列表并记下原因。
         val appContext = LocalContext.current
         var allCourses by remember { mutableStateOf<List<CourseEntry>>(emptyList()) }
         var loadError by remember { mutableStateOf<String?>(null) }

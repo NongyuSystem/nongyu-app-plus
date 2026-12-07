@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
             com.nongyu.appplus.settings.data.SettingsStore(applicationContext)
                 .read().termStartEpochDay.let { epoch ->
                     if (epoch == 0L) {
-                        com.nongyu.appplus.timetable.data.MOCK_TERM_START
+                        com.nongyu.appplus.timetable.data.DEFAULT_TERM_START
                     } else {
                         java.time.LocalDate.ofEpochDay(epoch)
                     }

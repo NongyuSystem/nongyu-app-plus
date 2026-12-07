@@ -14,7 +14,7 @@ import com.nongyu.appplus.settings.logic.SettingsLinkage
 import com.nongyu.appplus.settings.model.SettingsSectionKey
 import com.nongyu.appplus.settings.model.SettingsSnapshot
 import com.nongyu.appplus.settings.ui.settingsTween
-import com.nongyu.appplus.timetable.data.MOCK_TERM_START
+import com.nongyu.appplus.timetable.data.DEFAULT_TERM_START
 import com.nongyu.appplus.timetable.data.TermStartHolder
 import java.time.LocalDate
 
@@ -56,7 +56,7 @@ class SettingsPanelState(
     /** 学期首日（开学日期）；写入时同步全局 SSOT 与持久化快照。 */
     var termStart: LocalDate
         get() = if (snapshot.termStartEpochDay == 0L) {
-            MOCK_TERM_START
+            DEFAULT_TERM_START
         } else {
             LocalDate.ofEpochDay(snapshot.termStartEpochDay)
         }
@@ -97,7 +97,7 @@ fun rememberSettingsPanelState(): SettingsPanelState {
         // 开学日期写进课表层 SSOT，供周次/日历/考勤全链路消费
         TermStartHolder.initialize(
             if (currentSnapshot.termStartEpochDay == 0L) {
-                MOCK_TERM_START
+                DEFAULT_TERM_START
             } else {
                 LocalDate.ofEpochDay(currentSnapshot.termStartEpochDay)
             },

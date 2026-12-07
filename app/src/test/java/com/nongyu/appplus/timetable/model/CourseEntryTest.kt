@@ -8,8 +8,8 @@ import org.junit.Test
 import java.time.LocalDate
 import com.nongyu.appplus.timetable.data.weekOfTerm
 import com.nongyu.appplus.timetable.data.mondayOfWeek
-import com.nongyu.appplus.timetable.data.MOCK_COURSES
-import com.nongyu.appplus.timetable.data.MOCK_SCHEDULES
+import com.nongyu.appplus.timetable.data.TEST_COURSES
+import com.nongyu.appplus.timetable.data.TEST_SCHEDULES
 
 /**
  * 课表数据模型的单测（票 #12 口径）。
@@ -139,7 +139,7 @@ class CourseEntryTest {
 
     @Test
     fun `coursesInWeek 按周过滤`() {
-        val all = MOCK_COURSES
+        val all = TEST_COURSES
         val week1 = all.coursesInWeek(1)
         val week2 = all.coursesInWeek(2)
         // 单周课只在奇数周出现
@@ -153,7 +153,7 @@ class CourseEntryTest {
     @Test
     fun `短课在超过其周次后消失`() {
         val dataStructure = { week: Int ->
-            MOCK_COURSES.coursesInWeek(week).any { it.name == "数据结构" }
+            TEST_COURSES.coursesInWeek(week).any { it.name == "数据结构" }
         }
         assertTrue("第 1 周应有数据结构", dataStructure(1))
         assertTrue("第 8 周应有数据结构", dataStructure(8))
@@ -162,7 +162,7 @@ class CourseEntryTest {
 
     @Test
     fun `groupedByDay 总是返回 7 组且内部有序`() {
-        val grouped = MOCK_COURSES.groupedByDay()
+        val grouped = TEST_COURSES.groupedByDay()
         assertEquals(7, grouped.size)
         grouped.forEachIndexed { day, list ->
             val starts = list.map { it.startPeriod }
@@ -319,41 +319,41 @@ class CourseEntryTest {
     @Test
     fun `mock 数据覆盖四种周次形态`() {
         // 全周
-        assertTrue("缺少全周课", MOCK_COURSES.any { it.odd && it.even })
+        assertTrue("缺少全周课", TEST_COURSES.any { it.odd && it.even })
         // 单周
-        assertTrue("缺少单周课", MOCK_COURSES.any { it.odd && !it.even })
+        assertTrue("缺少单周课", TEST_COURSES.any { it.odd && !it.even })
         // 双周
-        assertTrue("缺少双周课", MOCK_COURSES.any { !it.odd && it.even })
+        assertTrue("缺少双周课", TEST_COURSES.any { !it.odd && it.even })
         // 短课
-        assertTrue("缺少短课", MOCK_COURSES.any { it.weeks.end < TOTAL_WEEKS })
+        assertTrue("缺少短课", TEST_COURSES.any { it.weeks.end < TOTAL_WEEKS })
         // weeksList 不规则周次
-        assertTrue("缺少 weeksList 用例", MOCK_COURSES.any { it.weeksList != null })
+        assertTrue("缺少 weeksList 用例", TEST_COURSES.any { it.weeksList != null })
         // 四节大课
-        assertTrue("缺少跨度 >= 4 的连堂课", MOCK_COURSES.any { it.spanRows >= 4 })
+        assertTrue("缺少跨度 >= 4 的连堂课", TEST_COURSES.any { it.spanRows >= 4 })
     }
 
     @Test
     fun `mock 数据本身合法且不重叠`() {
-        MOCK_COURSES.groupedByDay()
-        MOCK_COURSES.forEach {
+        TEST_COURSES.groupedByDay()
+        TEST_COURSES.forEach {
             assertTrue(it.startPeriod in 1..PERIOD_COUNT)
             assertTrue(it.endPeriod in it.startPeriod..PERIOD_COUNT)
             assertTrue(it.day in 0..6)
         }
         // id 唯一（详情卡与日程靠它关联）
-        assertEquals(MOCK_COURSES.size, MOCK_COURSES.map { it.id }.toSet().size)
+        assertEquals(TEST_COURSES.size, TEST_COURSES.map { it.id }.toSet().size)
     }
 
     @Test
     fun `mock 日程的空 weeksList 视为全周`() {
-        val s = MOCK_SCHEDULES[0]
+        val s = TEST_SCHEDULES[0]
         assertTrue(s.weeksList.isEmpty())
         (1..16).forEach { assertTrue("空 weeksList 应在第 $it 周都出现", s.occursIn(it)) }
     }
 
     @Test
     fun `schedulesInWeek 按周过滤日程`() {
-        val onlyWeek3 = MOCK_SCHEDULES + ScheduleEntry(
+        val onlyWeek3 = TEST_SCHEDULES + ScheduleEntry(
             id = "s-x", studentId = MOCK_STUDENT_ID, title = "只第三周", content = "",
             location = "", day = 0, startPeriod = 1, endPeriod = 1,
             weeksList = listOf(3),

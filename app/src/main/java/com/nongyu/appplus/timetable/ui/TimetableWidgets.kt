@@ -12,7 +12,7 @@ import android.widget.RemoteViews
 import com.nongyu.appplus.MainActivity
 import com.nongyu.appplus.R
 import com.nongyu.appplus.settings.data.SettingsStore
-import com.nongyu.appplus.timetable.data.MOCK_COURSES
+import com.nongyu.appplus.timetable.data.LocalCourseReader
 import com.nongyu.appplus.timetable.data.weekOfTerm
 import com.nongyu.appplus.timetable.logic.TimetableWidgetLogic
 import com.nongyu.appplus.timetable.logic.WEEKDAY_LABELS
@@ -82,7 +82,7 @@ class NextCourseWidgetProvider : AppWidgetProvider() {
         val now = LocalTime.now()
         val nowMinutes = now.hour * 60 + now.minute
         val next = TimetableWidgetLogic.selectNextCourse(
-            courses = MOCK_COURSES,
+            courses = LocalCourseReader.read(context),
             week = week,
             dayIndex = dayIndex,
             nowMinutes = nowMinutes,
@@ -109,7 +109,7 @@ class TodayTimetableWidgetProvider : AppWidgetProvider() {
         val week = weekOfTerm(today)
         val dayIndex = today.dayOfWeek.value - 1
         val dayLabel = WEEKDAY_LABELS.getOrNull(dayIndex) ?: ""
-        val items = TimetableWidgetLogic.selectTodayCourses(MOCK_COURSES, week, dayIndex)
+        val items = TimetableWidgetLogic.selectTodayCourses(LocalCourseReader.read(context), week, dayIndex)
         val launchPi = TimetableWidgetHost.launchAppPendingIntent(context)
         val lineIds = intArrayOf(
             R.id.tv_today_line_1,
@@ -157,7 +157,7 @@ class FullTimetableWidgetProvider : AppWidgetProvider() {
         val week = weekOfTerm(today)
         val includeWeekends = SettingsStore(context).read().showWeekends
         val summaries = TimetableWidgetLogic.summarizeWeekByDay(
-            courses = MOCK_COURSES,
+            courses = LocalCourseReader.read(context),
             week = week,
             includeWeekends = includeWeekends,
         )

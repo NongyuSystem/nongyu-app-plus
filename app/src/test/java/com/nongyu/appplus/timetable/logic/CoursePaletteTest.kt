@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.nongyu.appplus.timetable.data.MOCK_COURSES
+import com.nongyu.appplus.timetable.data.TEST_COURSES
 
 /**
  * 课程配色单测。
@@ -56,7 +56,7 @@ class CoursePaletteTest {
 
     @Test
     fun `同屏课程必然分到不同色槽`() {
-        val names = MOCK_COURSES.map { it.name }
+        val names = TEST_COURSES.map { it.name }
         val slots = CoursePalette.assignHueSlots(names)
         assertEquals(names.distinct().size, slots.size)
         assertEquals(
@@ -75,7 +75,7 @@ class CoursePaletteTest {
 
     @Test
     fun `分配结果与传入顺序无关`() {
-        val names = MOCK_COURSES.map { it.name }
+        val names = TEST_COURSES.map { it.name }
         val a = CoursePalette.assignHueSlots(names)
         val b = CoursePalette.assignHueSlots(names.reversed())
         val c = CoursePalette.assignHueSlots(names.shuffled(java.util.Random(42)))

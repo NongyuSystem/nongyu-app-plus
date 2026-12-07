@@ -2,9 +2,11 @@ package com.nongyu.appplus.shell.bar
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
-import com.nongyu.appplus.timetable.data.MOCK_COURSES
+import com.nongyu.appplus.timetable.data.LocalCourseReader
 import com.nongyu.appplus.timetable.model.CourseEntry
 import com.nongyu.appplus.timetable.ui.CourseDetailContent
 import com.nongyu.appplus.timetable.ui.weeksLabelOf
@@ -73,6 +75,15 @@ fun DetailCardContent(
     onDragEnd: () -> Unit,
     onMeasureHeights: (briefDp: Dp?, fullDp: Dp?) -> Unit = { _, _ -> },
 ) {
+    // 其他时段：从**真实本地课表**里找同名课的其他节次。
+    // 早先用 MOCK_COURSES（假数据），按契约纪律（AGENTS.md）已改为读真实缓存。
+    // 只读本地缓存、不发网络：详情卡打开时不该因取数而卡顿。
+    val appContext = LocalContext.current.applicationContext
+    val otherSlots = remember(course.id) {
+        LocalCourseReader.read(appContext)
+            .filter { it.name == course.name && it.id != course.id }
+    }
+
     CourseDetailContent(
         course = course,
         uiScale = uiScale,
@@ -86,7 +97,7 @@ fun DetailCardContent(
             onDelete()
             onCollapse()
         },
-        otherSlots = MOCK_COURSES.filter { it.name == course.name && it.id != course.id },
+        otherSlots = otherSlots,
         onDismiss = onDismiss,
         location = location,
         teacher = teacher,

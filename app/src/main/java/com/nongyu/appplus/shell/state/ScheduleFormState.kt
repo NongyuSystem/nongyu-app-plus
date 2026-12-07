@@ -27,8 +27,7 @@ object CurrentSchedulesHolder {
  * - [adding] 非 null 即导航栏原地变形为表单卡，值 = `(day, startPeriod, week)`。
  *   工具条入口用「今天 + 第 1 节」，空白格 / 时间条入口用被点的那格。
  * - [detailId] 日程明细卡正在展示的日程 id；点日程卡打开、点卡外任意位置退出（开/关两态）。
- * - [addedSchedules] 点空白格添加的日程（#18 第 6 项）。本期内存态、不持久化
- *   （与 `MOCK_COURSES` 口径一致）。
+ * - [addedSchedules] 点空白格添加的日程（#18 第 6 项）。本期内存态、不持久化。
  * - [dragDp] 表单横杠下拉累计位移（dp，正 = 向下），松手超阈值即关表单。
  */
 class ScheduleFormState {

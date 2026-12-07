@@ -52,6 +52,6 @@ class TermStartHolderTest {
         TermStartHolder.initialize(LocalDate.of(2026, 11, 1)) // 周日
         assertEquals(LocalDate.of(2026, 10, 26), TermStartHolder.current)
         TermStartHolder.reset()
-        assertEquals(MOCK_TERM_START, TermStartHolder.current)
+        assertEquals(DEFAULT_TERM_START, TermStartHolder.current)
     }
 }

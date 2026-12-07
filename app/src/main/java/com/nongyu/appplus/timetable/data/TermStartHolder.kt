@@ -22,7 +22,7 @@ import java.time.LocalDate
  * 启动时经 [initialize] 灌入；设置页改日期时经 [setTermStart] 写回并自动落盘。
  */
 object TermStartHolder {
-    private val _termStart = mutableStateOf(MOCK_TERM_START)
+    private val _termStart = mutableStateOf(DEFAULT_TERM_START)
 
     /** 当前学期首日（Compose 可观察）。 */
     val termStart: State<LocalDate> get() = _termStart
@@ -47,6 +47,6 @@ object TermStartHolder {
 
     /** 恢复默认（测试用）。 */
     internal fun reset() {
-        _termStart.value = MOCK_TERM_START
+        _termStart.value = DEFAULT_TERM_START
     }
 }
