@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nongyu.appplus.design.NongyuTheme
 import java.time.LocalDateTime
-import com.nongyu.appplus.timetable.model.MOCK_STUDENT_ID
 import com.nongyu.appplus.timetable.model.PERIOD_COUNT
 import com.nongyu.appplus.timetable.logic.WEEKDAY_LABELS
 import com.nongyu.appplus.timetable.model.ScheduleEntry
@@ -254,7 +253,6 @@ fun ScheduleFormContent(
                     onSave(
                         ScheduleEntry(
                             id = "sched-${System.currentTimeMillis()}",
-                            studentId = MOCK_STUDENT_ID,
                             title = title.ifBlank { "新日程" },
                             content = content,
                             location = location,

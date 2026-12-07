@@ -354,7 +354,7 @@ class CourseEntryTest {
     @Test
     fun `schedulesInWeek 按周过滤日程`() {
         val onlyWeek3 = TEST_SCHEDULES + ScheduleEntry(
-            id = "s-x", studentId = MOCK_STUDENT_ID, title = "只第三周", content = "",
+            id = "s-x", title = "只第三周", content = "",
             location = "", day = 0, startPeriod = 1, endPeriod = 1,
             weeksList = listOf(3),
             createdAt = "", updatedAt = "",

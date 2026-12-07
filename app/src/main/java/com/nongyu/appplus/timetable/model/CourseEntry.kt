@@ -97,14 +97,11 @@ data class CourseEntry(
  * 与 [CourseEntry] **完全分开、不复用**（旧农屿语义）：
  * 课程来自教务、日程是用户自建，两者的生命周期与字段都不该混。
  *
- * @param studentId 学生标识。本期是纯 mock、没有登录态，填 [MOCK_STUDENT_ID]；
- *   真接登录后由外部注入。
  * @param weeksList 出现在哪些周；空列表视为全周（旧农屿语义）。
  * @param colorIndex 色板下标；`null` 表示走默认配色。本期不启用，留给日程自选颜色。
  */
 data class ScheduleEntry(
     val id: String,
-    val studentId: String,
     val title: String,
     val content: String,
     val location: String,
@@ -129,9 +126,6 @@ data class ScheduleEntry(
     fun occursIn(week: Int): Boolean =
         if (weeksList.isEmpty()) true else week in weeksList
 }
-
-/** mock 期的学生标识占位（真接登录后由外部注入）。 */
-const val MOCK_STUDENT_ID: String = "mock-student"
 
 /**
  * 按周过滤课表：只留下第 [week] 周要显示的条目。

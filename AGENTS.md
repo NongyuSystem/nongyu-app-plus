@@ -69,7 +69,10 @@ Windows 下用 `gradlew.bat`。详细版本约束与踩坑见 `README.md`（尤�
 2. **新版不能有任何残留**：改完后旧字段、旧 DTO、旧常量、旧注释里的过时口径必须删干净，
    不留「暂时保留」「将来可能用」的死代码。
 3. **不写 mock 兜底**：生产路径不得用假数据顶上（假的课程、假地址、假头像）。
-   mock 只能存在于 `src/debug/` 源集或 `src/test/`，**`src/main/` 里出现 mock 即为违规**。
+   - **`src/main/` 出现 mock 即为违规**（含 `MOCK_*` 常量、假业务样本、占位假值）。
+   - `src/debug/` 与 `src/test/` **允许**有 mock：前者只进 debug 包，后者不进 APK。
+   - `main` 只允许「可空注入槽」形态：持有 `var x: T? = null`，真值由 `src/debug` 注入，
+     release 恒为 null（如 `DemoProfileHolder` / `MapDataSourceHolder`）。
 4. **不多向兼容**：不为「后端可能的多种形状」写联合解析器。
    契约是哪种形状就只认哪种（例：`{data}` 就只认 `data`，不做 `items`/裸数组兜底）。
 

@@ -1,7 +1,6 @@
 package com.nongyu.appplus.timetable.data
 
 import com.nongyu.appplus.timetable.model.CourseEntry
-import com.nongyu.appplus.timetable.model.MOCK_STUDENT_ID
 import com.nongyu.appplus.timetable.model.ScheduleEntry
 import com.nongyu.appplus.timetable.model.WeekRange
 
@@ -98,7 +97,6 @@ val TEST_COURSES: List<CourseEntry> = listOf(
 val TEST_SCHEDULES: List<ScheduleEntry> = listOf(
     ScheduleEntry(
         id = "s-1",
-        studentId = MOCK_STUDENT_ID,
         title = "社团例会",
         content = "每周三晚例会",
         location = "学生活动中心 201",
