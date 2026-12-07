@@ -104,12 +104,14 @@ class AdminAboutRepositoryTest {
     // ---------- 荣誉 ----------
 
     @Test
-    fun `荣誉列表走用户端 about honors`() = runTest {
-        enqueue("""{"items":[{"id":1,"title":"优秀","issuer":"学校"}]}""")
+    fun `荣誉列表走管理端端点并能读到 sortOrder`() = runTest {
+        enqueue("""{"items":[{"id":1,"title":"优秀","issuer":"学校","sortOrder":7}]}""")
         val r = repo.honors()
-        assertEquals(1, (r as AdminResult.Success).data.size)
-        // 关键：不是 /admin/about/honors
-        assertEquals("/about/honors", server.takeRequest().path)
+        val list = (r as AdminResult.Success).data
+        assertEquals(1, list.size)
+        // 关键：管理端端点会下发 sortOrder，编辑器靠它「读原值再写回」
+        assertEquals(7, list[0].sortOrder)
+        assertEquals("/admin/about/honors", server.takeRequest().path)
     }
 
     @Test
@@ -125,8 +127,17 @@ class AdminAboutRepositoryTest {
     }
 
     @Test
-    fun `修改荣誉能带回 sortOrder 不丢排序`() = runTest {
-        enqueue("""{"ok":true,"id":1}""")
+    fun `修改荣誉不带 sortOrder 时请求体里没有该字段`() = runTest {
+        enqueue("""{"ok":true,"id":1,"sortOrder":7}""")
+        // sortOrder = null（默认）→ 不该出现在 JSON，后端据此保留原值
+        repo.updateHonor(1, AdminHonorRequest(title = "改"))
+        val sent = server.takeRequest().body.readUtf8()
+        assertTrue("未传时不应出现 sortOrder：$sent", !sent.contains("sortOrder"))
+    }
+
+    @Test
+    fun `修改荣誉带回 sortOrder 不丢排序`() = runTest {
+        enqueue("""{"ok":true,"id":1,"sortOrder":7}""")
         repo.updateHonor(1, AdminHonorRequest(title = "改", sortOrder = 7))
         val sent = server.takeRequest().body.readUtf8()
         assertTrue("应含 sortOrder：7：$sent", sent.contains("\"sortOrder\":7"))
@@ -153,11 +164,13 @@ class AdminAboutRepositoryTest {
     // ---------- 人员 ----------
 
     @Test
-    fun `人员列表走用户端 about contributors`() = runTest {
-        enqueue("""{"items":[{"id":2,"group":"iot","name":"张三","role":"开发"}]}""")
+    fun `人员列表走管理端端点并能读到 sortOrder`() = runTest {
+        enqueue("""{"items":[{"id":2,"group":"iot","name":"张三","role":"开发","sortOrder":3}]}""")
         val r = repo.contributors()
-        assertEquals("张三", (r as AdminResult.Success).data[0].name)
-        assertEquals("/about/contributors", server.takeRequest().path)
+        val list = (r as AdminResult.Success).data
+        assertEquals("张三", list[0].name)
+        assertEquals(3, list[0].sortOrder)
+        assertEquals("/admin/about/contributors", server.takeRequest().path)
     }
 
     @Test
