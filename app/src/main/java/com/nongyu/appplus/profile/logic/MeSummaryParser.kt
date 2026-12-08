@@ -3,6 +3,7 @@ package com.nongyu.appplus.profile.logic
 import com.nongyu.appplus.profile.model.CreditRatio
 import com.nongyu.appplus.profile.model.ReportCardSummary
 import com.nongyu.appplus.profile.model.ScoreItem
+import com.nongyu.appplus.profile.model.ScoreRank
 import com.nongyu.appplus.profile.model.ScoreSummary
 import com.nongyu.appplus.profile.model.SecondClassCreditSummary
 import kotlinx.serialization.json.JsonArray
@@ -118,6 +119,52 @@ object MeSummaryParser {
             schoolPeopleNum = int("schoolPeopleNum"),
             fetchedAt = fetchedAt,
         )
+    }
+
+    /**
+     * 解析加权排名 payload（schema `rank*.json`：payload 是单对象）。
+     *
+     * 三页上游列名不同，但**回传后的统一形状**是这三个字段
+     * （weightedScore / majorRank / totalStudents / studentNo），
+     * 所以解析只认这套键，与页面列名无关。
+     *
+     * @return null 表示 payload 不是对象
+     */
+    fun parseRank(
+        payload: JsonElement?,
+        fetchedAt: String?,
+    ): ScoreRank? {
+        val obj = payload as? JsonObject ?: return null
+        return ScoreRank(
+            weightedScore = obj.text("weightedScore"),
+            majorRank = obj.text("majorRank"),
+            totalStudents = obj.text("totalStudents"),
+            studentNo = obj.text("studentNo"),
+            fetchedAt = fetchedAt,
+        )
+    }
+
+    /**
+     * 解析成绩条目数组（成绩单 / 有效学分等 `shapeArray` 的 dataType）。
+     *
+     * 与 [parseScores] 的区别：这里只取数组本身，不包 [ScoreSummary]。
+     * 形状不符返回空列表（不抛异常、不造假数据）。
+     */
+    fun parseScoreItems(payload: JsonElement?): List<ScoreItem> {
+        val arr = payload as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val name = o.text("courseName") ?: return@mapNotNull null
+            val score = o.text("score") ?: return@mapNotNull null
+            ScoreItem(
+                courseName = name,
+                score = score,
+                credit = o.text("credit"),
+                gradePoint = o.text("gradePoint"),
+                term = o.text("term"),
+                courseType = o.text("courseType"),
+            )
+        }
     }
 
     /** 读字符串字段；空串当作无值。 */

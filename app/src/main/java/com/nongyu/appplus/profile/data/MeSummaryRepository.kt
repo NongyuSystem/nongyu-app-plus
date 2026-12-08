@@ -10,8 +10,11 @@ import com.nongyu.appplus.net.model.CacheDataType
 import com.nongyu.appplus.net.model.CacheResult
 import com.nongyu.appplus.net.model.SecondClassDataType
 import com.nongyu.appplus.profile.logic.MeSummaryParser
+import com.nongyu.appplus.profile.logic.PersonalScoreParser
+import com.nongyu.appplus.profile.logic.RankHtmlParser
 import com.nongyu.appplus.profile.logic.ScoreHtmlParser
 import com.nongyu.appplus.profile.model.ScoreItem
+import com.nongyu.appplus.profile.model.ScoreRank
 import com.nongyu.appplus.profile.model.ScoreSummary
 import com.nongyu.appplus.profile.model.ReportCardSummary
 import com.nongyu.appplus.profile.model.SecondClassCreditSummary
@@ -25,6 +28,7 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 
@@ -54,6 +58,12 @@ class MeSummaryRepository(
 ) {
     /** 内存中已抓到的成绩，避免同一会话重复走 miss→抓取链路。 */
     private var fetchedScores: ScoreSummary? = null
+
+    /** 已抓到的三种排名（按 dataType 分槽，互不干扰）。 */
+    private val rankCache = HashMap<CacheDataType, ScoreRank>()
+
+    /** 已抓到的个人成绩单条目。 */
+    private var personalCache: List<ScoreItem>? = null
 
     /**
      * 成绩：读缓存；未命中则照配方抓取 + 回传。
@@ -136,6 +146,132 @@ class MeSummaryRepository(
     }.toString()
 
     /**
+     * 加权排名：读缓存 → miss 时照配方抓页面 → 解析 → 回传。
+     *
+     * 三种排名（有效必修 / 全部成绩 / 初修必修）共用这一条链路，
+     * 差别全在 [dataType] 对应的后端配方与列名（见 [RankHtmlParser]）。
+     *
+     * @return null 表示无缓存且抓取失败；UI 显示「暂无」。
+     */
+    suspend fun rank(dataType: CacheDataType): ScoreRank? {
+        if (dataType !in RANK_TYPES) return null
+        rankCache[dataType]?.let { return it }
+
+        val r = runCatching { cacheApi.get(dataType.wireValue) }.getOrNull() ?: return null
+        if (!r.isSuccessful) return null
+        val body = r.body() ?: return null
+
+        return when (val result = body.discriminate()) {
+            is CacheResult.Hit -> {
+                val rank = MeSummaryParser.parseRank(result.envelope.payload, result.envelope.fetchedAt)
+                if (rank != null) rankCache[dataType] = rank
+                rank
+            }
+
+            is CacheResult.Miss -> fetchRankByRecipe(dataType, result)
+        }
+    }
+
+    /** 照配方抓排名页 → 解析 → 回传。 */
+    private suspend fun fetchRankByRecipe(
+        dataType: CacheDataType,
+        miss: CacheResult.Miss,
+    ): ScoreRank? {
+        if (miss.isServerFault() || !miss.hasRecipe() || miss.needsWebVpnLogin()) return null
+
+        val parsed = runCatching {
+            withContext(Dispatchers.IO) {
+                val html = RecipeFetcher.fetch(
+                    address = miss.address,
+                    method = miss.method,
+                    cookies = miss.cookies.mapNotNull { c ->
+                        val name = c.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        RecipeFetcher.CookiePair(name, c.value.orEmpty())
+                    },
+                )
+                RankHtmlParser.parse(html)
+            }
+        }.getOrNull() ?: return null
+
+        val rank = parsed.rank ?: return null
+        runCatching {
+            cacheApi.submit(
+                dataType.wireValue,
+                buildRankPayload(rank).toRequestBody("application/json".toMediaType()),
+            )
+        }
+        rankCache[dataType] = rank
+        return rank
+    }
+
+    /**
+     * 个人成绩单：读缓存 → miss 时抓页面 → 一行 12 格拆两条 → 回传。
+     *
+     * 与 [scores] 的差别：这一页没有学年学期列（成绩单是学籍级快照），
+     * 且一行的左右两栏各是一条记录。
+     */
+    suspend fun personalScores(): List<ScoreItem> {
+        personalCache?.let { return it }
+
+        val r = runCatching { cacheApi.get(CacheDataType.SCORE_PERSONAL.wireValue) }.getOrNull()
+            ?: return emptyList()
+        if (!r.isSuccessful) return emptyList()
+        val body = r.body() ?: return emptyList()
+
+        return when (val result = body.discriminate()) {
+            is CacheResult.Hit -> {
+                val items = MeSummaryParser.parseScoreItems(result.envelope.payload)
+                personalCache = items
+                items
+            }
+
+            is CacheResult.Miss -> fetchPersonalByRecipe(result)
+        }
+    }
+
+    /** 照配方抓成绩单页 → 两栏拆条 → 回传。 */
+    private suspend fun fetchPersonalByRecipe(miss: CacheResult.Miss): List<ScoreItem> {
+        if (miss.isServerFault() || !miss.hasRecipe() || miss.needsWebVpnLogin()) return emptyList()
+
+        val parsed = runCatching {
+            withContext(Dispatchers.IO) {
+                val html = RecipeFetcher.fetch(
+                    address = miss.address,
+                    method = miss.method,
+                    cookies = miss.cookies.mapNotNull { c ->
+                        val name = c.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        RecipeFetcher.CookiePair(name, c.value.orEmpty())
+                    },
+                )
+                PersonalScoreParser.parse(html)
+            }
+        }.getOrNull() ?: return emptyList()
+
+        if (!parsed.looksLikeTranscript || parsed.items.isEmpty()) return emptyList()
+
+        runCatching {
+            cacheApi.submit(
+                CacheDataType.SCORE_PERSONAL.wireValue,
+                buildScorePayload(parsed.items).toRequestBody("application/json".toMediaType()),
+            )
+        }
+        personalCache = parsed.items
+        return parsed.items
+    }
+
+    /** 拼排名回传体（schema/rank*.json：payload 单对象）。 */
+    private fun buildRankPayload(rank: ScoreRank): String = buildJsonObject {
+        put("schemaVersion", 1)
+        put("success", true)
+        putJsonObject("payload") {
+            rank.weightedScore?.let { put("weightedScore", it) }
+            rank.majorRank?.let { put("majorRank", it) }
+            rank.totalStudents?.let { put("totalStudents", it) }
+            rank.studentNo?.let { put("studentNo", it) }
+        }
+    }.toString()
+
+    /**
      * 二课学分：三级回落（照课表形态，协议不同）。
      *
      * ```
@@ -183,6 +319,19 @@ class MeSummaryRepository(
     }
 
     companion object {
+        /**
+         * 三个排名 dataType。
+         *
+         * `rank` 是既有类型（有效必修），另外两个是 2026-12-08 新增的扩展范围。
+         * [rank] 只接受这三个，其它 dataType 直接返回 null——
+         * 避免调用方误把 `score` 之类传进来当成排名。
+         */
+        val RANK_TYPES: Set<CacheDataType> = setOf(
+            CacheDataType.RANK,
+            CacheDataType.RANK_ALL,
+            CacheDataType.RANK_FIRST_REQUIRED,
+        )
+
         fun from(context: Context): MeSummaryRepository = MeSummaryRepository(
             cacheApi = NetHolder.cache(context),
             secondClassApi = NetHolder.secondClass(context),
