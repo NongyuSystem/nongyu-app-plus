@@ -1,6 +1,7 @@
 package com.nongyu.appplus.profile.logic
 
 import com.nongyu.appplus.profile.model.CreditRatio
+import com.nongyu.appplus.profile.model.InnovationScore
 import com.nongyu.appplus.profile.model.ReportCardSummary
 import com.nongyu.appplus.profile.model.ScoreItem
 import com.nongyu.appplus.profile.model.ScoreRank
@@ -163,6 +164,26 @@ object MeSummaryParser {
                 gradePoint = o.text("gradePoint"),
                 term = o.text("term"),
                 courseType = o.text("courseType"),
+            )
+        }
+    }
+
+    /**
+     * 解析创新创业折算数组（`scoreInnovation` 的 payload）。
+     *
+     * **判行只看 `courseName`**：实测本账号 `point`/`score` 都为空（尚未折算），
+     * 若要求成绩非空会把整页丢光。
+     */
+    fun parseInnovation(payload: JsonElement?): List<InnovationScore> {
+        val arr = payload as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val name = o.text("courseName") ?: return@mapNotNull null
+            InnovationScore(
+                courseName = name,
+                point = o.text("point"),
+                score = o.text("score"),
+                level = o.text("level"),
             )
         }
     }

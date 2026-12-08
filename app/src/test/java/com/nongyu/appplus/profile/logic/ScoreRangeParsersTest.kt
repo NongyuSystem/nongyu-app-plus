@@ -129,4 +129,26 @@ class ScoreRangeParsersTest {
         assertFalse(r.looksLikeTranscript)
         assertTrue(r.items.isEmpty())
     }
+
+    // ── InnovationScoreParser：分值/成绩为空也要保留行 ───────────────
+
+    @Test
+    fun `创新创业折算分值为空时仍保留记录`() {
+        val html = res("score_innovation_real.html")
+        val r = InnovationScoreParser.parse(html)
+        assertTrue(r.looksLikeInnovationPage)
+        // 实测本账号分值与成绩都空，但这一行必须留下，否则整页空白
+        assertEquals(1, r.items.size)
+        assertEquals("创新创业实践", r.items[0].courseName)
+        assertEquals(null, r.items[0].point)
+        assertEquals(null, r.items[0].score)
+        assertEquals("本科", r.items[0].level)
+    }
+
+    @Test
+    fun `非创新创业页返回looksLikeInnovationPage为false`() {
+        val r = InnovationScoreParser.parse("<html><body>请登录</body></html>")
+        assertFalse(r.looksLikeInnovationPage)
+        assertTrue(r.items.isEmpty())
+    }
 }

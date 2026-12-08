@@ -29,6 +29,23 @@ data class ScoreSummary(
 )
 
 /**
+ * 一条创新创业折算成绩（`shsj_cj.asp`）。
+ *
+ * 实测（2026-12-08）本账号 [point]/[score] 均为空——尚未折算。
+ * 因此这两个字段可空，且**不为空才展示**。
+ */
+data class InnovationScore(
+    /** 课程名称（如「创新创业实践」）。判行的唯一依据。 */
+    val courseName: String,
+    /** 分值（折算前）。 */
+    val point: String? = null,
+    /** 折算后的成绩。 */
+    val score: String? = null,
+    /** 培养层次（本科 / 专科）。 */
+    val level: String? = null,
+)
+
+/**
  * 一条加权排名（教务三个排名页共用一个模型）。
  *
  * 三页字段虽有差异，但**展示只需要三个数**：加权成绩、专业排名、学号。

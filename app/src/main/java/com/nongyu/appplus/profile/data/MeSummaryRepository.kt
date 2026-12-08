@@ -9,10 +9,12 @@ import com.nongyu.appplus.net.core.RecipeFetcher
 import com.nongyu.appplus.net.model.CacheDataType
 import com.nongyu.appplus.net.model.CacheResult
 import com.nongyu.appplus.net.model.SecondClassDataType
+import com.nongyu.appplus.profile.logic.InnovationScoreParser
 import com.nongyu.appplus.profile.logic.MeSummaryParser
 import com.nongyu.appplus.profile.logic.PersonalScoreParser
 import com.nongyu.appplus.profile.logic.RankHtmlParser
 import com.nongyu.appplus.profile.logic.ScoreHtmlParser
+import com.nongyu.appplus.profile.model.InnovationScore
 import com.nongyu.appplus.profile.model.ScoreItem
 import com.nongyu.appplus.profile.model.ScoreRank
 import com.nongyu.appplus.profile.model.ScoreSummary
@@ -64,6 +66,12 @@ class MeSummaryRepository(
 
     /** 已抓到的个人成绩单条目。 */
     private var personalCache: List<ScoreItem>? = null
+
+    /** 已抓到的课程明细（score / scoreValidCredit 各一个槽）。 */
+    private val courseCache = HashMap<CacheDataType, ScoreSummary>()
+
+    /** 已抓到的创新创业折算记录（实测本账号分值为空，但仍要缓存结果）。 */
+    private var innovationCache: List<InnovationScore>? = null
 
     /**
      * 成绩：读缓存；未命中则照配方抓取 + 回传。
@@ -205,6 +213,140 @@ class MeSummaryRepository(
     }
 
     /**
+     * 课程明细类 dataType（成绩表头都是同一种 18 列结构）。
+     *
+     * `score` / `scoreValidCredit` 两页**表头完全一致**（实测 2026-12-08），
+     * 差别只在数据（后者只含「有效=是」的课程，25 门 vs 24 门），
+     * 所以共用一个解析器 [ScoreHtmlParser]。
+     *
+     * `scoreInnovation`（创新创业折算）是 14 列的另一张表，
+     * 不属于这个集合。
+     */
+    suspend fun courseDetails(dataType: CacheDataType): ScoreSummary? {
+        if (dataType !in COURSE_DETAIL_TYPES) return null
+        courseCache[dataType]?.let { return it }
+
+        val r = runCatching { cacheApi.get(dataType.wireValue) }.getOrNull() ?: return null
+        if (!r.isSuccessful) return null
+        val body = r.body() ?: return null
+
+        return when (val result = body.discriminate()) {
+            is CacheResult.Hit -> {
+                val summary = MeSummaryParser.parseScores(result.envelope.payload, result.envelope.fetchedAt)
+                if (summary != null) courseCache[dataType] = summary
+                summary
+            }
+
+            is CacheResult.Miss -> fetchCourseByRecipe(dataType, result)
+        }
+    }
+
+    /** 照配方抓课程成绩页 → 解析 → 回传。 */
+    private suspend fun fetchCourseByRecipe(
+        dataType: CacheDataType,
+        miss: CacheResult.Miss,
+    ): ScoreSummary? {
+        if (miss.isServerFault() || !miss.hasRecipe() || miss.needsWebVpnLogin()) return null
+
+        val parsed = runCatching {
+            withContext(Dispatchers.IO) {
+                val html = RecipeFetcher.fetch(
+                    address = miss.address,
+                    method = miss.method,
+                    cookies = miss.cookies.mapNotNull { c ->
+                        val name = c.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        RecipeFetcher.CookiePair(name, c.value.orEmpty())
+                    },
+                )
+                ScoreHtmlParser.parse(html)
+            }
+        }.getOrNull() ?: return null
+
+        if (!parsed.looksLikeScorePage || parsed.items.isEmpty()) return null
+
+        runCatching {
+            cacheApi.submit(
+                dataType.wireValue,
+                buildScorePayload(parsed.items).toRequestBody("application/json".toMediaType()),
+            )
+        }
+        val summary = ScoreSummary(items = parsed.items, total = parsed.items.size)
+        courseCache[dataType] = summary
+        return summary
+    }
+
+    /**
+     * 创新创业折算成绩：读缓存 → miss 时抓 `shsj_cj.asp` → 解析 → 回传。
+     *
+     * 与课程明细不同：这一页没有学分/绩点/学期，核心是「课程名称 + 分值」，
+     * 且实测本账号分值与成绩都为空（尚未折算），所以不进 [COURSE_DETAIL_TYPES]。
+     */
+    suspend fun innovationScores(): List<InnovationScore> {
+        innovationCache?.let { return it }
+
+        val r = runCatching { cacheApi.get(CacheDataType.SCORE_INNOVATION.wireValue) }.getOrNull()
+            ?: return emptyList()
+        if (!r.isSuccessful) return emptyList()
+        val body = r.body() ?: return emptyList()
+
+        return when (val result = body.discriminate()) {
+            is CacheResult.Hit -> {
+                val items = MeSummaryParser.parseInnovation(result.envelope.payload)
+                innovationCache = items
+                items
+            }
+
+            is CacheResult.Miss -> fetchInnovationByRecipe(result)
+        }
+    }
+
+    /** 照配方抓创新创业折算页 → 解析 → 回传。 */
+    private suspend fun fetchInnovationByRecipe(miss: CacheResult.Miss): List<InnovationScore> {
+        if (miss.isServerFault() || !miss.hasRecipe() || miss.needsWebVpnLogin()) return emptyList()
+
+        val parsed = runCatching {
+            withContext(Dispatchers.IO) {
+                val html = RecipeFetcher.fetch(
+                    address = miss.address,
+                    method = miss.method,
+                    cookies = miss.cookies.mapNotNull { c ->
+                        val name = c.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        RecipeFetcher.CookiePair(name, c.value.orEmpty())
+                    },
+                )
+                InnovationScoreParser.parse(html)
+            }
+        }.getOrNull() ?: return emptyList()
+
+        if (!parsed.looksLikeInnovationPage || parsed.items.isEmpty()) return emptyList()
+
+        runCatching {
+            cacheApi.submit(
+                CacheDataType.SCORE_INNOVATION.wireValue,
+                buildInnovationPayload(parsed.items).toRequestBody("application/json".toMediaType()),
+            )
+        }
+        innovationCache = parsed.items
+        return parsed.items
+    }
+
+    /** 拼创新创业折算回传体（payload 数组，courseName 必填）。 */
+    private fun buildInnovationPayload(items: List<InnovationScore>): String = buildJsonObject {
+        put("schemaVersion", 1)
+        put("success", true)
+        putJsonArray("payload") {
+            for (item in items) {
+                addJsonObject {
+                    put("courseName", item.courseName)
+                    item.point?.let { put("point", it) }
+                    item.score?.let { put("score", it) }
+                    item.level?.let { put("level", it) }
+                }
+            }
+        }
+    }.toString()
+
+    /**
      * 个人成绩单：读缓存 → miss 时抓页面 → 一行 12 格拆两条 → 回传。
      *
      * 与 [scores] 的差别：这一页没有学年学期列（成绩单是学籍级快照），
@@ -330,6 +472,17 @@ class MeSummaryRepository(
             CacheDataType.RANK,
             CacheDataType.RANK_ALL,
             CacheDataType.RANK_FIRST_REQUIRED,
+        )
+
+        /**
+         * 共用 18 列课程明细结构的 dataType。
+         *
+         * 实测两页表头逐字相同（序/姓名/班级/年级/课程/教师/课程性质/学分/记分/学期/
+         * 成绩/绩点/成绩来源/有效/开课课程性质/综测课程性质/来源校区/成绩说明）。
+         */
+        val COURSE_DETAIL_TYPES: Set<CacheDataType> = setOf(
+            CacheDataType.SCORE,
+            CacheDataType.SCORE_VALID_CREDIT,
         )
 
         fun from(context: Context): MeSummaryRepository = MeSummaryRepository(
