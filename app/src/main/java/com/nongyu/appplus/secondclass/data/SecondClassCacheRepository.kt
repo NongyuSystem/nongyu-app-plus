@@ -80,19 +80,30 @@ class SecondClassCacheRepository(
             )
         }
 
-        // 自愿回传：失败不影响本次展示（数据已在手上）
-        runCatching { submit(dataType, raw) }
+        // 从上游响应里剥出业务对象（`content`），它就是要展示的 payload。
+        val payload = runCatching { payloadOf(raw) }.getOrNull()
+            ?: return@withContext Loaded.Miss("二课响应缺少业务数据")
 
-        Loaded.Hit(payload = null, fetchedAt = null).let {
-            // 回传后重新读一次缓存拿标准化信封，拿不到就把原始 JSON 交上去
-            val reread = runCatching { api.get(dataType) }.getOrNull()
-            val rb = reread?.body()
-            if (reread?.isSuccessful == true && rb != null && !rb.isMiss()) {
-                Loaded.Hit(rb.payload, rb.fetchedAt)
-            } else {
-                Loaded.Hit(kotlinx.serialization.json.Json.parseToJsonElement(raw), null)
-            }
-        }
+        // 自愿回传：失败不影响本次展示（数据已在手上）
+        runCatching { submit(dataType, payload) }
+
+        // 直接用刚取到的数据，**不重读缓存**——
+        // 刚拿到的一定是最新的，多读一次既慢又可能读到旧副本。
+        Loaded.Hit(payload = payload, fetchedAt = null)
+    }
+
+    /**
+     * 从二课上游响应里取出业务对象。
+     *
+     * 上游形状是 `{"code":"0","message":"成功","content":{...}}`，
+     * 业务数据在 `content`；后端 schema 要的 payload 就是 `content` 本身。
+     */
+    private fun payloadOf(rawJson: String): kotlinx.serialization.json.JsonElement {
+        val obj = kotlinx.serialization.json.Json.parseToJsonElement(rawJson)
+            as? kotlinx.serialization.json.JsonObject ?: error("二课响应不是对象")
+        val code = (obj["code"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        if (code != null && code != "0") error("二课返回错误码 $code")
+        return obj["content"] ?: error("二课响应缺少 content")
     }
 
     /** 照配方 POST 取数，返回原始 JSON 文本。 */
@@ -114,25 +125,33 @@ class SecondClassCacheRepository(
         )
     }
 
-    /** 自愿回传（形状见后端 `cacheSubmitHandler`：`{payload, schemaVersion}`）。 */
-    private suspend fun submit(dataType: SecondClassDataType, rawJson: String) {
-        // 后端要 `{payload, schemaVersion}`；若上游已是该形状则原样回传，
-        // 否则把上游 JSON 包成 payload。
-        val wrapped = runCatching {
-            val el = kotlinx.serialization.json.Json.parseToJsonElement(rawJson)
-            val obj = el as? kotlinx.serialization.json.JsonObject
-            if (obj != null && obj.containsKey("payload")) {
-                rawJson
-            } else {
-                buildString {
-                    append("{\"schemaVersion\":1,\"payload\":")
-                    append(rawJson)
-                    append("}")
-                }
-            }
-        }.getOrElse { return }
-
-        api.submit(dataType.wireValue, wrapped.toRequestBody("application/json".toMediaType()))
+    /**
+     * 自愿回传（形状见后端 `cacheSubmitHandler`：`{payload, schemaVersion}`）。
+     *
+     * ## 必须剥掉上游外壳
+     * 二课平台返回 `{"code":"0","message":"成功","content":{...}}`，
+     * 而后端 schema 要求 `payload` **直接是业务对象**（`{unitName,totalHours,...}`）。
+     * 把整个上游响应当 payload 会多包一层 `content`，后端能存但客户端读出来解析不出字段
+     * （2026-12-08 实测踩过：UI 一直空白）。
+     *
+     * 所以这里取 `content` 作为 payload；`code != "0"` 时视为取数失败，不回传。
+     */
+    /**
+     * 自愿回传（形状见后端 `cacheSubmitHandler`：`{payload, schemaVersion}`）。
+     *
+     * [payload] 已经是剥掉上游外壳后的业务对象（见 [payloadOf]），
+     * 这里只负责包成后端要的信封。
+     */
+    private suspend fun submit(
+        dataType: SecondClassDataType,
+        payload: kotlinx.serialization.json.JsonElement,
+    ) {
+        val body = buildString {
+            append("{\"schemaVersion\":1,\"payload\":")
+            append(payload.toString())
+            append("}")
+        }
+        api.submit(dataType.wireValue, body.toRequestBody("application/json".toMediaType()))
     }
 
     companion object {
