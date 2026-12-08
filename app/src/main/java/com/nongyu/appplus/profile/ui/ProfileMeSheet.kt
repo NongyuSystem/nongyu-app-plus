@@ -279,13 +279,13 @@ fun ProfileMeSheet(
                             if (c == null) {
                                 Text("暂无二课数据（需登录 i川农 PU 账号）", color = subColor, fontSize = (12f * uiScale).sp)
                             } else {
-                                // 左列：累计/本季学时；右列：扇形图 + 图例
+                                // 左侧学时列（固定宽度，不被图表挤占）；右侧扇形图 + 左右图例
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy((8f * uiScale).dp),
                                 ) {
                                     Column(
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.width((112f * uiScale).dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         CreditHourLine(
@@ -377,6 +377,8 @@ private fun CreditHourLine(
             color = titleColor,
             fontSize = (13f * uiScale).sp,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -422,7 +424,16 @@ private fun CreditDonut(
     uiScale: Float,
     subColor: Color,
 ) {
-    val weights = ratios.map { r ->
+    // 过滤掉 0 权重的项（实测上游会带一项「其他 0.00%」，没有展示价值）
+    val items = ratios.filter { r ->
+        val w = r.parentValidCredit?.takeIf { it > 0 }
+            ?: r.scale.removeSuffix("%").trim().toDoubleOrNull()
+            ?: 0.0
+        w > 0
+    }
+    if (items.isEmpty()) return
+
+    val weights = items.map { r ->
         r.parentValidCredit?.takeIf { it > 0 }
             ?: r.scale.removeSuffix("%").trim().toDoubleOrNull()?.takeIf { it > 0 }
             ?: 0.0
@@ -430,110 +441,151 @@ private fun CreditDonut(
     val total = weights.sum()
     if (total <= 0) return
 
-    val items = ratios.take(4)
-    // 图表区固定宽度：圆图 + 图例。**不能 fillMaxWidth**，
-    // 否则会把左侧「学时」列压成 0 宽（实测文字被挤成竖排）。
-    val chartW = (74f * uiScale).dp
-    val legendWidthDp = (62f * uiScale).dp
-    val chartDp = (86f * uiScale).dp
+    // 三段宽度：左图例 / 圆图 / 右图例
+    val legendW = (58f * uiScale).dp
+    val chartDp = (96f * uiScale).dp
 
-    Box(
+    // 先算每个扇区的起止角与弧中点，据此把图例分到左右两侧
+    var acc = -90f
+    data class Slice(val idx: Int, val from: Float, val sweep: Float, val mid: Float, val right: Boolean)
+    val slices = weights.mapIndexed { i, w ->
+        val sweep = (w / total * 360.0).toFloat()
+        val from = acc
+        acc += sweep
+        // 归一化到 (-180,180]：cos>0 在右半、<0 在左半
+        var mid = from + sweep / 2f
+        while (mid <= -180f) mid += 360f
+        while (mid > 180f) mid -= 360f
+        Slice(i, from, sweep, mid, kotlin.math.cos(Math.toRadians(mid.toDouble())) >= 0.0)
+    }
+
+    Row(
         modifier = Modifier
-            .width(chartW + legendWidthDp)
+            .fillMaxWidth()
             .height(chartDp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-            val legendPx = legendWidthDp.toPx()
-            val chartWidthPx = size.width - legendPx
-            val cx = chartWidthPx * 0.5f
-            val cy = size.height * 0.5f
-            val outerR = minOf(chartWidthPx * 0.42f, size.height * 0.44f)
-            val stroke = outerR * 0.62f
+        // ── 左图例 ────────────────────────────────────────
+        LegendColumn(
+            indices = slices.filter { !it.right }.map { it.idx },
+            items = items,
+            width = legendW,
+            height = chartDp,
+            uiScale = uiScale,
+            subColor = subColor,
+            alignEnd = true,
+        )
 
-            var startAngle = -90f
-            val sweeps = weights.take(items.size).map { w ->
-                val s = (w / total * 360.0).toFloat()
-                val from = startAngle
-                startAngle += s
-                from to s
-            }
+        // ── 中间圆图 + 引线 ───────────────────────────────
+        Box(modifier = Modifier.weight(1f).height(chartDp)) {
+            androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.5f
+                val outerR = minOf(size.width * 0.34f, size.height * 0.42f)
+                val stroke = outerR * 0.62f
 
-            // 扇环
-            sweeps.forEachIndexed { i, (from, sweep) ->
-                drawArc(
-                    color = DonutColors[i % DonutColors.size],
-                    startAngle = from,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    topLeft = androidx.compose.ui.geometry.Offset(cx - outerR, cy - outerR),
-                    size = androidx.compose.ui.geometry.Size(outerR * 2, outerR * 2),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
-                )
-            }
+                // 扇环
+                slices.forEach { s ->
+                    drawArc(
+                        color = DonutColors[s.idx % DonutColors.size],
+                        startAngle = s.from,
+                        sweepAngle = s.sweep,
+                        useCenter = false,
+                        topLeft = androidx.compose.ui.geometry.Offset(cx - outerR, cy - outerR),
+                        size = androidx.compose.ui.geometry.Size(outerR * 2, outerR * 2),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
+                    )
+                }
 
-            // 引线：弧中点 → 外延 → 水平接到图例左缘
-            //
-            // 图例是 Column(SpaceEvenly)：第 i 项的中心 y =
-            // (i + 0.5) / n * 高度。引线终点必须用同一公式，否则连不上。
-            val n = items.size.coerceAtLeast(1)
-            val rowH = size.height / n
-            val legendLeft = size.width - legendPx
-            sweeps.forEachIndexed { i, (from, sweep) ->
-                val midDeg = from + sweep / 2f
-                val rad = Math.toRadians(midDeg.toDouble())
-                val ux = kotlin.math.cos(rad).toFloat()
-                val uy = kotlin.math.sin(rad).toFloat()
-
-                // 弧外缘点
-                val p0 = androidx.compose.ui.geometry.Offset(
-                    cx + ux * (outerR + stroke * 0.06f),
-                    cy + uy * (outerR + stroke * 0.06f),
-                )
-                // 沿角度外延一小段
-                val p1 = androidx.compose.ui.geometry.Offset(
-                    cx + ux * (outerR + stroke * 0.55f),
-                    cy + uy * (outerR + stroke * 0.55f),
-                )
-                // 图例第 i 行中心高度
-                val targetY = rowH * i + rowH / 2f
-                val p2 = androidx.compose.ui.geometry.Offset(legendLeft, targetY)
-
-                val color = DonutColors[i % DonutColors.size]
+                // 引线：弧中点 → 外延 → 水平到本侧边缘
+                val leftRows = slices.filter { !it.right }
+                val rightRows = slices.filter { it.right }
                 val w = 1.1f * density
-                // 三段折线：径向 → 竖直对齐 → 水平接入图例
-                drawLine(color, p0, p1, strokeWidth = w)
-                drawLine(
-                    color,
-                    p1,
-                    androidx.compose.ui.geometry.Offset(p1.x, targetY),
-                    strokeWidth = w,
-                )
-                drawLine(
-                    color,
-                    androidx.compose.ui.geometry.Offset(p1.x, targetY),
-                    p2,
-                    strokeWidth = w,
-                )
+
+                fun rowY(rows: List<Slice>, s: Slice): Float {
+                    val n = rows.size.coerceAtLeast(1)
+                    val i = rows.indexOf(s).coerceAtLeast(0)
+                    val rowH = size.height / n
+                    return rowH * i + rowH / 2f
+                }
+
+                slices.forEach { s ->
+                    val rad = Math.toRadians(s.mid.toDouble())
+                    val ux = kotlin.math.cos(rad).toFloat()
+                    val uy = kotlin.math.sin(rad).toFloat()
+
+                    val p0 = androidx.compose.ui.geometry.Offset(
+                        cx + ux * (outerR + stroke * 0.06f),
+                        cy + uy * (outerR + stroke * 0.06f),
+                    )
+                    val p1 = androidx.compose.ui.geometry.Offset(
+                        cx + ux * (outerR + stroke * 0.50f),
+                        cy + uy * (outerR + stroke * 0.50f),
+                    )
+                    val targetY = if (s.right) rowY(rightRows, s) else rowY(leftRows, s)
+                    val edgeX = if (s.right) size.width else 0f
+                    val p2 = androidx.compose.ui.geometry.Offset(edgeX, targetY)
+                    val color = DonutColors[s.idx % DonutColors.size]
+
+                    drawLine(color, p0, p1, strokeWidth = w)
+                    drawLine(
+                        color,
+                        p1,
+                        androidx.compose.ui.geometry.Offset(p1.x, targetY),
+                        strokeWidth = w,
+                    )
+                    drawLine(
+                        color,
+                        androidx.compose.ui.geometry.Offset(p1.x, targetY),
+                        p2,
+                        strokeWidth = w,
+                    )
+                }
             }
         }
 
-        // 右：图例（无独立色块，靠引线颜色对应）
-        Column(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .width(legendWidthDp)
-                .height(chartDp),
-            verticalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            items.forEach { r ->
-                Text(
-                    text = "${r.parentTypeName} ${r.scale}",
-                    color = subColor,
-                    fontSize = (9f * uiScale).sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        // ── 右图例 ────────────────────────────────────────
+        LegendColumn(
+            indices = slices.filter { it.right }.map { it.idx },
+            items = items,
+            width = legendW,
+            height = chartDp,
+            uiScale = uiScale,
+            subColor = subColor,
+            alignEnd = false,
+        )
+    }
+}
+
+/** 一侧图例列：按传入的下标顺序竖直均分，与引线终点公式一致。 */
+@Composable
+private fun LegendColumn(
+    indices: List<Int>,
+    items: List<CreditRatio>,
+    width: androidx.compose.ui.unit.Dp,
+    height: androidx.compose.ui.unit.Dp,
+    uiScale: Float,
+    subColor: Color,
+    alignEnd: Boolean,
+) {
+    if (indices.isEmpty()) {
+        androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(width))
+        return
+    }
+    Column(
+        modifier = Modifier.width(width).height(height),
+        verticalArrangement = Arrangement.SpaceEvenly,
+        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+    ) {
+        indices.forEach { idx ->
+            val r = items.getOrNull(idx) ?: return@forEach
+            Text(
+                text = "${r.parentTypeName} ${r.scale}",
+                color = subColor,
+                fontSize = (9f * uiScale).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
