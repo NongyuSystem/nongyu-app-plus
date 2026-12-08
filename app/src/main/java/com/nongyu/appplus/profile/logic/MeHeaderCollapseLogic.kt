@@ -5,30 +5,29 @@ import kotlin.math.max
 /**
  * 「我」页头部的滚动折叠计算（纯 Kotlin，无 Android/Compose 依赖）。
  *
- * ## 交互约定（维护者 2026-12-08 定义）
- * - 初始：头像中心相对 1/4 分割线**上移 10dp**（不再正好压在分割线上）；
- * - 向上滑动：分割线上移，头像与昵称**跟随分割线上移并缩小**；
- * - 到位：头像卡在**方框顶部边线的水平中间**，昵称在**顶部边线下方**。
+ * ## 交互约定（维护者 2026-12-08 修正后）
+ * - 头像与昵称**始终在左侧**，水平位置固定不变（头像圆的左侧 x 不变）；
+ * - 初始：头像中心相对 1/4 分割线**上移 10dp**、不压线；
+ * - 向上滑动：分割线上移，头像/昵称跟随分割线上移并缩小，
+ *   **两者相对位置保持不变**（昵称始终在头像右侧）；
+ * - 到顶：头像**上边缘卡在顶部边线**，昵称在顶部边线下方一点。
  *
  * ## 坐标口径
- * 所有位置都是相对方框左上角的 **px**，字号是 **sp**。
- * 输入含 `density` 仅用于把 dp 换算成 px（10dp 上移量、昵称间距等）。
+ * 所有位置都是相对方框左上角的 px；字号 sp。density 用于 10dp 等换算。
  */
 object MeHeaderCollapseLogic {
 
     /** 分割线初始位置占框高的比例。 */
     const val INITIAL_DIVIDER_FRACTION = 0.25f
 
-    /** 头像直径缩小的最终比例（0.5 = 缩到一半）。 */
-    private const val AVATAR_SHRINK = 0.5f
+    /** 头像直径缩小到的最终比例。 */
+    private const val AVATAR_SHRINK = 0.47f
 
-    /** 昵称字号缩小的最终比例。 */
-    private const val NAME_SHRINK = 0.75f
+    /** 昵称字号缩小到的最终比例。 */
+    private const val NAME_SHRINK = 0.72f
 
     /**
-     * 计算某一滚动进度下的全部头部布局。
-     *
-     * @param progress 0 = 未滚动，1 = 完全折叠（滑到底）
+     * @param progress 0 = 未滚动，1 = 完全折叠
      */
     fun compute(
         boxWidthPx: Float,
@@ -40,33 +39,30 @@ object MeHeaderCollapseLogic {
     ): MeHeaderLayout {
         val p = progress.coerceIn(0f, 1f)
 
-        // 分割线：从 25% 高度线性上移到 0（顶部边线）
+        // 分割线：25% 高度 → 0
         val dividerY = boxHeightPx * INITIAL_DIVIDER_FRACTION * (1f - p)
 
-        // 头像：随进度缩小到一半
+        // 头像尺寸随进度缩小
         val avatarDiameter = baseAvatarDiameterPx * (1f - AVATAR_SHRINK * p)
         val liftPx = 10f * density
 
-        // 头像水平：从左边缘 + 16dp + 半径，插值到框宽中点
-        val startX = 16f * density + baseAvatarDiameterPx / 2f
-        val endX = boxWidthPx / 2f
-        val avatarCenterX = startX + (endX - startX) * p
+        // 水平位置固定：头像左侧距边 16dp，昵称紧贴头像右侧 12dp
+        val avatarLeftPx = 16f * density
+        val avatarCenterX = avatarLeftPx + baseAvatarDiameterPx / 2f
+        val nameLeftPx = avatarLeftPx + baseAvatarDiameterPx + 12f * density
 
-        // 头像竖直：跟随分割线（再上移 lift），但不得越过顶部——到顶后卡住
+        // 头像竖直：跟随分割线（上移 lift），到顶后**顶边穿过头像中心**
+        // （维护者：上边线要穿过头像，不是贴头像上沿）。
         val followY = dividerY - liftPx
-        val pinnedY = avatarDiameter / 2f
+        val pinnedY = 0f
         val avatarCenterY = max(followY, pinnedY)
 
-        // 昵称：字号缩小，水平从右侧插值到中点
-        val nameFontSizeSp = baseNameFontSizeSp * (1f - NAME_SHRINK * p * 0.25f)
-        val nameStartX = boxWidthPx * 0.72f
-        val nameCenterX = nameStartX + (endX - nameStartX) * p
-
-        // 昵称竖直：跟随分割线（上移 lift，落在分割线上方）；
-        // 到顶后卡在头像下方（顶部边线下方）。
+        // 昵称竖直：跟随头像中心（保持相对位置）；
+        // 到顶后钉在「顶部边线下方一点」——此时头像中心在 0，
+        // 昵称应落在头像下半部附近（边线之下一点点）。
         val nameHeightPx = baseNameFontSizeSp * density * 1.2f
-        val nameFollowY = dividerY - liftPx - nameHeightPx / 2f
-        val namePinnedY = avatarDiameter + nameHeightPx / 2f + 4f * density
+        val nameFollowY = avatarCenterY - nameHeightPx * 0.1f
+        val namePinnedY = avatarDiameter / 2f + nameHeightPx * 0.2f + 4f * density
         val nameCenterY = max(nameFollowY, namePinnedY)
 
         return MeHeaderLayout(
@@ -74,20 +70,22 @@ object MeHeaderCollapseLogic {
             avatarDiameterPx = avatarDiameter,
             avatarCenterX = avatarCenterX,
             avatarCenterY = avatarCenterY,
-            nameFontSizeSp = nameFontSizeSp,
-            nameCenterX = nameCenterX,
+            nameFontSizeSp = baseNameFontSizeSp * (1f - NAME_SHRINK * p * 0.28f),
+            nameLeftPx = nameLeftPx,
             nameCenterY = nameCenterY,
         )
     }
 }
 
-/** 某一滚动进度下的头部布局快照（全部为 px / sp）。 */
+/** 某一滚动进度下的头部布局快照（px / sp）。 */
 data class MeHeaderLayout(
     val dividerY: Float,
     val avatarDiameterPx: Float,
+    /** 头像中心 x（固定，不随进度变化）。 */
     val avatarCenterX: Float,
     val avatarCenterY: Float,
     val nameFontSizeSp: Float,
-    val nameCenterX: Float,
+    /** 昵称左侧 x（固定，始终在头像右侧）。 */
+    val nameLeftPx: Float,
     val nameCenterY: Float,
 )

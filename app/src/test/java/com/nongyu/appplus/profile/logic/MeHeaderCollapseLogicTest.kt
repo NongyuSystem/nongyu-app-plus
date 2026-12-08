@@ -5,12 +5,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 「我」页头部滚动折叠逻辑测试。
+ * 「我」页头部滚动折叠逻辑测试（维护者 2026-12-08 修正版）。
  *
- * 钉死维护者的三条要求：
- * 1. 初始头像不在正中间，而是相对分割线**上移 10dp**；
- * 2. 滚动中头像/昵称随分割线上移并**缩小**；
- * 3. 完全折叠时头像卡在**顶部边线中间**，昵称在**顶部边线下方**。
+ * 钉死四条：
+ * 1. 头像与名称始终在**左侧**，水平位置固定；
+ * 2. 初始头像中心在分割线**上方 10dp**（不压线）；
+ * 3. 滚动中头像/昵称同步缩小、同步上移，**相对位置保持不变**；
+ * 4. 到顶后头像**上边缘**卡在顶部边线，昵称在顶部边线下方一点。
  */
 class MeHeaderCollapseLogicTest {
 
@@ -21,53 +22,65 @@ class MeHeaderCollapseLogicTest {
     private val density = 2f // 10dp = 20px
 
     @Test
-    fun `初始分割线在四分之一且头像上移10dp`() {
+    fun `水平位置固定-头像与昵称始终在左侧不随进度变化`() {
+        val start = MeHeaderCollapseLogic.compute(w, h, avatar, fontSize, density, 0f)
+        val end = MeHeaderCollapseLogic.compute(w, h, avatar, fontSize, density, 1f)
+
+        assertEquals(start.avatarCenterX, end.avatarCenterX, 0.01f)
+        assertEquals(start.nameLeftPx, end.nameLeftPx, 0.01f)
+        // 昵称始终在头像右侧
+        assertTrue(end.nameLeftPx > end.avatarCenterX)
+        // 且都在画面左半边
+        assertTrue(end.avatarCenterX < w / 2f)
+        assertTrue(end.nameLeftPx < w / 2f)
+    }
+
+    @Test
+    fun `初始头像在分割线上方10dp`() {
         val s = MeHeaderCollapseLogic.compute(w, h, avatar, fontSize, density, 0f)
         assertEquals(250f, s.dividerY, 0.01f)
-        // 头像中心 = 分割线 - 10dp(20px)
-        assertEquals(230f, s.avatarCenterY, 0.01f)
-        // 头像在左侧，不在中间
-        assertTrue(s.avatarCenterX < w / 2f)
+        // 分割线 - 头像中心 = 10dp = 20px
+        assertEquals(20f, s.dividerY - s.avatarCenterY, 0.01f)
         assertEquals(avatar, s.avatarDiameterPx, 0.01f)
     }
 
     @Test
-    fun `滚动中头像与昵称都缩小且分割线上移`() {
-        val mid = MeHeaderCollapseLogic.compute(w, h, avatar, fontSize, density, 0.5f)
+    fun `滚动中同步上移并缩小且相对位置不变`() {
         val start = MeHeaderCollapseLogic.compute(w, h, avatar, fontSize, density, 0f)
-        assertTrue("分割线应上移", mid.dividerY < start.dividerY)
-        assertTrue("头像应缩小", mid.avatarDiameterPx < start.avatarDiameterPx)
-        assertTrue("字号应缩小", mid.nameFontSizeSp < start.nameFontSizeSp)
+        val mid = MeHeaderCollapseLogic.compute(w, h, avatar, fontSize, density, 0.5f)
+
+        assertTrue("分界线上移", mid.dividerY < start.dividerY)
+        assertTrue("头像上移", mid.avatarCenterY < start.avatarCenterY)
+        assertTrue("头像缩小", mid.avatarDiameterPx < start.avatarDiameterPx)
+        assertTrue("字号缩小", mid.nameFontSizeSp < start.nameFontSizeSp)
+
+        // 昵称与头像的相对竖直距离保持稳定（两者同步移动）
+        val startGap = start.nameCenterY - start.avatarCenterY
+        val midGap = mid.nameCenterY - mid.avatarCenterY
+        assertEquals("昵称与头像相对位置应保持", startGap, midGap, 2f)
     }
 
     @Test
-    fun `完全折叠时头像卡在顶部中间`() {
+    fun `到顶时顶边穿过头像中心`() {
         val s = MeHeaderCollapseLogic.compute(w, h, avatar, fontSize, density, 1f)
         assertEquals(0f, s.dividerY, 0.01f)
-        // 头像水平中点
-        assertEquals(w / 2f, s.avatarCenterX, 0.01f)
-        // 头像竖直：卡在顶部（半径处），不会越过顶边
-        val radius = s.avatarDiameterPx / 2f
-        assertEquals(radius, s.avatarCenterY, 0.01f)
-        assertTrue("头像应完整在框内", s.avatarCenterY - radius >= 0f)
+        // 维护者：上边线要穿过头像（中心落在顶边），不是贴头像上沿
+        assertEquals(0f, s.avatarCenterY, 0.01f)
     }
 
     @Test
-    fun `完全折叠时昵称在顶部边线下方且在头像下面`() {
+    fun `到顶时昵称在顶部边线下方一点`() {
         val s = MeHeaderCollapseLogic.compute(w, h, avatar, fontSize, density, 1f)
-        assertEquals(w / 2f, s.nameCenterX, 0.01f)
-        // 昵称中心应大于头像底部
-        assertTrue("昵称应在头像下方", s.nameCenterY > s.avatarCenterY + s.avatarDiameterPx / 2f)
+        // 昵称中心 > 0 且离顶部不远（一点）
+        assertTrue("昵称应在顶部边线下方", s.nameCenterY > 0f)
+        assertTrue("昵称不应离顶部太远", s.nameCenterY < s.avatarDiameterPx)
     }
 
     @Test
     fun `进度越界被钳制`() {
-        val under = MeHeaderCollapseLogic.compute(w, h, avatar, fontSize, density, -1f)
         val start = MeHeaderCollapseLogic.compute(w, h, avatar, fontSize, density, 0f)
-        assertEquals(start, under)
-
-        val over = MeHeaderCollapseLogic.compute(w, h, avatar, fontSize, density, 2f)
         val end = MeHeaderCollapseLogic.compute(w, h, avatar, fontSize, density, 1f)
-        assertEquals(end, over)
+        assertEquals(start, MeHeaderCollapseLogic.compute(w, h, avatar, fontSize, density, -1f))
+        assertEquals(end, MeHeaderCollapseLogic.compute(w, h, avatar, fontSize, density, 2f))
     }
 }
