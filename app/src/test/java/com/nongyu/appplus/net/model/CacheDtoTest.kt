@@ -15,7 +15,7 @@ import org.junit.Test
  * 重点覆盖三件最容易错的事：
  * 1. **GET 的两条 200 形状**能不能被 [CacheGetResponse.discriminate] 正确分开；
  * 2. `payload` 用 `JsonElement` 能否承接**数组 / 对象 / null** 三种顶层形态；
- * 3. 15 个 dataType 受控词表是否与后端一致、不接受未知名。
+ * 3. 20 个 dataType 受控词表是否与后端一致、不接受未知名。
  */
 class CacheDtoTest {
 
@@ -173,14 +173,17 @@ class CacheDtoTest {
         assertTrue(dto.payload is JsonObject)
     }
 
-    // ---------- 15 个 dataType 受控词表 ----------
+    // ---------- 20 个 dataType 受控词表 ----------
 
     @Test
-    fun `词表恰好 15 个且与后端 wire 值一致`() {
+    fun `词表恰好 20 个且与后端 wire 值一致`() {
         val expected = listOf(
             "course", "score", "exam", "progress", "rank", "plan", "personal",
             "notice", "teachingNotice", "competition", "classroomInfo", "teacherInfo",
             "teacherCourse", "classroomCourse", "kaike",
+            // 成绩扩展范围（后端 7060593，见 docs/tech/契约-教务成绩七范围实测.md）
+            "scoreValidCredit", "scoreInnovation", "scorePersonal",
+            "rankAll", "rankFirstRequired",
         )
         assertEquals(expected, CacheDataType.ALL.map { it.wireValue })
     }
