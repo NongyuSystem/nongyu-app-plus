@@ -61,19 +61,22 @@ class MeHeaderCollapseLogicTest {
     }
 
     @Test
-    fun `到顶时顶边穿过头像中心`() {
+    fun `到顶时头像上方五分之二露在卡片外`() {
         val s = MeHeaderCollapseLogic.compute(w, h, avatar, fontSize, density, 1f)
         assertEquals(0f, s.dividerY, 0.01f)
-        // 维护者：上边线要穿过头像（中心落在顶边），不是贴头像上沿
-        assertEquals(0f, s.avatarCenterY, 0.01f)
+        // 中心 = 直径*0.1 → 上边缘 = 0.1d - 0.5d = -0.4d
+        // 即上方 2/5 露在卡片外（负值），下方 3/5 在卡内
+        val topEdge = s.avatarCenterY - s.avatarDiameterPx / 2f
+        assertEquals(-s.avatarDiameterPx * 0.4f, topEdge, 0.01f)
     }
 
     @Test
-    fun `到顶时昵称在顶部边线下方一点`() {
+    fun `到顶时昵称顶到卡片顶边`() {
         val s = MeHeaderCollapseLogic.compute(w, h, avatar, fontSize, density, 1f)
-        // 昵称中心 > 0 且离顶部不远（一点）
-        assertTrue("昵称应在顶部边线下方", s.nameCenterY > 0f)
-        assertTrue("昵称不应离顶部太远", s.nameCenterY < s.avatarDiameterPx)
+        val nameHeightPx = fontSize * density * 1.2f
+        // 昵称中心 = 半个字高 + 2dp(4px)，紧贴顶边下方
+        assertEquals(nameHeightPx / 2f + 4f, s.nameCenterY, 0.01f)
+        assertTrue("昵称文字顶部不应超出卡片", s.nameCenterY - nameHeightPx / 2f >= 0f)
     }
 
     @Test

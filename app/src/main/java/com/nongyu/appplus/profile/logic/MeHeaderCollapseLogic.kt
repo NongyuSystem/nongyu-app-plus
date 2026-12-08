@@ -39,7 +39,7 @@ object MeHeaderCollapseLogic {
     ): MeHeaderLayout {
         val p = progress.coerceIn(0f, 1f)
 
-        // 分割线：25% 高度 → 0
+        // 分割线：25% 高度 → 0（与卡片顶边重合）
         val dividerY = boxHeightPx * INITIAL_DIVIDER_FRACTION * (1f - p)
 
         // 头像尺寸随进度缩小
@@ -51,18 +51,18 @@ object MeHeaderCollapseLogic {
         val avatarCenterX = avatarLeftPx + baseAvatarDiameterPx / 2f
         val nameLeftPx = avatarLeftPx + baseAvatarDiameterPx + 12f * density
 
-        // 头像竖直：跟随分割线（上移 lift），到顶后**顶边穿过头像中心**
-        // （维护者：上边线要穿过头像，不是贴头像上沿）。
+        // 头像竖直：跟随分割线（上移 lift）；
+        // 到顶时中心停在「直径 × 1/10」处 —— 此时头像上方 2/5 露在卡片外、
+        // 下方 3/5 在卡内（维护者口径），且头像本身不被卡片圆角裁切。
         val followY = dividerY - liftPx
-        val pinnedY = 0f
+        val pinnedY = avatarDiameter * 0.1f
         val avatarCenterY = max(followY, pinnedY)
 
-        // 昵称竖直：跟随头像中心（保持相对位置）；
-        // 到顶后钉在「顶部边线下方一点」——此时头像中心在 0，
-        // 昵称应落在头像下半部附近（边线之下一点点）。
+        // 昵称竖直：初始跟随头像（保持相对位置）；到顶时**顶到卡片顶边**：
+        // 中心 = 半个字高 + 2dp，紧贴顶边下方。
         val nameHeightPx = baseNameFontSizeSp * density * 1.2f
         val nameFollowY = avatarCenterY - nameHeightPx * 0.1f
-        val namePinnedY = avatarDiameter / 2f + nameHeightPx * 0.2f + 4f * density
+        val namePinnedY = nameHeightPx / 2f + 2f * density
         val nameCenterY = max(nameFollowY, namePinnedY)
 
         return MeHeaderLayout(

@@ -317,6 +317,8 @@ fun ProfileHome(
             visible = showMeSheet,
             isNight = isNight,
             uiScale = uiScale,
+            displayName = profileSnapshot?.nickname?.takeIf { it.isNotBlank() } ?: "未设置昵称",
+            profileSnapshot = profileSnapshot,
             onDismiss = { showMeSheet = false },
         )
         // 管理台：由 admin 补丁包通过 AdminEntryPoint 注入；

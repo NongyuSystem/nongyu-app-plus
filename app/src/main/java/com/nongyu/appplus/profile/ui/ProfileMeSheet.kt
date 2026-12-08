@@ -3,6 +3,7 @@ package com.nongyu.appplus.profile.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nongyu.appplus.design.NongyuTheme
 import com.nongyu.appplus.profile.logic.MeHeaderCollapseLogic
+import com.nongyu.appplus.profile.logic.ProfileFields
+import com.nongyu.appplus.profile.model.ProfileSnapshot
 
 /** 头像初始直径。 */
 private val AvatarSize = 72.dp
@@ -42,12 +46,12 @@ private val NameFontSize = 16f
  * 「我」页面。
  *
  * ## 当前进度（逐步实现）
- * 第 1 步：圆角矩形方框 → 第 2 步：上边框下放 10 → 第 3 步：上部 1/4 背景区
- * → 第 4 步：背景区左侧头像（跨分割线）+ 右侧分割线之上昵称
- * → 第 5 步（本步）：头像上移 10dp；向上滑动时头像/昵称随分割线上移并缩小，
- *   到顶后头像卡在顶部边线中间、昵称在顶部边线下方。
+ * 第 1~4 步：圆角方框 → 顶部下移 10 → 上部 1/4 背景区 → 头像/昵称布局。
+ * 第 5 步：头像上移 10dp；上滑时头像/昵称随分割线上移并缩小；
+ *   到顶时头像 **2/5 露在卡片外且可见**、昵称顶到卡片顶边。
  *
- * 折叠的全部位置计算在 [MeHeaderCollapseLogic]（纯函数、有单测）。
+ * 关键结构：头像与昵称画在**卡片外层**的 Box 中（不受卡片的 clip 影响），
+ * 这样头像露出卡片的部分不会被裁掉。位置计算在 [MeHeaderCollapseLogic]。
  */
 @Composable
 fun ProfileMeSheet(
@@ -58,14 +62,16 @@ fun ProfileMeSheet(
     modifier: Modifier = Modifier,
     /** 昵称；后续接真实画像，现在由调用方给默认值。 */
     displayName: String = "农屿用户",
+    /** 用户画像；下方字段列表由它生成（经 ProfileFields.of 过滤空值）。 */
+    profileSnapshot: ProfileSnapshot? = null,
 ) {
     val colors = NongyuTheme.colors
     val cardBg = if (isNight) Color(0xFF1E2420) else colors.surface.colorCard
     val cardBorder = if (isNight) Color(0xFF2E3831) else colors.surface.colorOutline
     val headerBg = if (isNight) Color(0xFF171B18) else colors.brand.colorBrand.copy(alpha = 0.08f)
     val titleColor = if (isNight) Color(0xFFF2F5F3) else colors.surface.colorText
+    val subColor = if (isNight) Color(0xFFA7B5AC) else colors.surface.colorTextSecondary
 
-    // 折叠进度：0 = 初始，1 = 完全折叠
     var collapse by remember { mutableStateOf(0f) }
     var boxWidthPx by remember { mutableStateOf(0) }
     var boxHeightPx by remember { mutableStateOf(0) }
@@ -86,74 +92,130 @@ fun ProfileMeSheet(
                 // 与状态栏之间留出 30dp（20 + 维护者追加的 10）。
                 .padding(top = 30.dp),
         ) {
-            Column(
+            // 外层 Box **不 clip**：头像露出卡片的部分才能显示。
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(cardBg)
-                    .border(1.dp, cardBorder, RoundedCornerShape(20.dp)),
+                    .onSizeChanged {
+                        boxWidthPx = it.width
+                        boxHeightPx = it.height
+                    }
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures { _, dragAmount ->
+                            collapse = (collapse - dragAmount / boxHeightPx).coerceIn(0f, 1f)
+                        }
+                    },
             ) {
-                Box(
+                val layout = MeHeaderCollapseLogic.compute(
+                    boxWidthPx = boxWidthPx.toFloat(),
+                    boxHeightPx = boxHeightPx.toFloat(),
+                    baseAvatarDiameterPx = with(density) { AvatarSize.toPx() },
+                    baseNameFontSizeSp = NameFontSize * uiScale,
+                    density = density.density,
+                    progress = collapse,
+                )
+
+                // ── 卡片本体（clip 只作用于它自己）─────────────────
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .onSizeChanged {
-                            boxWidthPx = it.width
-                            boxHeightPx = it.height
-                        }
-                        // 上滑增大折叠进度、下滑减小（拖动手势，纯 UI 动作不走 SSOT）。
-                        .pointerInput(Unit) {
-                            detectVerticalDragGestures { _, dragAmount ->
-                                // dragAmount < 0 表示向上滑 → 折叠增加
-                                collapse = (collapse - dragAmount / boxHeightPx).coerceIn(0f, 1f)
-                            }
-                        },
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(cardBg)
+                        .border(1.dp, cardBorder, RoundedCornerShape(20.dp)),
                 ) {
-                    val layout = MeHeaderCollapseLogic.compute(
-                        boxWidthPx = boxWidthPx.toFloat(),
-                        boxHeightPx = boxHeightPx.toFloat(),
-                        baseAvatarDiameterPx = with(density) { AvatarSize.toPx() },
-                        baseNameFontSizeSp = NameFontSize * uiScale,
-                        density = density.density,
-                        progress = collapse,
-                    )
-
-                    // ── 背景区：高度随分割线上移 ─────────────────────
+                    // 背景区：高度随分割线上移
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(with(density) { layout.dividerY.toDp() })
                             .background(headerBg),
                     )
-
-                    // ── 头像：中心由 compute 给出（含上移 10dp、缩小、到顶卡住）──
-                    val avatarSize = with(density) { layout.avatarDiameterPx.toDp() }
+                    // 下部内容区：用户信息放进一个独立矩形控件，两列摆放。
+                    // 顶部留 24.dp 空白，避免贴着头像/分割线，也不遮挡上方元素。
                     Box(
                         modifier = Modifier
-                            .offset(
-                                x = with(density) { layout.avatarCenterX.toDp() } - avatarSize / 2,
-                                y = with(density) { layout.avatarCenterY.toDp() } - avatarSize / 2,
-                            )
-                            .size(avatarSize)
-                            .clip(CircleShape)
-                            .background(headerBg)
-                            .border(2.dp, cardBg, CircleShape),
-                    )
-
-                    // ── 昵称：随分割线上移并缩小；到顶后落在头像下方 ──
-                    Text(
-                        text = displayName,
-                        color = titleColor,
-                        fontSize = layout.nameFontSizeSp.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .offset(
-                                x = with(density) { layout.nameCenterX.toDp() } - 60.dp,
-                                y = with(density) { layout.nameCenterY.toDp() } - 10.dp,
-                            ),
-                    )
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                    ) {
+                        val fields = remember(profileSnapshot) { ProfileFields.of(profileSnapshot) }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 24.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(cardBg)
+                                .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            if (fields.isEmpty()) {
+                                Text(
+                                    text = "暂无个人信息",
+                                    color = subColor,
+                                    fontSize = (13f * uiScale).sp,
+                                )
+                            } else {
+                                // 两列摆放：奇数项在左、偶数项在右。
+                                val rows = fields.chunked(2)
+                                rows.forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    ) {
+                                        pair.forEach { field ->
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = field.label,
+                                                    color = subColor,
+                                                    fontSize = (11f * uiScale).sp,
+                                                )
+                                                Text(
+                                                    text = field.value,
+                                                    color = titleColor,
+                                                    fontSize = (13f * uiScale).sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
+
+                // ── 头像：在卡片外层绘制，露出部分可见 ────────────
+                val avatarSize = with(density) { layout.avatarDiameterPx.toDp() }
+                Box(
+                    modifier = Modifier
+                        .offset(
+                            x = with(density) { layout.avatarCenterX.toDp() } - avatarSize / 2,
+                            y = with(density) { layout.avatarCenterY.toDp() } - avatarSize / 2,
+                        )
+                        .size(avatarSize)
+                        .clip(CircleShape)
+                        .background(headerBg)
+                        .border(2.dp, cardBg, CircleShape),
+                )
+
+                // ── 昵称：卡片外层绘制，到顶时顶在卡片顶边 ─────────
+                Text(
+                    text = displayName,
+                    color = titleColor,
+                    fontSize = layout.nameFontSizeSp.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .offset(
+                            x = with(density) { layout.nameLeftPx.toDp() },
+                            y = with(density) { layout.nameCenterY.toDp() } -
+                                (layout.nameFontSizeSp * density.density / 2).dp,
+                        ),
+                )
             }
         }
     }
