@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,9 +36,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nongyu.appplus.design.NongyuTheme
+import com.nongyu.appplus.profile.data.MeSummaryRepository
 import com.nongyu.appplus.profile.logic.MeHeaderCollapseLogic
 import com.nongyu.appplus.profile.logic.ProfileFields
 import com.nongyu.appplus.profile.model.ProfileSnapshot
+import com.nongyu.appplus.profile.model.ScoreSummary
+import com.nongyu.appplus.profile.model.SecondClassCreditSummary
 
 /** 头像初始直径。 */
 private val AvatarSize = 72.dp
@@ -76,6 +82,20 @@ fun ProfileMeSheet(
     var boxWidthPx by remember { mutableStateOf(0) }
     var boxHeightPx by remember { mutableStateOf(0) }
     val density = LocalDensity.current
+
+    // 成绩 / 二课分：进入页面时各读一次缓存（未命中显示「暂无数据」，不当错误）。
+    var scores by remember { mutableStateOf<ScoreSummary?>(null) }
+    var credit by remember { mutableStateOf<SecondClassCreditSummary?>(null) }
+    var summariesLoaded by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val repo = remember(context) { MeSummaryRepository.from(context) }
+    LaunchedEffect(visible, summariesLoaded) {
+        // 用布尔闸门保证同一可见周期只加载一次，避免重组导致重复请求。
+        if (!visible || summariesLoaded) return@LaunchedEffect
+        summariesLoaded = true
+        scores = repo.scores()
+        credit = repo.secondClassCredit()
+    }
 
     ProfileSubpageScaffold(
         visible = visible,
@@ -130,13 +150,15 @@ fun ProfileMeSheet(
                             .height(with(density) { layout.dividerY.toDp() })
                             .background(headerBg),
                     )
-                    // 下部内容区：用户信息放进一个独立矩形控件，两列摆放。
-                    // 顶部留 24.dp 空白，避免贴着头像/分割线，也不遮挡上方元素。
-                    Box(
+                    // 下部内容区：可滚动；顺序为 用户信息 → 成绩 → 二课分。
+                    // 整体顶部留 24.dp 空白，避免贴着头像/分割线。
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
+                            .verticalScroll(rememberScrollState())
                             .padding(horizontal = 20.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         val fields = remember(profileSnapshot) { ProfileFields.of(profileSnapshot) }
                         Column(
@@ -182,6 +204,91 @@ fun ProfileMeSheet(
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+
+                    // ── 组件 1：成绩（预览前 3 条 + 总数）─────────────
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "成绩",
+                            color = titleColor,
+                            fontSize = (15f * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        val s = scores
+                        if (s == null || s.items.isEmpty()) {
+                            Text("暂无成绩数据", color = subColor, fontSize = (12f * uiScale).sp)
+                        } else {
+                            Text(
+                                text = "共 ${s.total} 条",
+                                color = subColor,
+                                fontSize = (11f * uiScale).sp,
+                            )
+                            s.items.forEach { item ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = item.courseName,
+                                        color = titleColor,
+                                        fontSize = (12f * uiScale).sp,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = item.score,
+                                        color = colors.brand.colorBrand,
+                                        fontSize = (13f * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // ── 组件 2：二课分（总学时 / 本学期 / 分类）────────
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "二课分",
+                            color = titleColor,
+                            fontSize = (15f * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        val c = credit
+                        if (c == null) {
+                            Text("暂无二课数据", color = subColor, fontSize = (12f * uiScale).sp)
+                        } else {
+                            listOfNotNull(
+                                c.totalTitle?.let { "$it：${c.totalHours.orEmpty()}" },
+                                c.thisTermTitle?.let { "$it：${c.thisTermHours.orEmpty()}" },
+                            ).forEach { line ->
+                                Text(line, color = titleColor, fontSize = (12f * uiScale).sp)
+                            }
+                            c.ratios.forEach { r ->
+                                Text(
+                                    text = "${r.parentTypeName} ${r.scale}",
+                                    color = subColor,
+                                    fontSize = (11f * uiScale).sp,
+                                )
                             }
                         }
                     }
