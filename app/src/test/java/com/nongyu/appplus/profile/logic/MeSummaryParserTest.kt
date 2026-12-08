@@ -86,4 +86,43 @@ class MeSummaryParserTest {
         assertEquals(0, s.total)
         assertNull(c.totalHours)
     }
+
+    // ── 综测成绩单（myReportCard）─────────────────────────────────
+
+    @Test
+    fun `综测按真实响应字段解析totalPerScore`() {
+        // 夹具取自 2026-12-08 实测响应：字段是 totalPerScore，**不是** totalScore
+        val payload = json.parseToJsonElement(
+            """{"totalPerScore":"12.38","totalCreditScore":"42.5",
+               "classTop":0,"classPeopleNum":34,
+               "majorTop":0,"majorPeopleNum":743,
+               "gradeTop":0,"gradePeopleNum":9237,
+               "schoolTop":0,"schoolPeopleNum":3705}""",
+        )
+        val r = MeSummaryParser.parseReportCard(payload, "2026-12-08T00:00:00Z")!!
+        assertEquals(12.38, r.totalPerScore!!, 0.001)
+        assertEquals(42.5, r.totalCreditScore!!, 0.001)
+        assertEquals(34, r.classPeopleNum)
+        assertEquals(743, r.majorPeopleNum)
+        assertEquals(9237, r.gradePeopleNum)
+        assertEquals(3705, r.schoolPeopleNum)
+    }
+
+    @Test
+    fun `综测缺totalPerScore时该字段为null而不是0`() {
+        // 缺字段要给 null（UI 显示"暂无"），不能假装是 0 分
+        val r = MeSummaryParser.parseReportCard(
+            json.parseToJsonElement("""{"totalCreditScore":"42.5"}"""),
+            null,
+        )!!
+        assertNull(r.totalPerScore)
+        assertEquals(42.5, r.totalCreditScore!!, 0.001)
+    }
+
+    @Test
+    fun `综测payload不是对象返回null`() {
+        assertNull(MeSummaryParser.parseReportCard(json.parseToJsonElement("""[]"""), null))
+        assertNull(MeSummaryParser.parseReportCard(null, null))
+        assertNull(MeSummaryParser.parseReportCard(json.parseToJsonElement("""null"""), null))
+    }
 }

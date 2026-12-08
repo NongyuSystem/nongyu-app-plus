@@ -7,6 +7,7 @@ import com.nongyu.appplus.net.api.get
 import com.nongyu.appplus.net.model.SecondClassCacheResponse
 import com.nongyu.appplus.net.model.SecondClassDataType
 import com.nongyu.appplus.net.model.SecondClassRecipeDto
+import com.nongyu.appplus.secondclass.logic.PuEnvelope
 import com.nongyu.appplus.secondclass.logic.SecondClassRecipeFetcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -81,7 +82,7 @@ class SecondClassCacheRepository(
         }
 
         // 从上游响应里剥出业务对象（`content`），它就是要展示的 payload。
-        val payload = runCatching { payloadOf(raw) }.getOrNull()
+        val payload = runCatching { PuEnvelope.payloadOf(raw) }.getOrNull()
             ?: return@withContext Loaded.Miss("二课响应缺少业务数据")
 
         // 自愿回传：失败不影响本次展示（数据已在手上）
@@ -90,20 +91,6 @@ class SecondClassCacheRepository(
         // 直接用刚取到的数据，**不重读缓存**——
         // 刚拿到的一定是最新的，多读一次既慢又可能读到旧副本。
         Loaded.Hit(payload = payload, fetchedAt = null)
-    }
-
-    /**
-     * 从二课上游响应里取出业务对象。
-     *
-     * 上游形状是 `{"code":"0","message":"成功","content":{...}}`，
-     * 业务数据在 `content`；后端 schema 要的 payload 就是 `content` 本身。
-     */
-    private fun payloadOf(rawJson: String): kotlinx.serialization.json.JsonElement {
-        val obj = kotlinx.serialization.json.Json.parseToJsonElement(rawJson)
-            as? kotlinx.serialization.json.JsonObject ?: error("二课响应不是对象")
-        val code = (obj["code"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-        if (code != null && code != "0") error("二课返回错误码 $code")
-        return obj["content"] ?: error("二课响应缺少 content")
     }
 
     /** 照配方 POST 取数，返回原始 JSON 文本。 */
