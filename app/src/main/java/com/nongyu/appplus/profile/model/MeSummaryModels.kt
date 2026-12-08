@@ -70,3 +70,31 @@ data class CreditRatio(
     val scale: String,
     val parentValidCredit: Double? = null,
 )
+
+/**
+ * 综测成绩单（二课 `myReportCard`，后端 `reportCard` dataType）。
+ *
+ * ## 字段名以真实响应为准（2026-12-08 实测）
+ * 上游 `myReportCard` 返回的是 `totalPerScore` / `totalCreditScore`，
+ * **不是**后端 schema 写的 `totalScore`（schema 与实测不符，按实测实现）。
+ *
+ * - [totalPerScore]：综测分数（12.38）——**成绩卡显示的就是它**
+ * - [totalCreditScore]：学分分数（42.5）
+ * - 其余为班级/专业/年级/全校排名位次与人数
+ */
+data class ReportCardSummary(
+    /** 综测分数（上游 `totalPerScore`）。 */
+    val totalPerScore: Double? = null,
+    /** 学分分数（上游 `totalCreditScore`）。 */
+    val totalCreditScore: Double? = null,
+    /** 班级排名（0 表示无排名数据）。 */
+    val classTop: Int? = null,
+    val classPeopleNum: Int? = null,
+    val majorTop: Int? = null,
+    val majorPeopleNum: Int? = null,
+    val gradeTop: Int? = null,
+    val gradePeopleNum: Int? = null,
+    val schoolTop: Int? = null,
+    val schoolPeopleNum: Int? = null,
+    val fetchedAt: String? = null,
+)

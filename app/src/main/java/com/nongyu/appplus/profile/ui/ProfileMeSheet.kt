@@ -43,8 +43,10 @@ import com.nongyu.appplus.profile.logic.GpaDeriver
 import com.nongyu.appplus.profile.logic.MeHeaderCollapseLogic
 import com.nongyu.appplus.profile.logic.ProfileFields
 import com.nongyu.appplus.profile.model.ProfileSnapshot
+import com.nongyu.appplus.profile.model.ReportCardSummary
 import com.nongyu.appplus.profile.model.ScoreSummary
 import com.nongyu.appplus.profile.model.SecondClassCreditSummary
+import com.nongyu.appplus.profile.model.CreditRatio
 
 /** 头像初始直径。 */
 private val AvatarSize = 72.dp
@@ -75,6 +77,10 @@ fun ProfileMeSheet(
     onOpenScore: () -> Unit = {},
     /** 首次读到成绩时回传给 ProfileHome（用于深链直达成绩子窗体时也有数据）。 */
     onScoresLoaded: (ScoreSummary?) -> Unit = {},
+    /** 综测成绩单（由 ProfileHome 持有；成绩卡显示的是它的 totalScore）。 */
+    reportCard: ReportCardSummary? = null,
+    /** 首次读到综测时回传。 */
+    onReportCardLoaded: (ReportCardSummary?) -> Unit = {},
 ) {
     val colors = NongyuTheme.colors
     val cardBg = if (isNight) Color(0xFF1E2420) else colors.surface.colorCard
@@ -103,6 +109,7 @@ fun ProfileMeSheet(
         summariesLoaded = true
         onScoresLoaded(repo.scores())
         credit = repo.secondClassCredit()
+        onReportCardLoaded(repo.reportCard())
     }
 
     ProfileSubpageScaffold(
@@ -226,55 +233,27 @@ fun ProfileMeSheet(
                                 fontSize = (15f * uiScale).sp,
                                 fontWeight = FontWeight.Bold,
                             )
-                            val s = scores
-                            if (s == null || s.items.isEmpty()) {
-                                Text("暂无成绩数据", color = subColor, fontSize = (12f * uiScale).sp)
+                            // 综测分数（二课 myReportCard 的 totalPerScore）——不是课程 GPA
+                            val rc = reportCard
+                            if (rc?.totalPerScore == null) {
+                                Text("暂无综测数据", color = subColor, fontSize = (12f * uiScale).sp)
                             } else {
-                                val gpa = remember(s) { GpaDeriver.derive(s.items) }
-                                // 总体 GPA（大字）+ 课程门数
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     Text(
-                                        text = gpa.overallGpa?.let { String.format("%.2f", it) } ?: "--",
+                                        text = formatScore(rc.totalPerScore),
                                         color = colors.brand.colorBrand,
                                         fontSize = (26f * uiScale).sp,
                                         fontWeight = FontWeight.Bold,
                                     )
                                     Text(
-                                        text = "总 GPA · 共 ${gpa.totalCourses} 门",
+                                        text = "综测分数",
                                         color = subColor,
                                         fontSize = (11f * uiScale).sp,
                                     )
-                                }
-                                // 各学期小计（最新在前）
-                                gpa.terms.forEach { term ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(
-                                            text = term.term.ifBlank { "未分学期" },
-                                            color = titleColor,
-                                            fontSize = (12f * uiScale).sp,
-                                            modifier = Modifier.weight(1f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = term.gpa?.let { String.format("%.2f", it) } ?: "--",
-                                            color = colors.brand.colorBrand,
-                                            fontSize = (12f * uiScale).sp,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                        Text(
-                                            text = "${term.courseCount}门",
-                                            color = subColor,
-                                            fontSize = (11f * uiScale).sp,
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -299,18 +278,39 @@ fun ProfileMeSheet(
                             if (c == null) {
                                 Text("暂无二课数据（需登录 i川农 PU 账号）", color = subColor, fontSize = (12f * uiScale).sp)
                             } else {
-                                listOfNotNull(
-                                    c.totalTitle?.let { "$it：${c.totalHours.orEmpty()}" },
-                                    c.thisTermTitle?.let { "$it：${c.thisTermHours.orEmpty()}" },
-                                ).forEach { line ->
-                                    Text(line, color = titleColor, fontSize = (12f * uiScale).sp)
-                                }
-                                c.ratios.forEach { r ->
-                                    Text(
-                                        text = "${r.parentTypeName} ${r.scale}",
-                                        color = subColor,
-                                        fontSize = (11f * uiScale).sp,
-                                    )
+                                // 左列：累计/本季学时；右列：扇形图 + 图例
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        CreditHourLine(
+                                            label = "累计二课学时",
+                                            value = c.totalHours,
+                                            titleColor = titleColor,
+                                            subColor = subColor,
+                                            uiScale = uiScale,
+                                        )
+                                        CreditHourLine(
+                                            label = "本季二课学时",
+                                            value = c.thisTermHours,
+                                            titleColor = titleColor,
+                                            subColor = subColor,
+                                            uiScale = uiScale,
+                                        )
+                                    }
+                                    // 扇形图：各育占比
+                                    if (c.ratios.isNotEmpty()) {
+                                        CreditDonut(
+                                            ratios = c.ratios,
+                                            uiScale = uiScale,
+                                            subColor = subColor,
+                                            sizeDp = 84.dp,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -345,6 +345,113 @@ fun ProfileMeSheet(
                             y = with(density) { layout.nameCenterY.toDp() } -
                                 (layout.nameFontSizeSp * density.density / 2).dp,
                         ),
+                )
+            }
+        }
+    }
+}
+
+/** 分数格式化：整数不带小数点，否则保留一位。 */
+private fun formatScore(v: Double?): String {
+    if (v == null) return "--"
+    return if (v % 1.0 == 0.0) v.toInt().toString() else String.format("%.1f", v)
+}
+
+/** 一行学时：`标签: 值`。 */
+@Composable
+private fun CreditHourLine(
+    label: String,
+    value: String?,
+    titleColor: Color,
+    subColor: Color,
+    uiScale: Float,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(label, color = subColor, fontSize = (11f * uiScale).sp)
+        Text(
+            text = value?.takeIf { it.isNotBlank() } ?: "--",
+            color = titleColor,
+            fontSize = (13f * uiScale).sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+/** 扇形图配色（按序循环）。 */
+private val DonutColors = listOf(
+    Color(0xFF3E9B6B),
+    Color(0xFF6FB98F),
+    Color(0xFF9ACBAE),
+    Color(0xFFC7E3D3),
+    Color(0xFF2F7A54),
+    Color(0xFFB5D9C4),
+)
+
+/**
+ * 二课各育学时占比的**扇形图**（环形）+ 图例。
+ *
+ * ## 数据来源
+ * `CreditRatio.scale` 是百分比字符串（如 `"25%"`），`parentValidCredit` 是数值。
+ * 扇区角度优先用 `parentValidCredit`（更精确），缺失时回落解析 `scale` 的百分数。
+ *
+ * ## 为什么手绘而不是引图表库
+ * 项目硬约束零新依赖；这里只需按比例画扇形，Canvas 足够。
+ */
+@Composable
+private fun CreditDonut(
+    ratios: List<CreditRatio>,
+    uiScale: Float,
+    subColor: Color,
+    sizeDp: androidx.compose.ui.unit.Dp,
+) {
+    // 每项权重：优先数值，其次百分比字符串
+    val weights = ratios.map { r ->
+        r.parentValidCredit?.takeIf { it > 0 }
+            ?: r.scale.removeSuffix("%").trim().toDoubleOrNull()?.takeIf { it > 0 }
+            ?: 0.0
+    }
+    val total = weights.sum()
+    if (total <= 0) return
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.size(sizeDp)) {
+            var startAngle = -90f
+            weights.forEachIndexed { i, w ->
+                val sweep = (w / total * 360.0).toFloat()
+                drawArc(
+                    color = DonutColors[i % DonutColors.size],
+                    startAngle = startAngle,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = size.minDimension * 0.32f,
+                    ),
+                )
+                startAngle += sweep
+            }
+        }
+        // 图例：色块 + 名称 + 占比（最多 4 条，避免撑高卡片）
+        ratios.take(4).forEachIndexed { i, r ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size((6f * uiScale).dp)
+                        .clip(CircleShape)
+                        .background(DonutColors[i % DonutColors.size]),
+                )
+                Text(
+                    text = "${r.parentTypeName} ${r.scale}",
+                    color = subColor,
+                    fontSize = (9f * uiScale).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

@@ -13,6 +13,7 @@ import com.nongyu.appplus.profile.logic.MeSummaryParser
 import com.nongyu.appplus.profile.logic.ScoreHtmlParser
 import com.nongyu.appplus.profile.model.ScoreItem
 import com.nongyu.appplus.profile.model.ScoreSummary
+import com.nongyu.appplus.profile.model.ReportCardSummary
 import com.nongyu.appplus.profile.model.SecondClassCreditSummary
 import com.nongyu.appplus.secondclass.data.PuLoginDialogScheduler
 import com.nongyu.appplus.secondclass.data.PuLoginTrigger
@@ -156,6 +157,26 @@ class MeSummaryRepository(
         ) {
             is SecondClassCacheRepository.Loaded.Hit ->
                 MeSummaryParser.parseSecondClassCredit(loaded.payload, loaded.fetchedAt)
+
+            is SecondClassCacheRepository.Loaded.Miss -> null
+        }
+    }
+
+    /**
+     * 综测成绩单：二课 `myReportCard`，综测总分在 `payload.totalScore`。
+     *
+     * 与二课学分共用同一套三级回落与 token 托管判断。
+     */
+    suspend fun reportCard(): ReportCardSummary? {
+        val tokenHeld = sessionRepo.isHeld()
+        if (!tokenHeld) {
+            PuLoginDialogScheduler.request(PuLoginTrigger.NEEDS_TOKEN)
+        }
+        return when (
+            val loaded = secondClassCacheRepo.load(SecondClassDataType.REPORT_CARD, tokenHeld)
+        ) {
+            is SecondClassCacheRepository.Loaded.Hit ->
+                MeSummaryParser.parseReportCard(loaded.payload, loaded.fetchedAt)
 
             is SecondClassCacheRepository.Loaded.Miss -> null
         }

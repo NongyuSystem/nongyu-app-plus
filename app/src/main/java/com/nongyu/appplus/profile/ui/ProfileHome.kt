@@ -75,6 +75,10 @@ fun ProfileHome(
     var sharedScores by remember {
         mutableStateOf<com.nongyu.appplus.profile.model.ScoreSummary?>(null)
     }
+    // 综测成绩单：成绩卡显示的是它的 totalScore（不是课程 GPA）
+    var sharedReportCard by remember {
+        mutableStateOf<com.nongyu.appplus.profile.model.ReportCardSummary?>(null)
+    }
     // 管理端：是否出现「管理端」土豆，取决于装配接缝是否被 admin 包安装，
     // 而不是读 flavor 开关——这样「有没有代码」与「显不显示」是同一个真源。
     var showAdminScreen by rememberSaveable { mutableStateOf(false) }
@@ -329,6 +333,8 @@ fun ProfileHome(
             profileSnapshot = profileSnapshot,
             scores = sharedScores,
             onScoresLoaded = { sharedScores = it },
+            reportCard = sharedReportCard,
+            onReportCardLoaded = { sharedReportCard = it },
             onOpenScore = {
                 // 走导航：记录来源（我），返回时回到「我」页
                 com.nongyu.appplus.shell.state.PageNavigator.navigateTo(AppPageId.PROFILE_SCORE)

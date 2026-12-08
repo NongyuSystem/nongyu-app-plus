@@ -1,6 +1,7 @@
 package com.nongyu.appplus.profile.logic
 
 import com.nongyu.appplus.profile.model.CreditRatio
+import com.nongyu.appplus.profile.model.ReportCardSummary
 import com.nongyu.appplus.profile.model.ScoreItem
 import com.nongyu.appplus.profile.model.ScoreSummary
 import com.nongyu.appplus.profile.model.SecondClassCreditSummary
@@ -85,6 +86,36 @@ object MeSummaryParser {
             thisTermHours = obj.text("thisTermHours"),
             ratios = ratios,
             appealCount = obj["appealCount"]?.jsonPrimitive?.content?.toIntOrNull(),
+            fetchedAt = fetchedAt,
+        )
+    }
+
+    /**
+     * 解析综测成绩单 payload（二课 `myReportCard`）。
+     *
+     * ⚠️ 字段名按**真实响应**：`totalPerScore` / `totalCreditScore`，
+     * 不是后端 schema 写的 `totalScore`（schema 与实测不符，2026-12-08）。
+     *
+     * @return null 表示 payload 不是对象形状
+     */
+    fun parseReportCard(
+        payload: JsonElement?,
+        fetchedAt: String?,
+    ): ReportCardSummary? {
+        val obj = payload as? JsonObject ?: return null
+        fun num(key: String): Double? = obj[key]?.jsonPrimitive?.doubleOrNull
+        fun int(key: String): Int? = obj[key]?.jsonPrimitive?.content?.toIntOrNull()
+        return ReportCardSummary(
+            totalPerScore = num("totalPerScore"),
+            totalCreditScore = num("totalCreditScore"),
+            classTop = int("classTop"),
+            classPeopleNum = int("classPeopleNum"),
+            majorTop = int("majorTop"),
+            majorPeopleNum = int("majorPeopleNum"),
+            gradeTop = int("gradeTop"),
+            gradePeopleNum = int("gradePeopleNum"),
+            schoolTop = int("schoolTop"),
+            schoolPeopleNum = int("schoolPeopleNum"),
             fetchedAt = fetchedAt,
         )
     }
