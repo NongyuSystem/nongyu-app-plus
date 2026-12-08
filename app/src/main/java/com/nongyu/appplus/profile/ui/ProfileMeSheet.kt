@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -308,7 +309,6 @@ fun ProfileMeSheet(
                                             ratios = c.ratios,
                                             uiScale = uiScale,
                                             subColor = subColor,
-                                            sizeDp = 84.dp,
                                         )
                                     }
                                 }
@@ -401,14 +401,27 @@ private val DonutColors = listOf(
  * ## 为什么手绘而不是引图表库
  * 项目硬约束零新依赖；这里只需按比例画扇形，Canvas 足够。
  */
+/**
+ * 二课各育学时占比的**扇形图 + 引线图例**。
+ *
+ * ## 布局
+ * 左侧环形图；右侧图例。每个扇区从弧上中点引出一条**折线**
+ * （弧中点 → 水平短段 → 图例左侧），把扇区和图例连起来。
+ *
+ * ## 引线怎么画
+ * 图例按扇区顺序竖直排列，每条引线的水平段落在对应图例行的**竖直中点**；
+ * 折线的第一段沿扇区角度向外延伸，第二段水平接入图例。
+ * 引线颜色 = 扇区颜色，因此不需要额外的色块。
+ *
+ * ## 数据
+ * 权重优先 `parentValidCredit`（数值），缺失时解析 `scale` 的百分数。
+ */
 @Composable
 private fun CreditDonut(
     ratios: List<CreditRatio>,
     uiScale: Float,
     subColor: Color,
-    sizeDp: androidx.compose.ui.unit.Dp,
 ) {
-    // 每项权重：优先数值，其次百分比字符串
     val weights = ratios.map { r ->
         r.parentValidCredit?.takeIf { it > 0 }
             ?: r.scale.removeSuffix("%").trim().toDoubleOrNull()?.takeIf { it > 0 }
@@ -417,35 +430,102 @@ private fun CreditDonut(
     val total = weights.sum()
     if (total <= 0) return
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        androidx.compose.foundation.Canvas(modifier = Modifier.size(sizeDp)) {
+    val items = ratios.take(4)
+    // 图表区固定宽度：圆图 + 图例。**不能 fillMaxWidth**，
+    // 否则会把左侧「学时」列压成 0 宽（实测文字被挤成竖排）。
+    val chartW = (74f * uiScale).dp
+    val legendWidthDp = (62f * uiScale).dp
+    val chartDp = (86f * uiScale).dp
+
+    Box(
+        modifier = Modifier
+            .width(chartW + legendWidthDp)
+            .height(chartDp),
+    ) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+            val legendPx = legendWidthDp.toPx()
+            val chartWidthPx = size.width - legendPx
+            val cx = chartWidthPx * 0.5f
+            val cy = size.height * 0.5f
+            val outerR = minOf(chartWidthPx * 0.42f, size.height * 0.44f)
+            val stroke = outerR * 0.62f
+
             var startAngle = -90f
-            weights.forEachIndexed { i, w ->
-                val sweep = (w / total * 360.0).toFloat()
+            val sweeps = weights.take(items.size).map { w ->
+                val s = (w / total * 360.0).toFloat()
+                val from = startAngle
+                startAngle += s
+                from to s
+            }
+
+            // 扇环
+            sweeps.forEachIndexed { i, (from, sweep) ->
                 drawArc(
                     color = DonutColors[i % DonutColors.size],
-                    startAngle = startAngle,
+                    startAngle = from,
                     sweepAngle = sweep,
                     useCenter = false,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(
-                        width = size.minDimension * 0.32f,
-                    ),
+                    topLeft = androidx.compose.ui.geometry.Offset(cx - outerR, cy - outerR),
+                    size = androidx.compose.ui.geometry.Size(outerR * 2, outerR * 2),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
                 )
-                startAngle += sweep
+            }
+
+            // 引线：弧中点 → 外延 → 水平接到图例左缘
+            //
+            // 图例是 Column(SpaceEvenly)：第 i 项的中心 y =
+            // (i + 0.5) / n * 高度。引线终点必须用同一公式，否则连不上。
+            val n = items.size.coerceAtLeast(1)
+            val rowH = size.height / n
+            val legendLeft = size.width - legendPx
+            sweeps.forEachIndexed { i, (from, sweep) ->
+                val midDeg = from + sweep / 2f
+                val rad = Math.toRadians(midDeg.toDouble())
+                val ux = kotlin.math.cos(rad).toFloat()
+                val uy = kotlin.math.sin(rad).toFloat()
+
+                // 弧外缘点
+                val p0 = androidx.compose.ui.geometry.Offset(
+                    cx + ux * (outerR + stroke * 0.06f),
+                    cy + uy * (outerR + stroke * 0.06f),
+                )
+                // 沿角度外延一小段
+                val p1 = androidx.compose.ui.geometry.Offset(
+                    cx + ux * (outerR + stroke * 0.55f),
+                    cy + uy * (outerR + stroke * 0.55f),
+                )
+                // 图例第 i 行中心高度
+                val targetY = rowH * i + rowH / 2f
+                val p2 = androidx.compose.ui.geometry.Offset(legendLeft, targetY)
+
+                val color = DonutColors[i % DonutColors.size]
+                val w = 1.1f * density
+                // 三段折线：径向 → 竖直对齐 → 水平接入图例
+                drawLine(color, p0, p1, strokeWidth = w)
+                drawLine(
+                    color,
+                    p1,
+                    androidx.compose.ui.geometry.Offset(p1.x, targetY),
+                    strokeWidth = w,
+                )
+                drawLine(
+                    color,
+                    androidx.compose.ui.geometry.Offset(p1.x, targetY),
+                    p2,
+                    strokeWidth = w,
+                )
             }
         }
-        // 图例：色块 + 名称 + 占比（最多 4 条，避免撑高卡片）
-        ratios.take(4).forEachIndexed { i, r ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size((6f * uiScale).dp)
-                        .clip(CircleShape)
-                        .background(DonutColors[i % DonutColors.size]),
-                )
+
+        // 右：图例（无独立色块，靠引线颜色对应）
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(legendWidthDp)
+                .height(chartDp),
+            verticalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            items.forEach { r ->
                 Text(
                     text = "${r.parentTypeName} ${r.scale}",
                     color = subColor,
