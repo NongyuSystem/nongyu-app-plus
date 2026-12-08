@@ -1,0 +1,58 @@
+package com.nongyu.appplus.shell.logic
+
+import com.nongyu.appplus.shell.model.AppPageId
+import com.nongyu.appplus.shell.model.PageNavigationRequest
+
+/**
+ * 页面返回栈（纯 Kotlin，无 Android / Compose 依赖）。
+ *
+ * ## 为什么需要栈
+ * [PageNavigationRequest.sourcePage] 只记最近一次来源：A→B→C 时 C 的来源是 B，
+ * 但 B 的来源被覆盖，返回到 B 后就再也回不到 A。本类把每次跳转的来源 push 进栈，
+ * 返回时 pop 逐级回退。
+ *
+ * ## 约定
+ * - `navigate(target, source)`：把 (target←source) 这条边 push 进栈；
+ * - `back(current)`：返回上一页——弹出栈顶，得到"当前页的来源"；
+ * - 栈空或来源为空：回退到 [FALLBACK_PAGE]（个人页根），不卡死。
+ *
+ * 纯函数式：所有操作返回新状态或明确结果，便于单测钉死多级返回。
+ */
+class PageBackStack {
+
+    private val stack = ArrayDeque<PageNavigationRequest>()
+
+    /** 当前栈深度（诊断/测试用）。 */
+    val size: Int get() = stack.size
+
+    /** 清空（如登出、切换账号）。 */
+    fun clear() = stack.clear()
+
+    /**
+     * 记录一次跳转。
+     *
+     * @param request 已经构造好的跳转请求（含 target / source / id）
+     */
+    fun push(request: PageNavigationRequest) {
+        stack.addLast(request)
+    }
+
+    /**
+     * 返回上一页：弹出栈顶，返回它的来源页。
+     *
+     * @param current 当前页 path（仅用于诊断，不参与决策）
+     * @return 上一页 path；栈空或来源为空时返回 [FALLBACK_PAGE]
+     */
+    fun back(current: String? = null): String {
+        val top = stack.removeLastOrNull() ?: return FALLBACK_PAGE
+        return top.sourcePage.takeIf { it.isNotBlank() } ?: FALLBACK_PAGE
+    }
+
+    /** 只读窥视栈顶（不弹），供 UI 判断"有没有上一页"。 */
+    fun peekSource(): String? = stack.lastOrNull()?.sourcePage?.takeIf { it.isNotBlank() }
+
+    companion object {
+        /** 没有历史时回退到的页面：个人页根。 */
+        const val FALLBACK_PAGE: String = AppPageId.PROFILE
+    }
+}

@@ -101,44 +101,32 @@ fun ProfileHome(
     LaunchedEffect(pendingNavigation?.id) {
         val nav = pendingNavigation ?: return@LaunchedEffect
         val target = nav.targetPage
+        // 先统一关闭所有子页，再打开目标页——保证任意来源返回都能正确切换。
+        showAboutSheet = false
+        showInboxSheet = false
+        showSettingsSheet = false
+        showSchoolSiteSheet = false
+        showMeSheet = false
+        showScoreSheet = false
+        showAdminScreen = false
         when {
             target == AppPageId.PROFILE -> {
-                showAboutSheet = false
-                showInboxSheet = false
-                showSettingsSheet = false
                 rootRevealProgress.snapTo(0f)
             }
             target == AppPageId.PROFILE_ROOTS -> {
-                showAboutSheet = false
-                showInboxSheet = false
-                showSettingsSheet = false
                 rootRevealProgress.snapTo(1f)
             }
             target == AppPageId.PROFILE_INBOX -> {
-                showAboutSheet = false
-                showSettingsSheet = false
                 showInboxSheet = true
             }
             target == AppPageId.PROFILE_ME -> {
-                showAboutSheet = false
-                showSettingsSheet = false
-                showInboxSheet = false
-                showSchoolSiteSheet = false
                 showMeSheet = true
             }
             target == AppPageId.PROFILE_SCORE -> {
-                showAboutSheet = false
-                showSettingsSheet = false
-                showInboxSheet = false
-                showSchoolSiteSheet = false
-                showMeSheet = false
                 showScoreSheet = true
             }
             target == AppPageId.PROFILE_SCHOOL_SITE ||
                 target.startsWith("${AppPageId.PROFILE_SCHOOL_SITE}:") -> {
-                showAboutSheet = false
-                showSettingsSheet = false
-                showInboxSheet = false
                 rootRevealProgress.snapTo(1f)
                 showSchoolSiteSheet = true
                 // 深链可能指定具体站点（profile:school_site:site:7）：透传给浏览器页选中它
@@ -147,14 +135,10 @@ fun ProfileHome(
                 requestedSchoolSiteId = sitePage?.siteId
             }
             target == AppPageId.PROFILE_ABOUT || target.startsWith("${AppPageId.PROFILE_ABOUT}:") -> {
-                showInboxSheet = false
-                showSettingsSheet = false
                 requestedAboutPage = target
                 showAboutSheet = true
             }
             target == AppPageId.PROFILE_SETTING || target.startsWith("${AppPageId.PROFILE_SETTING}:") -> {
-                showInboxSheet = false
-                showAboutSheet = false
                 requestedSettingSection = target.removePrefix("${AppPageId.PROFILE_SETTING}:")
                     .takeIf { it != AppPageId.PROFILE_SETTING && it.isNotBlank() }
                 showSettingsSheet = true
@@ -272,14 +256,24 @@ fun ProfileHome(
             uiScale = uiScale,
             visibleFruits = visibleFruits,
             onFruitClick = { fruit ->
-                when (fruit) {
-                    com.nongyu.appplus.profile.logic.RootFruitId.SCHOOL_SITE -> showSchoolSiteSheet = true
-                    com.nongyu.appplus.profile.logic.RootFruitId.ABOUT -> showAboutSheet = true
-                    com.nongyu.appplus.profile.logic.RootFruitId.INBOX -> showInboxSheet = true
-                    com.nongyu.appplus.profile.logic.RootFruitId.SETTINGS -> showSettingsSheet = true
-                    com.nongyu.appplus.profile.logic.RootFruitId.ME -> showMeSheet = true
-                    com.nongyu.appplus.profile.logic.RootFruitId.ADMIN -> showAdminScreen = true
-                    else -> showTextToast(context, fruit.label, uiScale = uiScale)
+                // 统一走导航：navigateTo 会记录来源进返回栈，并由分发逻辑关闭其它子页。
+                val target = when (fruit) {
+                    com.nongyu.appplus.profile.logic.RootFruitId.SCHOOL_SITE -> AppPageId.PROFILE_SCHOOL_SITE
+                    com.nongyu.appplus.profile.logic.RootFruitId.ABOUT -> AppPageId.PROFILE_ABOUT_INTRO
+                    com.nongyu.appplus.profile.logic.RootFruitId.INBOX -> AppPageId.PROFILE_INBOX
+                    com.nongyu.appplus.profile.logic.RootFruitId.SETTINGS -> AppPageId.PROFILE_SETTING_TIMETABLE
+                    com.nongyu.appplus.profile.logic.RootFruitId.ME -> AppPageId.PROFILE_ME
+                    // 管理台走 AdminEntryPoint 独立链路，暂不纳入本返回栈
+                    com.nongyu.appplus.profile.logic.RootFruitId.ADMIN -> {
+                        showAdminScreen = true
+                        null
+                    }
+                    else -> null
+                }
+                if (target != null) {
+                    com.nongyu.appplus.shell.state.PageNavigator.navigateTo(target)
+                } else {
+                    showTextToast(context, fruit.label, uiScale = uiScale)
                 }
             },
         )
@@ -302,7 +296,7 @@ fun ProfileHome(
             visible = showAboutSheet,
             isNight = isNight,
             uiScale = uiScale,
-            onDismiss = { showAboutSheet = false },
+            onDismiss = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
             requestedSectionPage = requestedAboutPage,
             onSubpageChange = { aboutSubpage = it },
         )
@@ -310,21 +304,20 @@ fun ProfileHome(
             visible = showInboxSheet,
             isNight = isNight,
             uiScale = uiScale,
-            onDismiss = { showInboxSheet = false },
+            onDismiss = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
         )
         SchoolSiteSheet(
             visible = showSchoolSiteSheet,            isNight = isNight,
             uiScale = uiScale,
-            onDismiss = { showSchoolSiteSheet = false },
+            onDismiss = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
             settingsState = settingsState,
             requestedSiteId = requestedSchoolSiteId,
             onRequestedSiteConsumed = { requestedSchoolSiteId = null },
             onOpenFullSettings = {
-                // 关掉浏览器页，打开个人设置页的「浏览器」分区
-                showSchoolSiteSheet = false
-                settingsSubpage = AppPageId.PROFILE_SETTING_BROWSER
-                requestedSettingSection = "browser"
-                showSettingsSheet = true
+                // 走导航：记录来源（学校网站），返回时可回到浏览器页
+                com.nongyu.appplus.shell.state.PageNavigator.navigateTo(
+                    AppPageId.PROFILE_SETTING_BROWSER,
+                )
             },
         )
         // 「我」页面（第 1 步：只有圆角矩形方框）
@@ -337,17 +330,17 @@ fun ProfileHome(
             scores = sharedScores,
             onScoresLoaded = { sharedScores = it },
             onOpenScore = {
-                showMeSheet = false
-                showScoreSheet = true
+                // 走导航：记录来源（我），返回时回到「我」页
+                com.nongyu.appplus.shell.state.PageNavigator.navigateTo(AppPageId.PROFILE_SCORE)
             },
-            onDismiss = { showMeSheet = false },
+            onDismiss = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
         )
         ProfileScoreSheet(
             visible = showScoreSheet,
             isNight = isNight,
             uiScale = uiScale,
             scores = sharedScores,
-            onDismiss = { showScoreSheet = false },
+            onDismiss = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
         )
         // 管理台：由 admin 补丁包通过 AdminEntryPoint 注入；
         // 普通包里没有装配，这里渲染为空，dex 中也不存在任何 admin 代码。
@@ -390,7 +383,7 @@ fun ProfileHome(
             settingsState = settingsState,
             profileSnapshot = profileSnapshot,
             onUpdateSchedule = onUpdateSchedule,
-            onDismiss = { showSettingsSheet = false },
+            onDismiss = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
             requestedSectionName = requestedSettingSection,
             onSubpageChange = { settingsSubpage = it },
         )
