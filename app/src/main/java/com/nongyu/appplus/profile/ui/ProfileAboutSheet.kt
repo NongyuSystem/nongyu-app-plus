@@ -290,12 +290,12 @@ fun ProfileAboutSheet(
 
         Spacer(Modifier.height(12.dp))
 
-        // 下方左右分栏（查看完整条款时左侧导航栏顺滑缩起，点击空白处恢复；底部避让悬浮底栏）
+        // 下方左右分栏（查看完整条款时左侧导航栏顺滑缩起，点击空白处恢复）
+        // 底部避让由 ProfileSubpageScaffold 统一负责，这里不再单独 padding。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .padding(bottom = 106.dp),
+                .weight(1f),
             horizontalArrangement = Arrangement.spacedBy(if (expandedAgreement == null) 12.dp else 0.dp),
         ) {
             AnimatedVisibility(

@@ -122,7 +122,7 @@ fun ProfileInboxSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .padding(bottom = 106.dp)
+                // 底部避让由 ProfileSubpageScaffold 统一负责
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

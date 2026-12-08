@@ -734,7 +734,8 @@ fun UnifiedSettingsContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = 106.dp),
+            // 底部为全局底栏留出的高度，统一取子窗体约定值
+            .padding(bottom = com.nongyu.appplus.profile.ui.SubpageSpacing.bottomBarInset),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(

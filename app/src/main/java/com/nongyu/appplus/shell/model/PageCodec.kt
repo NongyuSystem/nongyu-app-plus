@@ -83,6 +83,13 @@ object PageCodec {
         val rest = path.removePrefix("${Page.Profile.path}:")
 
         // 画像字段详情
+        // 个人页固定子页
+        when (rest) {
+            "roots" -> return Page.ProfileSub.Roots
+            "inbox" -> return Page.ProfileSub.Inbox
+            "me" -> return Page.ProfileSub.Me
+        }
+
         if (rest == "field_detail" || rest.startsWith("field_detail:")) {
             val key = rest.removePrefix("field_detail:").takeIf { it != rest && it.isNotBlank() }
             return Page.ProfileSub.FieldDetail(key)

@@ -48,6 +48,7 @@ object AppPageId {
     const val PROFILE_ROOTS = "profile:roots"
     const val PROFILE_FIELD_DETAIL = "profile:field_detail"
     const val PROFILE_INBOX = "profile:inbox"
+    /** 「我」页面。 */
     const val PROFILE_ME = "profile:me"
     const val PROFILE_SCHOOL_SITE = "profile:school_site"
     /** 学校网站浏览器页内的专属设置子窗体。 */

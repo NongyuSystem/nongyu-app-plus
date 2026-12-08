@@ -189,6 +189,8 @@ fun SchoolSiteSheet(
         modifier = modifier,
         showHeader = false,
         edgeToEdge = true,
+        // 本页自绘底部工具条，按 uiScale 自行避让；容器不再额外留间距。
+        reserveBottomBarInset = false,
     ) {
         Column(
             modifier = Modifier

@@ -41,11 +41,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nongyu.appplus.design.NongyuTheme
 
+/** 子页面统一间距（唯一真源）。 */
+object SubpageSpacing {
+    /**
+     * 底部为全局底栏留出的高度。
+     *
+     * ## 为什么集中定义
+     * 这个值此前是散落在 12 处调用方的魔法数字 `106.dp`（管理台 9 处、个人页 3 处），
+     * 改底栏高度就得挨个找。现在由 [ProfileSubpageScaffold] 统一加，
+     * 子页内容不需要再自己写 `padding(bottom = 106.dp)`。
+     *
+     * 取值依据：底栏自身高度 + 它与屏幕底部之间的间隔 + 少量呼吸余量。
+     */
+    val bottomBarInset = 106.dp
+}
+
 /**
  * 个人主页二级子页面统一弹出容器（供「关于农屿」「设置」「我」「信息」「学校网站」等复用）。
  *
  * 采用纯实底、无半透明淡入的水平推入/推出动效（240ms FastOutSlowInEasing），
  * 并向上延伸绘制纯色背景以完全遮盖状态栏处的绿茎/山丘。
+ *
+ * ## 底部间距由本容器统一负责
+ * 内容区默认已为底栏让出 [SubpageSpacing.bottomBarInset]，
+ * **子页内容不要再自己 padding(bottom=…)**，否则会叠加出双倍空隙。
  */
 @Composable
 fun ProfileSubpageScaffold(
@@ -59,6 +78,13 @@ fun ProfileSubpageScaffold(
     showHeader: Boolean = true,
     /** 是否去掉左右 20dp 内边距（贴屏）；学校网站页传 true。 */
     edgeToEdge: Boolean = false,
+    /**
+     * 是否由本容器为底栏留出底部间距。
+     *
+     * 极少数自绘底栏的页面（学校网站页有自己的工具条）需要传 false 自行处理；
+     * 其余页面保持默认 true。
+     */
+    reserveBottomBarInset: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     AnimatedVisibility(
@@ -97,7 +123,9 @@ fun ProfileSubpageScaffold(
                     indication = null,
                     onClick = {},
                 )
-                .padding(horizontal = if (edgeToEdge) 0.dp else 20.dp),
+                .padding(horizontal = if (edgeToEdge) 0.dp else 20.dp)
+                // 底部为全局底栏统一留出间距（子页内容不要再自己 padding）。
+                .padding(bottom = if (reserveBottomBarInset) SubpageSpacing.bottomBarInset else 0.dp),
         ) {
             if (showHeader) {
             Row(

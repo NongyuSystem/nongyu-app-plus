@@ -67,6 +67,8 @@ fun ProfileHome(
     var showInboxSheet by rememberSaveable { mutableStateOf(false) }
     var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
     var showSchoolSiteSheet by rememberSaveable { mutableStateOf(false) }
+    // 「我」页面（第 1 步：只画圆角矩形方框）
+    var showMeSheet by rememberSaveable { mutableStateOf(false) }
     // 管理端：是否出现「管理端」土豆，取决于装配接缝是否被 admin 包安装，
     // 而不是读 flavor 开关——这样「有没有代码」与「显不显示」是同一个真源。
     var showAdminScreen by rememberSaveable { mutableStateOf(false) }
@@ -110,6 +112,13 @@ fun ProfileHome(
                 showAboutSheet = false
                 showSettingsSheet = false
                 showInboxSheet = true
+            }
+            target == AppPageId.PROFILE_ME -> {
+                showAboutSheet = false
+                showSettingsSheet = false
+                showInboxSheet = false
+                showSchoolSiteSheet = false
+                showMeSheet = true
             }
             target == AppPageId.PROFILE_SCHOOL_SITE ||
                 target.startsWith("${AppPageId.PROFILE_SCHOOL_SITE}:") -> {
@@ -161,6 +170,7 @@ fun ProfileHome(
         showAboutSheet -> com.nongyu.appplus.shell.model.PageCodec.parse(aboutSubpage)
             as? com.nongyu.appplus.shell.model.Page.ProfileSub
         showInboxSheet -> com.nongyu.appplus.shell.model.Page.ProfileSub.Inbox
+        showMeSheet -> com.nongyu.appplus.shell.model.Page.ProfileSub.Me
         rootP > 0.35f -> com.nongyu.appplus.shell.model.Page.ProfileSub.Roots
         else -> null
     }
@@ -252,6 +262,7 @@ fun ProfileHome(
                     com.nongyu.appplus.profile.logic.RootFruitId.ABOUT -> showAboutSheet = true
                     com.nongyu.appplus.profile.logic.RootFruitId.INBOX -> showInboxSheet = true
                     com.nongyu.appplus.profile.logic.RootFruitId.SETTINGS -> showSettingsSheet = true
+                    com.nongyu.appplus.profile.logic.RootFruitId.ME -> showMeSheet = true
                     com.nongyu.appplus.profile.logic.RootFruitId.ADMIN -> showAdminScreen = true
                     else -> showTextToast(context, fruit.label, uiScale = uiScale)
                 }
@@ -300,6 +311,13 @@ fun ProfileHome(
                 requestedSettingSection = "browser"
                 showSettingsSheet = true
             },
+        )
+        // 「我」页面（第 1 步：只有圆角矩形方框）
+        ProfileMeSheet(
+            visible = showMeSheet,
+            isNight = isNight,
+            uiScale = uiScale,
+            onDismiss = { showMeSheet = false },
         )
         // 管理台：由 admin 补丁包通过 AdminEntryPoint 注入；
         // 普通包里没有装配，这里渲染为空，dex 中也不存在任何 admin 代码。
