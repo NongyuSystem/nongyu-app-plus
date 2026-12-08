@@ -89,7 +89,9 @@ fun ProfileMeSheet(
     var summariesLoaded by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val repo = remember(context) { MeSummaryRepository.from(context) }
-    LaunchedEffect(visible, summariesLoaded) {
+    // 注意：summariesLoaded 不能放进 LaunchedEffect 的 key！
+    // 否则设为 true 的瞬间 key 变化会取消正在挂起的协程，请求被取消、永远没有响应。
+    LaunchedEffect(visible) {
         if (!visible || summariesLoaded) return@LaunchedEffect
         summariesLoaded = true
         scores = repo.scores()
