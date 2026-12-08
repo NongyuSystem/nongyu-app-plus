@@ -2,6 +2,7 @@ package com.nongyu.appplus.profile.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,6 +69,12 @@ fun ProfileMeSheet(
     modifier: Modifier = Modifier,
     displayName: String = "农屿用户",
     profileSnapshot: ProfileSnapshot? = null,
+    /** 成绩数据（由 ProfileHome 持有，供「我」页与成绩子窗体共享同一份）。 */
+    scores: ScoreSummary? = null,
+    /** 点 GPA 卡片进入成绩子窗体。 */
+    onOpenScore: () -> Unit = {},
+    /** 首次读到成绩时回传给 ProfileHome（用于深链直达成绩子窗体时也有数据）。 */
+    onScoresLoaded: (ScoreSummary?) -> Unit = {},
 ) {
     val colors = NongyuTheme.colors
     val cardBg = if (isNight) Color(0xFF1E2420) else colors.surface.colorCard
@@ -84,7 +91,7 @@ fun ProfileMeSheet(
     val density = LocalDensity.current
 
     // 成绩 / 二课分：进入页面时各读一次缓存（未命中显示「暂无数据」，不当错误）。
-    var scores by remember { mutableStateOf<ScoreSummary?>(null) }
+    // 成绩由 ProfileHome 统一持有；这里没有就抓一次并回传，有则直接用。
     var credit by remember { mutableStateOf<SecondClassCreditSummary?>(null) }
     var summariesLoaded by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -94,7 +101,7 @@ fun ProfileMeSheet(
     LaunchedEffect(visible) {
         if (!visible || summariesLoaded) return@LaunchedEffect
         summariesLoaded = true
-        scores = repo.scores()
+        onScoresLoaded(repo.scores())
         credit = repo.secondClassCredit()
     }
 
@@ -202,13 +209,14 @@ fun ProfileMeSheet(
                             }
                         }
 
-                        // ② 成绩
+                        // ② 成绩（整卡可点 → 成绩子窗体）
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(panelBg)
                                 .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
+                                .clickable(onClick = onOpenScore)
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {

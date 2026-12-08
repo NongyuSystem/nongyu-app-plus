@@ -37,6 +37,8 @@ data class TermGpa(
     val courseCount: Int,
     /** 实际计入 GPA 的课程数。 */
     val countedCount: Int,
+    /** 该学期全部课程（成绩子窗体按学期展示用）。 */
+    val courses: List<ScoreItem> = emptyList(),
 )
 
 /** 成绩派生出的 GPA 汇总（客户端按课程数组计算，后端无汇总字段）。 */

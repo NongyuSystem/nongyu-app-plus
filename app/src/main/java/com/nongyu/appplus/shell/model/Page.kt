@@ -79,6 +79,9 @@ sealed interface Page {
         data object Inbox : ProfileSub { override val childPath = "inbox" }
         data object Me : ProfileSub { override val childPath = "me" }
 
+        /** 成绩详情子窗体（从「我」页 GPA 卡片进入，可按学期查看具体课程）。 */
+        data object Score : ProfileSub { override val childPath = "score" }
+
         /** 画像字段详情（子键动态）。 */
         data class FieldDetail(val fieldKey: String? = null) : ProfileSub {
             override val childPath: String

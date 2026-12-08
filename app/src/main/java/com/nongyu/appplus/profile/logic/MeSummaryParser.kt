@@ -26,9 +26,6 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 object MeSummaryParser {
 
-    /** 组件最多展示几条成绩（列表只是预览，完整数据在成绩页）。 */
-    const val SCORE_PREVIEW_LIMIT = 3
-
     /**
      * 解析成绩 payload。
      *
@@ -52,7 +49,9 @@ object MeSummaryParser {
         // 数组非空但全部解析失败 → 视为形状不符，返回 null（不展示假数据）
         if (arr.isNotEmpty() && items.isEmpty()) return null
         return ScoreSummary(
-            items = items.take(SCORE_PREVIEW_LIMIT),
+            // 保留完整数组：我页 GPA 与成绩子窗体都基于全部课程；
+            // 卡片预览要截断时由 UI 自己做，不在数据层丢数据。
+            items = items,
             total = items.size,
             fetchedAt = fetchedAt,
         )

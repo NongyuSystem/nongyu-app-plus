@@ -101,7 +101,7 @@ class MeSummaryRepository(
         }
 
         val summary = ScoreSummary(
-            items = parsed.items.take(MeSummaryParser.SCORE_PREVIEW_LIMIT),
+            items = parsed.items,
             total = parsed.items.size,
         )
         fetchedScores = summary

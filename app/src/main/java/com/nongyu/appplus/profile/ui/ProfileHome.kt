@@ -69,6 +69,12 @@ fun ProfileHome(
     var showSchoolSiteSheet by rememberSaveable { mutableStateOf(false) }
     // 「我」页面（第 1 步：只画圆角矩形方框）
     var showMeSheet by rememberSaveable { mutableStateOf(false) }
+    // 成绩详情子窗体（从「我」页 GPA 卡片进入）
+    var showScoreSheet by rememberSaveable { mutableStateOf(false) }
+    // 成绩数据：由「我」页抓取后回传，与成绩子窗体共享同一份（不重复抓网络）
+    var sharedScores by remember {
+        mutableStateOf<com.nongyu.appplus.profile.model.ScoreSummary?>(null)
+    }
     // 管理端：是否出现「管理端」土豆，取决于装配接缝是否被 admin 包安装，
     // 而不是读 flavor 开关——这样「有没有代码」与「显不显示」是同一个真源。
     var showAdminScreen by rememberSaveable { mutableStateOf(false) }
@@ -120,6 +126,14 @@ fun ProfileHome(
                 showSchoolSiteSheet = false
                 showMeSheet = true
             }
+            target == AppPageId.PROFILE_SCORE -> {
+                showAboutSheet = false
+                showSettingsSheet = false
+                showInboxSheet = false
+                showSchoolSiteSheet = false
+                showMeSheet = false
+                showScoreSheet = true
+            }
             target == AppPageId.PROFILE_SCHOOL_SITE ||
                 target.startsWith("${AppPageId.PROFILE_SCHOOL_SITE}:") -> {
                 showAboutSheet = false
@@ -164,6 +178,7 @@ fun ProfileHome(
     val rootP = rootRevealProgress.value
     // 结构化推导当前个人页子页（不再拼字符串），浏览器页优先级最高：它是全屏子窗体
     val activeSubpage: com.nongyu.appplus.shell.model.Page.ProfileSub? = when {
+        showScoreSheet -> com.nongyu.appplus.shell.model.Page.ProfileSub.Score
         showSchoolSiteSheet -> com.nongyu.appplus.shell.model.Page.ProfileSub.SchoolSite
         showSettingsSheet -> com.nongyu.appplus.shell.model.PageCodec.parse(settingsSubpage)
             as? com.nongyu.appplus.shell.model.Page.ProfileSub
@@ -319,7 +334,20 @@ fun ProfileHome(
             uiScale = uiScale,
             displayName = profileSnapshot?.nickname?.takeIf { it.isNotBlank() } ?: "未设置昵称",
             profileSnapshot = profileSnapshot,
+            scores = sharedScores,
+            onScoresLoaded = { sharedScores = it },
+            onOpenScore = {
+                showMeSheet = false
+                showScoreSheet = true
+            },
             onDismiss = { showMeSheet = false },
+        )
+        ProfileScoreSheet(
+            visible = showScoreSheet,
+            isNight = isNight,
+            uiScale = uiScale,
+            scores = sharedScores,
+            onDismiss = { showScoreSheet = false },
         )
         // 管理台：由 admin 补丁包通过 AdminEntryPoint 注入；
         // 普通包里没有装配，这里渲染为空，dex 中也不存在任何 admin 代码。

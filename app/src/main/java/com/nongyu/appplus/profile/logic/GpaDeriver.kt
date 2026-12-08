@@ -47,6 +47,7 @@ object GpaDeriver {
                 gpa = gpa,
                 courseCount = courses.size,
                 countedCount = counted.size,
+                courses = courses,
             )
         }.sortedWith(compareByDescending<TermGpa> { it.term })
 

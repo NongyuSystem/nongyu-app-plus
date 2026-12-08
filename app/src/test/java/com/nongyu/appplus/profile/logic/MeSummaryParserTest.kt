@@ -31,10 +31,11 @@ class MeSummaryParserTest {
         )
         val s = MeSummaryParser.parseScores(payload, "2026-12-08T00:00:00Z")!!
         assertEquals(4, s.total)
-        assertEquals(3, s.items.size) // 预览只取 3 条
+        assertEquals(4, s.items.size) // 保留完整数组，UI 展示时再决定截断
         assertEquals("高等数学", s.items[0].courseName)
         assertEquals("92", s.items[0].score)
         assertEquals("4.0", s.items[0].gradePoint)
+        assertEquals("体育", s.items[3].courseName)
     }
 
     @Test

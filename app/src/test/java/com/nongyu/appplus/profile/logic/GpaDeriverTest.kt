@@ -29,6 +29,7 @@ class GpaDeriverTest {
         assertEquals(3.75, s.terms[0].gpa!!, 0.01)
         assertEquals(2, s.terms[0].courseCount)
         assertEquals(2, s.countedCourses)
+        assertEquals(listOf("A", "B"), s.terms[0].courses.map { it.courseName })
     }
 
     @Test

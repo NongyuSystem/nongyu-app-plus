@@ -50,6 +50,8 @@ object AppPageId {
     const val PROFILE_INBOX = "profile:inbox"
     /** 「我」页面。 */
     const val PROFILE_ME = "profile:me"
+    /** 成绩详情子窗体（从「我」页 GPA 卡片进入）。 */
+    const val PROFILE_SCORE = "profile:score"
     const val PROFILE_SCHOOL_SITE = "profile:school_site"
     /** 学校网站浏览器页内的专属设置子窗体。 */
     const val PROFILE_SCHOOL_SITE_SETTINGS = "profile:school_site:settings"
