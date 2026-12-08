@@ -9,6 +9,7 @@ import com.nongyu.appplus.net.api.SchoolApi
 import com.nongyu.appplus.net.api.IdentityApi
 import com.nongyu.appplus.net.api.PresenceApi
 import com.nongyu.appplus.net.api.SecondClassApi
+import com.nongyu.appplus.net.api.SecondClassSessionApi
 import com.nongyu.appplus.net.api.WebVpnApi
 import com.nongyu.appplus.net.auth.AuthTokenProvider
 import com.nongyu.appplus.net.auth.DefaultSessionInvalidListener
@@ -162,6 +163,19 @@ object NetHolder {
             retrofitRef ?: buildRetrofit(context.applicationContext).also { retrofitRef = it }
         }
         return r.create(WebVpnApi::class.java)
+    }
+
+    /**
+     * i川农（PU）token 托管接口（客户端契约；后端端点待实现）。
+     *
+     * 与 [webVpn] 同构：共享同一个 Retrofit / OkHttp 连接池，天然带 Bearer。
+     * 装配惰性——只在首次提交 token 时建 client，不在冷启动路径上（ADR-0006）。
+     */
+    fun secondClassSession(context: Context): SecondClassSessionApi {
+        val r = retrofitRef ?: synchronized(this) {
+            retrofitRef ?: buildRetrofit(context.applicationContext).also { retrofitRef = it }
+        }
+        return r.create(SecondClassSessionApi::class.java)
     }
 
     /**

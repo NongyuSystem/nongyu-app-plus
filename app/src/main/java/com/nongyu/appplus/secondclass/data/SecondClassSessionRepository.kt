@@ -1,0 +1,76 @@
+package com.nongyu.appplus.secondclass.data
+
+import android.content.Context
+import com.nongyu.appplus.net.NetHolder
+import com.nongyu.appplus.net.model.PuTokenSubmitRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * 把 i川农（PU）`x-access-token` 交给后端保管的仓储。
+ *
+ * ## 只做「交 token」这一件事（照 WebVpnSessionRepository）
+ * 后端 `POST /school/secondclass-session` 收 `{"token":"..."}`，按 userID 加密保管，
+ * 之后代客户端取二课数据。查询端点只回 `present`/`expiresAt`，**永不回显 token 值**，
+ * 所以这里没有「把 token 取回来」的方法 —— token 在客户端**只进不出**。
+ *
+ * ## 为什么 token 不落客户端
+ * 与 WebVPN 票同一安全边界：token 只在内存参数里流动，不落盘、不进 SharedPreferences、
+ * 不进埋点；失败信息只带 HTTP 状态码，**绝不带 token 或 errorBody**。
+ *
+ * ## 后端端点状态
+ * 端点由维护者另行安排实现。端点未上线时 [submit] 会返回失败（HTTP 404），
+ * 调用方应把它当作「暂时无法托管」而不是崩溃——UI 只提示、不阻断其它功能。
+ */
+class SecondClassSessionRepository(
+    private val context: Context,
+) {
+
+    /** 提交结果。 */
+    sealed interface SubmitResult {
+        data class Success(val expiresAt: String?) : SubmitResult
+        data class Failure(val message: String) : SubmitResult
+    }
+
+    /**
+     * 把 PU token 提交给后端保管。
+     *
+     * @param token `x-access-token` 的值。**调用方不要把它记到任何日志里。**
+     */
+    suspend fun submit(token: String): SubmitResult = withContext(Dispatchers.IO) {
+        if (token.isBlank()) {
+            return@withContext SubmitResult.Failure("i川农 token 为空，请重新登录")
+        }
+        val result = runCatching {
+            val api = NetHolder.secondClassSession(context.applicationContext)
+            val response = api.submit(PuTokenSubmitRequest(token = token.trim()))
+            if (response.isSuccessful) {
+                SubmitResult.Success(response.body()?.expiresAt)
+            } else {
+                // 只带状态码，绝不带 errorBody（可能回显请求上下文）
+                SubmitResult.Failure("提交 i川农 token 失败：HTTP ${response.code()}")
+            }
+        }
+        result.getOrElse { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            SubmitResult.Failure("提交 i川农 token 失败：${e::class.simpleName ?: "网络异常"}")
+        }
+    }
+
+    /** 后端是否已保管 token（`present=true`）。网络失败按「未保管」处理，不抛。 */
+    suspend fun isHeld(): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val api = NetHolder.secondClassSession(context.applicationContext)
+            val response = api.status()
+            response.isSuccessful && response.body()?.present == true
+        }.getOrDefault(false)
+    }
+
+    /** 清除后端保管的 token（登出 / token 失效）。 */
+    suspend fun clear(): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val api = NetHolder.secondClassSession(context.applicationContext)
+            api.clear().isSuccessful
+        }.getOrDefault(false)
+    }
+}
