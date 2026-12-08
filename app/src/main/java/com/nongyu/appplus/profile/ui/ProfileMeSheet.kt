@@ -157,14 +157,14 @@ fun ProfileMeSheet(
                             .fillMaxWidth()
                             .weight(1f)
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                            .padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         val fields = remember(profileSnapshot) { ProfileFields.of(profileSnapshot) }
+                        // 信息栏（与下面两个控件同宽：都 fillMaxWidth 且共用外层 padding）
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 24.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(cardBg)
                                 .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
