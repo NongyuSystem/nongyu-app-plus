@@ -5,39 +5,128 @@ import com.nongyu.appplus.net.NetHolder
 import com.nongyu.appplus.net.api.CacheApi
 import com.nongyu.appplus.net.api.SecondClassApi
 import com.nongyu.appplus.net.api.get
+import com.nongyu.appplus.net.core.RecipeFetcher
 import com.nongyu.appplus.net.model.CacheDataType
 import com.nongyu.appplus.net.model.CacheResult
 import com.nongyu.appplus.net.model.SecondClassDataType
 import com.nongyu.appplus.profile.logic.MeSummaryParser
+import com.nongyu.appplus.profile.logic.ScoreHtmlParser
+import com.nongyu.appplus.profile.model.ScoreItem
 import com.nongyu.appplus.profile.model.ScoreSummary
 import com.nongyu.appplus.profile.model.SecondClassCreditSummary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * 「我」页两个数据组件的读取（成绩 / 二课分）。
  *
- * ## 为什么未命中不是错误
- * 这两个端点都是「读缓存」：还没抓取过时后端回 `cache_miss`（200），
- * 这是**正常态**，UI 显示「暂无数据」即可，不当失败、不发请求报错。
+ * ## 成绩：完整三级回落（照课表 CourseRepository）
+ * ① 缓存命中 → 直接解析；
+ * ② `cache_miss` → 照后端配方抓教务 HTML → [ScoreHtmlParser] 解析 → POST 回传 → 返回；
+ * 抓到的同时落一份到本地内存，避免同一页面重复抓。
+ *
+ * ## 二课：只读缓存（保留占位）
+ * 二课直连需 PU 平台 `x-access-token`（App 无 PU 凭据，后端 `from:client` 不持有），
+ * 当前不可实现。未命中一律返回 null，UI 显示「需 PU 登录」占位，不造假数据。
  *
  * ## 形状错误也不报错
- * payload 是 `JsonElement` 原样透传；[MeSummaryParser] 在形状不符时返回 null，
- * 本类将其转成 null —— 组件显示「暂无数据」，不让「我」页崩掉。
+ * payload 是 `JsonElement` 原样透传；[MeSummaryParser] 形状不符返回 null，
+ * 组件显示占位，不让「我」页崩掉。
  */
 class MeSummaryRepository(
     private val cacheApi: CacheApi,
     private val secondClassApi: SecondClassApi,
 ) {
+    /** 内存中已抓到的成绩，避免同一会话重复走 miss→抓取链路。 */
+    private var fetchedScores: ScoreSummary? = null
 
-    /** 成绩缓存。null = 未命中或形状不符。 */
+    /**
+     * 成绩：读缓存；未命中则照配方抓取 + 回传。
+     *
+     * @return null 表示既无缓存、也无法抓取（缺配方/缺票/解析失败）
+     */
     suspend fun scores(): ScoreSummary? {
+        fetchedScores?.let { return it }
         val r = runCatching { cacheApi.get(CacheDataType.SCORE.wireValue) }.getOrNull()
             ?: return null
         if (!r.isSuccessful) return null
-        val hit = r.body()?.discriminate() as? CacheResult.Hit ?: return null
-        return MeSummaryParser.parseScores(hit.envelope.payload, hit.envelope.fetchedAt)
+        val body = r.body() ?: return null
+        return when (val result = body.discriminate()) {
+            is CacheResult.Hit ->
+                MeSummaryParser.parseScores(result.envelope.payload, result.envelope.fetchedAt)
+                    .also { fetchedScores = it }
+
+            is CacheResult.Miss -> fetchScoresByRecipe(result)
+        }
     }
 
-    /** 二课学分缓存。null = 未命中或形状不符。 */
+    /**
+     * 照后端下发的配方抓教务成绩页 → 解析 → 回传。
+     *
+     * 地址/方法/Cookie 全由 [CacheResult.Miss] 给，客户端不写死任何教务细节。
+     * 裸 OkHttp 同步调用，必须切 IO 线程（否则 NetworkOnMainThreadException）。
+     */
+    private suspend fun fetchScoresByRecipe(miss: CacheResult.Miss): ScoreSummary? {
+        if (miss.isServerFault() || !miss.hasRecipe()) return null
+        if (miss.needsWebVpnLogin()) return null // 缺网关票：由课表等其它入口引导登录，这里不弹窗
+
+        val parsed = runCatching {
+            withContext(Dispatchers.IO) {
+                val html = RecipeFetcher.fetch(
+                    address = miss.address,
+                    method = miss.method,
+                    cookies = miss.cookies.mapNotNull { c ->
+                        val name = c.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        RecipeFetcher.CookiePair(name, c.value.orEmpty())
+                    },
+                )
+                ScoreHtmlParser.parse(html)
+            }
+        }.getOrNull() ?: return null
+
+        if (!parsed.looksLikeScorePage || parsed.items.isEmpty()) return null
+
+        // 回传后端：形状见 schema/score.json（payload 数组 + schemaVersion）。
+        runCatching {
+            cacheApi.submit(
+                CacheDataType.SCORE.wireValue,
+                buildScorePayload(parsed.items).toRequestBody("application/json".toMediaType()),
+            )
+        }
+
+        val summary = ScoreSummary(
+            items = parsed.items.take(MeSummaryParser.SCORE_PREVIEW_LIMIT),
+            total = parsed.items.size,
+        )
+        fetchedScores = summary
+        return summary
+    }
+
+    /** 拼成绩回传体（schema/score.json：payload 数组，每项 courseName+score 必填）。 */
+    private fun buildScorePayload(items: List<ScoreItem>): String = buildJsonObject {
+        put("schemaVersion", 1)
+        put("success", true)
+        putJsonArray("payload") {
+            for (item in items) {
+                addJsonObject {
+                    put("courseName", item.courseName)
+                    put("score", item.score)
+                    item.credit?.let { put("credit", it) }
+                    item.gradePoint?.let { put("gradePoint", it) }
+                    item.term?.let { put("term", it) }
+                    item.courseType?.let { put("courseType", it) }
+                }
+            }
+        }
+    }.toString()
+
+    /** 二课学分缓存。无 PU 凭据时未命中一律 null（UI 显示占位）。 */
     suspend fun secondClassCredit(): SecondClassCreditSummary? {
         val r = runCatching {
             secondClassApi.get(SecondClassDataType.SECOND_CLASS_CREDIT.wireValue)
