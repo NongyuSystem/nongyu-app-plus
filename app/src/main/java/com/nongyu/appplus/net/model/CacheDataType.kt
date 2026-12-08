@@ -16,11 +16,13 @@ package com.nongyu.appplus.net.model
  * **不要**改成 snake 或小写；`@Path` 会直接用 [wireValue]。
  *
  * ## 三种顶层形状（供文档与将来 typed DTO 参考，本类不做解析）
- * - 数组（8）：course / score / exam / progress / notice / teachingNotice / competition / classroomInfo
- * - 单对象（3，可为 null）：rank / personal / teacherInfo
+ * - 数组（11）：course / score / exam / progress / notice / teachingNotice / competition
+ *   / classroomInfo / scoreValidCredit / scoreInnovation / scorePersonal
+ * - 单对象（5，可为 null）：rank / personal / teacherInfo / rankAll / rankFirstRequired
  * - 包装对象（4）：plan / teacherCourse / classroomCourse / kaike
  *
- * 依据：`apps/nongyu-backend-plus/docs/tech/14类回传JSON字段形状清单.md` 顶层形状分类表。
+ * 依据：`apps/nongyu-backend-plus/docs/tech/14类回传JSON字段形状清单.md` 顶层形状分类表，
+ * 以及 `docs/tech/契约-教务成绩七范围实测.md`（成绩扩展五类）。
  */
 enum class CacheDataType(val wireValue: String) {
     COURSE("course"),
@@ -38,6 +40,16 @@ enum class CacheDataType(val wireValue: String) {
     TEACHER_COURSE("teacherCourse"),
     CLASSROOM_COURSE("classroomCourse"),
     KAIKE("kaike"),
+
+    // ── 成绩扩展范围（后端 7060593 新增，契约见
+    //    nongyu-backend-plus/docs/tech/契约-教务成绩七范围实测.md）──
+    // 原有 SCORE 覆盖「全部成绩」、RANK 覆盖「有效必修加权排名」，
+    // 这五个补其余范围。地址由后端配方下发，客户端不认识任何 asp 路径。
+    SCORE_VALID_CREDIT("scoreValidCredit"),
+    SCORE_INNOVATION("scoreInnovation"),
+    SCORE_PERSONAL("scorePersonal"),
+    RANK_ALL("rankAll"),
+    RANK_FIRST_REQUIRED("rankFirstRequired"),
     ;
 
     companion object {

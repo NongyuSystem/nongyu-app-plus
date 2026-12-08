@@ -28,6 +28,26 @@ data class ScoreSummary(
     val fetchedAt: String? = null,
 )
 
+/**
+ * 一条加权排名（教务三个排名页共用一个模型）。
+ *
+ * 三页字段虽有差异，但**展示只需要三个数**：加权成绩、专业排名、学号。
+ * 校区/系别/专业/班级/年级这些每人相同，不重复存。
+ *
+ * 对应后端 dataType：`rank`（有效必修）/ `rankAll`（全部成绩）/
+ * `rankFirstRequired`（初修必修）。
+ */
+data class ScoreRank(
+    /** 加权成绩（如 `83.7` / `84.62`）。上游是字符串，保留原样不转 Double。 */
+    val weightedScore: String? = null,
+    /** 专业排名位次（如 `169`）。 */
+    val majorRank: String? = null,
+    /** 专业总人数；上游排名页不下发，恒为 null。 */
+    val totalStudents: String? = null,
+    val studentNo: String? = null,
+    val fetchedAt: String? = null,
+)
+
 /** 某个学期的 GPA 小计。 */
 data class TermGpa(
     val term: String,
