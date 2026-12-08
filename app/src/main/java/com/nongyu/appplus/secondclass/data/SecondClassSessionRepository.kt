@@ -48,7 +48,7 @@ class SecondClassSessionRepository(
                 SubmitResult.Success(response.body()?.expiresAt)
             } else {
                 // 只带状态码，绝不带 errorBody（可能回显请求上下文）
-                SubmitResult.Failure("提交 i川农 token 失败：HTTP ${response.code()}")
+                SubmitResult.Failure(messageForHttp(response.code()))
             }
         }
         result.getOrElse { e ->
@@ -72,5 +72,23 @@ class SecondClassSessionRepository(
             val api = NetHolder.secondClassSession(context.applicationContext)
             api.clear().isSuccessful
         }.getOrDefault(false)
+    }
+
+    private companion object {
+        /**
+         * 后端错误码 → 用户可读文案（对齐 `putokenhandler.writePUTokenError`）。
+         *
+         * | HTTP | 后端 code | 含义 |
+         * | --- | --- | --- |
+         * | 503 | `cache_unavailable` | 该部署未启用 token 托管 |
+         * | 401 | `unauthorized` | 会话失效，需重新登录农屿 |
+         * | 400 | `bad_request` | token 形态不合法 |
+         */
+        fun messageForHttp(code: Int): String = when (code) {
+            503 -> "服务器未启用 i川农 token 托管，请联系管理员"
+            401 -> "登录状态已失效，请重新登录农屿"
+            400 -> "i川农 token 格式不合法，请重新登录 i川农"
+            else -> "提交 i川农 token 失败：HTTP $code"
+        }
     }
 }

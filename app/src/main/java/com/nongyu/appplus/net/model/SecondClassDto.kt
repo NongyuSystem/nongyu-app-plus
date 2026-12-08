@@ -55,6 +55,15 @@ data class SecondClassRecipeDto(
     val id: String? = null,
     val target: String? = null,
     val method: String? = null,
+    /**
+     * **完整可请求地址**（后端 `absoluteURL(path)` 生成，如
+     * `https://jk.sicau.edu.cn/act/credit/v1.0.0/getSecondActivityCredit`）。
+     *
+     * 客户端**直接用它，不要自己拼 host**——host 的拼接收在后端一处
+     * （后端 2026-12-08 `75b1d01` 起）。
+     */
+    val url: String? = null,
+    /** 仅路径部分（保留字段，客户端不需要用它拼地址）。 */
     val path: String? = null,
     val contentType: String? = null,
     val auth: SecondClassRecipeAuthDto? = null,

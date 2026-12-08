@@ -1,5 +1,6 @@
 package com.nongyu.appplus.net.api
 
+import com.nongyu.appplus.net.model.PuTokenClearDto
 import com.nongyu.appplus.net.model.PuTokenStatusDto
 import com.nongyu.appplus.net.model.PuTokenSubmitDto
 import com.nongyu.appplus.net.model.PuTokenSubmitRequest
@@ -36,7 +37,7 @@ interface SecondClassSessionApi {
     @GET("school/secondclass-session")
     suspend fun status(): Response<PuTokenStatusDto>
 
-    /** `DELETE /school/secondclass-session` —— 清除。 */
+    /** `DELETE /school/secondclass-session` —— 清除。响应 `{"cleared":true}`。 */
     @DELETE("school/secondclass-session")
-    suspend fun clear(): Response<Unit>
+    suspend fun clear(): Response<PuTokenClearDto>
 }

@@ -16,6 +16,7 @@ import com.nongyu.appplus.profile.model.ScoreSummary
 import com.nongyu.appplus.profile.model.SecondClassCreditSummary
 import com.nongyu.appplus.secondclass.data.PuLoginDialogScheduler
 import com.nongyu.appplus.secondclass.data.PuLoginTrigger
+import com.nongyu.appplus.secondclass.data.SecondClassCacheRepository
 import com.nongyu.appplus.secondclass.data.SecondClassSessionRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -47,6 +48,8 @@ class MeSummaryRepository(
     private val secondClassApi: SecondClassApi,
     /** PU token 托管状态查询（判断要不要弹登录窗）。 */
     private val sessionRepo: SecondClassSessionRepository,
+    /** 二课三级回落取数（照配方 POST + 回传）。 */
+    private val secondClassCacheRepo: SecondClassCacheRepository,
 ) {
     /** 内存中已抓到的成绩，避免同一会话重复走 miss→抓取链路。 */
     private var fetchedScores: ScoreSummary? = null
@@ -132,29 +135,30 @@ class MeSummaryRepository(
     }.toString()
 
     /**
-     * 二课学分缓存。
+     * 二课学分：三级回落（照课表形态，协议不同）。
      *
-     * ## 未命中时的分流（2026-12-08 定）
-     * 后端 `cache_miss` 表示「还没有二课数据副本」。此时：
-     * - 后端**已保管** PU token → 只是还没抓过，返回 null（UI 显示暂无，不打扰用户）；
-     * - 后端**未保管** token → 说明用户还没登录 i川农，投递登录弹窗。
+     * ```
+     * ① 读缓存命中 → 直接解析
+     * ② cache_miss + 后端已托管 token → 照配方 POST 取数 → 自愿回传 → 解析
+     * ③ 未托管 token → 弹 i川农 登录窗，返回 null
+     * ```
      *
-     * token 本身由后端保管，客户端不持有也不存储。
+     * token 由后端保管并注入配方 headers，客户端不持有也不存储。
      */
     suspend fun secondClassCredit(): SecondClassCreditSummary? {
-        val r = runCatching {
-            secondClassApi.get(SecondClassDataType.SECOND_CLASS_CREDIT.wireValue)
-        }.getOrNull() ?: return null
-        if (!r.isSuccessful) return null
-        val body = r.body() ?: return null
-        if (body.isMiss()) {
-            // 未命中：没托管 token 就提示登录（已托管则静默，避免反复弹窗）
-            if (!sessionRepo.isHeld()) {
-                PuLoginDialogScheduler.request(PuLoginTrigger.NEEDS_TOKEN)
-            }
-            return null
+        val tokenHeld = sessionRepo.isHeld()
+        if (!tokenHeld) {
+            // 没凭据就弹登录窗（已弹过会被调度器闸门挡住，不会叠加）
+            PuLoginDialogScheduler.request(PuLoginTrigger.NEEDS_TOKEN)
         }
-        return MeSummaryParser.parseSecondClassCredit(body.payload, body.fetchedAt)
+        return when (
+            val loaded = secondClassCacheRepo.load(SecondClassDataType.SECOND_CLASS_CREDIT, tokenHeld)
+        ) {
+            is SecondClassCacheRepository.Loaded.Hit ->
+                MeSummaryParser.parseSecondClassCredit(loaded.payload, loaded.fetchedAt)
+
+            is SecondClassCacheRepository.Loaded.Miss -> null
+        }
     }
 
     companion object {
@@ -162,6 +166,7 @@ class MeSummaryRepository(
             cacheApi = NetHolder.cache(context),
             secondClassApi = NetHolder.secondClass(context),
             sessionRepo = SecondClassSessionRepository(context.applicationContext),
+            secondClassCacheRepo = SecondClassCacheRepository.from(context),
         )
     }
 }

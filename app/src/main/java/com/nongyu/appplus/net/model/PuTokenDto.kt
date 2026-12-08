@@ -36,3 +36,9 @@ data class PuTokenStatusDto(
     val present: Boolean? = null,
     val expiresAt: String? = null,
 )
+
+/** `DELETE /school/secondclass-session` 响应：`{"cleared":true}`。 */
+@Serializable
+data class PuTokenClearDto(
+    val cleared: Boolean? = null,
+)
