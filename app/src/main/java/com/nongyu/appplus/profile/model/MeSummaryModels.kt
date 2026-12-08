@@ -28,6 +28,27 @@ data class ScoreSummary(
     val fetchedAt: String? = null,
 )
 
+/** 某个学期的 GPA 小计。 */
+data class TermGpa(
+    val term: String,
+    /** 该学期加权 GPA；无有效绩点时为 null。 */
+    val gpa: Double?,
+    /** 该学期课程总数（含未计入 GPA 的）。 */
+    val courseCount: Int,
+    /** 实际计入 GPA 的课程数。 */
+    val countedCount: Int,
+)
+
+/** 成绩派生出的 GPA 汇总（客户端按课程数组计算，后端无汇总字段）。 */
+data class GpaSummary(
+    /** 总体加权 GPA；无有效绩点时为 null。 */
+    val overallGpa: Double?,
+    /** 按学期降序排列的小计。 */
+    val terms: List<TermGpa>,
+    val totalCourses: Int,
+    val countedCourses: Int = 0,
+)
+
 /** 二课分组件（schema：payload 是单对象）。 */
 data class SecondClassCreditSummary(
     val unitName: String? = null,
