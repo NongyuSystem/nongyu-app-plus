@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nongyu.appplus.design.NongyuTheme
 import com.nongyu.appplus.profile.data.MeSummaryRepository
+import com.nongyu.appplus.profile.logic.GpaDeriver
 import com.nongyu.appplus.profile.logic.MeHeaderCollapseLogic
 import com.nongyu.appplus.profile.logic.ProfileFields
 import com.nongyu.appplus.profile.model.ProfileSnapshot
@@ -219,14 +220,33 @@ fun ProfileMeSheet(
                             if (s == null || s.items.isEmpty()) {
                                 Text("暂无成绩数据", color = subColor, fontSize = (12f * uiScale).sp)
                             } else {
-                                Text("共 ${s.total} 条", color = subColor, fontSize = (11f * uiScale).sp)
-                                s.items.forEach { item ->
+                                val gpa = remember(s) { GpaDeriver.derive(s.items) }
+                                // 总体 GPA（大字）+ 课程门数
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text(
+                                        text = gpa.overallGpa?.let { String.format("%.2f", it) } ?: "--",
+                                        color = colors.brand.colorBrand,
+                                        fontSize = (26f * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = "总 GPA · 共 ${gpa.totalCourses} 门",
+                                        color = subColor,
+                                        fontSize = (11f * uiScale).sp,
+                                    )
+                                }
+                                // 各学期小计（最新在前）
+                                gpa.terms.forEach { term ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         Text(
-                                            text = item.courseName,
+                                            text = term.term.ifBlank { "未分学期" },
                                             color = titleColor,
                                             fontSize = (12f * uiScale).sp,
                                             modifier = Modifier.weight(1f),
@@ -234,10 +254,15 @@ fun ProfileMeSheet(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            text = item.score,
+                                            text = term.gpa?.let { String.format("%.2f", it) } ?: "--",
                                             color = colors.brand.colorBrand,
-                                            fontSize = (13f * uiScale).sp,
+                                            fontSize = (12f * uiScale).sp,
                                             fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(
+                                            text = "${term.courseCount}门",
+                                            color = subColor,
+                                            fontSize = (11f * uiScale).sp,
                                         )
                                     }
                                 }
@@ -262,7 +287,7 @@ fun ProfileMeSheet(
                             )
                             val c = credit
                             if (c == null) {
-                                Text("暂无二课数据", color = subColor, fontSize = (12f * uiScale).sp)
+                                Text("暂无二课数据（需登录 i川农 PU 账号）", color = subColor, fontSize = (12f * uiScale).sp)
                             } else {
                                 listOfNotNull(
                                     c.totalTitle?.let { "$it：${c.totalHours.orEmpty()}" },
