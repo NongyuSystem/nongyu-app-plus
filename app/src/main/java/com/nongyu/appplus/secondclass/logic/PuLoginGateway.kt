@@ -50,11 +50,21 @@ object PuLoginContract {
     /** PU 平台 API 根地址（公网 HTTPS 直连，不走 WebVPN 编码）。 */
     const val BASE_URL: String = "https://jk.sicau.edu.cn:443/"
 
-    /** 登录端点路径（相对 [BASE_URL]）。 */
-    const val LOGIN_PATH: String = "login/v1.0.0/snoLogin"
+    /**
+     * 登录端点路径（相对 [BASE_URL]）。
+     *
+     * ⚠️ 带 `/user/` 前缀——不是 `login/v1.0.0/snoLogin`。
+     * 契约来源：`nongyu-tool-second/core/login/index.ts` 与 2026-08-15 实网验证。
+     */
+    const val LOGIN_PATH: String = "user/login/v1.0.0/snoLogin"
 
-    /** 学校标识。**唯一取值点**，改这里即可。 */
-    const val SID: String = "3074421"
+    /**
+     * 学校标识（川农固定值）。
+     *
+     * **不用猜**：`getSchoolList` 无需登录即可查到，四川农业大学 =
+     * `f1c97a0e81c24e98adb1ebdadca0699b`（实测拿到「四川农业大学 / SCNYDX」）。
+     */
+    const val SID: String = "f1c97a0e81c24e98adb1ebdadca0699b"
 
     /** 鉴权 header 名。 */
     const val TOKEN_HEADER: String = "x-access-token"
@@ -64,10 +74,45 @@ object PuLoginContract {
     const val FIELD_LOGIN_NAME: String = "loginName"
     const val FIELD_PASSWORD: String = "password"
 
-    /** 入参合法性：学号与密码都非空。 */
+    /**
+     * 成功码。**是字符串 `"0"`，不是整数 0**——用整数比较会一直失败。
+     *
+     * 注意登录走 `retrofit2.Call`，外层是 `String code` + `content`；
+     * 与 Rx 侧 `BaseResponse`（`int code` + `data`）不是同一套解包规则。
+     */
+    const val SUCCESS_CODE: String = "0"
+
+    /** 密码长度限制（客户端与服务端都校验，6~15 位）。 */
+    const val PASSWORD_MIN_LENGTH: Int = 6
+    const val PASSWORD_MAX_LENGTH: Int = 15
+
+    /**
+     * 入参合法性：学号非空、密码长度 6~15。
+     *
+     * 密码长度不足 6 位时服务端回 `code=100 密码格式不对`，
+     * 本地先挡掉可省一次网络往返、也避免用户误判成「接口不通」。
+     */
     fun validate(loginName: String, password: String): String? = when {
         loginName.isBlank() -> "请输入 i川农 账号（学号）"
         password.isBlank() -> "请输入 i川农 密码"
+        password.length < PASSWORD_MIN_LENGTH ->
+            "i川农 密码至少 $PASSWORD_MIN_LENGTH 位"
+        password.length > PASSWORD_MAX_LENGTH ->
+            "i川农 密码最多 $PASSWORD_MAX_LENGTH 位"
         else -> null
+    }
+
+    /**
+     * 把服务端错误码翻成可展示文案。
+     *
+     * 实测码（2026-12-08）：`100` 密码格式不对 / `2` 用户不存在 / `11` 参数错误。
+     * 未知码一律带上原始码，便于排查。
+     */
+    fun messageForCode(code: String?, serverMessage: String?): String = when (code) {
+        "100" -> "密码格式不对（6~15 位）"
+        "2" -> "i川农 账号不存在，请检查学号"
+        "11" -> "登录参数错误，请稍后再试"
+        else -> serverMessage?.takeIf { it.isNotBlank() }
+            ?: "登录失败（错误码 ${code ?: "未知"}）"
     }
 }
