@@ -1,13 +1,12 @@
 package com.nongyu.appplus.webvpn.data
 
+import com.nongyu.appplus.shell.state.GlobalDialogScheduler
 import com.nongyu.appplus.webvpn.logic.WebVpnGate
 import com.nongyu.appplus.webvpn.model.WebVpnConsent
 import com.nongyu.appplus.webvpn.model.WebVpnGateDecision
 import com.nongyu.appplus.webvpn.model.WebVpnRequest
 import com.nongyu.appplus.webvpn.model.WebVpnTrigger
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * WebVPN 弹窗的**全局调度接缝**（需求「被其他调度后生效」的唯一落点）。
@@ -44,12 +43,10 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 object WebVpnDialogScheduler {
 
-    private val _currentRequest = MutableStateFlow<WebVpnRequest?>(null)
+    private val scheduler = object : GlobalDialogScheduler<WebVpnTrigger>() {}
 
     /** 当前应当显示的弹窗请求；`null` = 无弹窗。UI 用 `collectAsState` 观察。 */
-    val currentRequest: StateFlow<WebVpnRequest?> = _currentRequest.asStateFlow()
-
-    private var nonce: Long = 0L
+    val currentRequest: StateFlow<WebVpnRequest?> get() = scheduler.currentRequest
 
     /** 登录成功后的自动调度是否已经弹过（每进程一次）。 */
     private var signedInShown: Boolean = false
@@ -66,43 +63,40 @@ object WebVpnDialogScheduler {
             trigger = trigger,
             consent = WebVpnConsentStore.read(),
             signedInShown = signedInShown,
-            active = _currentRequest.value != null,
+            active = scheduler.isActive(),
         )
         if (decision != WebVpnGateDecision.SHOW) return@synchronized decision
 
         if (trigger == WebVpnTrigger.SIGNED_IN) signedInShown = true
-        _currentRequest.value = WebVpnRequest(trigger = trigger, nonce = ++nonce)
+        scheduler.request(trigger)
         decision
     }
 
     /** 用户点「不同意」：记下偏好并关闭弹窗。之后自动调度被抑制，手动入口仍可用。 */
     fun decline() {
         WebVpnConsentStore.set(WebVpnConsent.DECLINED)
-        _currentRequest.value = null
+        scheduler.dismiss()
     }
 
     /** 用户同意并成功提交票给后端：记下同意态并关闭弹窗。 */
     fun complete() {
         WebVpnConsentStore.set(WebVpnConsent.AGREED)
-        _currentRequest.value = null
+        scheduler.complete()
     }
 
     /**
      * 关闭弹窗但**不表达同意**（如提交失败、用户点遮板退出）。
      * 不改同意态：下次同样的自动调度还能再弹出来。
      */
-    fun dismiss() {
-        _currentRequest.value = null
-    }
+    fun dismiss() = scheduler.dismiss()
 
     /** 当前是否有弹窗正在显示（供闸门 / UI 判断）。 */
-    fun isActive(): Boolean = _currentRequest.value != null
+    fun isActive(): Boolean = scheduler.isActive()
 
     /** 仅供测试：复位全部进程内状态。 */
     internal fun reset() {
         synchronized(this) {
-            _currentRequest.value = null
-            nonce = 0L
+            scheduler.resetState()
             signedInShown = false
         }
         WebVpnConsentStore.reset()

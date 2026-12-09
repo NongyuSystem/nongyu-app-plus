@@ -2,6 +2,7 @@ package com.nongyu.appplus.webvpn.ui
 
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -90,10 +91,11 @@ fun WebVpnLoginDialog(
     // 凭据来源：主登录页临时记忆优先；否则读弹窗里保存过的加密凭据。
     val snapshot = remember(request.nonce) { PendingCampusCredential.take() }
     val stored = remember(request.nonce) { credentialStore.read() }
-    val byPhone = snapshot?.method == LoginMethod.CAMPUS_PHONE
+    val byPhone = snapshot?.method == LoginMethod.CAMPUS_PHONE ||
+        (snapshot == null && stored != null && stored.password.isEmpty())
     val prefillAccount = when {
         snapshot != null -> snapshot.account
-        stored != null && !byPhone -> stored.account
+        stored != null -> stored.account
         else -> ""
     }
     val prefillPassword = when {
@@ -101,7 +103,10 @@ fun WebVpnLoginDialog(
         stored != null && !byPhone -> stored.password
         else -> ""
     }
-    var remember by remember(request.nonce) { mutableStateOf(false) }
+    var remember by remember(request.nonce) { mutableStateOf(stored != null) }
+    var capturedAccount by remember(request.nonce) { mutableStateOf(if (byPhone) "" else prefillAccount) }
+    var capturedPassword by remember(request.nonce) { mutableStateOf(prefillPassword) }
+    var capturedPhone by remember(request.nonce) { mutableStateOf(if (byPhone) prefillAccount else "") }
     var webViewRef by remember(request.nonce) { mutableStateOf<WebView?>(null) }
 
     fun readTicket(): String? = try {
@@ -144,22 +149,19 @@ fun WebVpnLoginDialog(
         }
         ticketFound = true
 
-        // 勾选了「记住」：登录成功时读页面里用户填的账号/密码/手机号存加密存储。
+        // 勾选了「记住」：使用登录页实时捕获的凭据同步落盘，避免离开登录页后 DOM 销毁读不到。
         if (remember) {
-            webViewRef?.evaluateJavascript(WebVpnAutofill.buildReadCredentialsScript()) { raw ->
-                val parts = raw?.trim()?.trim('"')?.split('|')
-                if (parts != null && parts.size >= 3) {
-                    val account = parts[0].trim()
-                    val password = parts[1]
-                    val phone = parts[2].trim()
-                    if (byPhone && phone.isNotEmpty()) {
-                        credentialStore.savePhoneOnly(phone)
-                    } else if (account.isNotEmpty() && password.isNotEmpty()) {
-                        credentialStore.save(account, password)
-                    }
-                    android.util.Log.w("WebVpnLogin", "已记住凭据 byPhone=$byPhone")
-                }
+            val acc = capturedAccount.trim()
+            val pwd = capturedPassword
+            val phone = capturedPhone.trim()
+            if (acc.isNotEmpty() && pwd.isNotEmpty()) {
+                credentialStore.save(acc, pwd)
+            } else if (phone.isNotEmpty()) {
+                credentialStore.savePhoneOnly(phone)
             }
+            android.util.Log.w("WebVpnLogin", "已记住凭据 hasAcc=${acc.isNotEmpty()} hasPhone=${phone.isNotEmpty()}")
+        } else {
+            credentialStore.clear()
         }
 
         android.util.Log.w("WebVpnLogin", "离开登录页，读票 len=${ticket.length}，提交")
@@ -228,6 +230,17 @@ fun WebVpnLoginDialog(
                         settings.cacheMode = WebSettings.LOAD_DEFAULT
                         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        addJavascriptInterface(
+                            object {
+                                @JavascriptInterface
+                                fun onCred(acc: String?, pwd: String?, phone: String?) {
+                                    if (!acc.isNullOrBlank()) capturedAccount = acc
+                                    if (!pwd.isNullOrEmpty()) capturedPassword = pwd
+                                    if (!phone.isNullOrBlank()) capturedPhone = phone
+                                }
+                            },
+                            "__nyCredBridge",
+                        )
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(
                                 view: WebView,
@@ -247,6 +260,37 @@ fun WebVpnLoginDialog(
                                 if (!onLoginPage && !ticketFound) {
                                     tryFinishLogin()
                                     return
+                                }
+
+                                // 在登录页注入输入监听，实时捕获用户输入的账号/密码/手机号
+                                if (url.contains("/wui/")) {
+                                    view.evaluateJavascript(
+                                        """
+                                        (function(){
+                                          if (window.__nyCredHooked) return;
+                                          window.__nyCredHooked = true;
+                                          function syncCreds() {
+                                            try {
+                                              var accEl = document.querySelector("input[placeholder='请输入工号/学号']");
+                                              var pwdEl = document.querySelector("input[type='password']");
+                                              var phoneEl = document.querySelector("input[placeholder='请输入手机号']");
+                                              if (window.__nyCredBridge) {
+                                                window.__nyCredBridge.onCred(
+                                                  accEl ? accEl.value : "",
+                                                  pwdEl ? pwdEl.value : "",
+                                                  phoneEl ? phoneEl.value : ""
+                                                );
+                                              }
+                                            } catch(e) {}
+                                          }
+                                          document.addEventListener('input', syncCreds, true);
+                                          document.addEventListener('change', syncCreds, true);
+                                          document.addEventListener('click', syncCreds, true);
+                                          setTimeout(syncCreds, 800);
+                                        })();
+                                        """.trimIndent(),
+                                        null,
+                                    )
                                 }
 
                                 // 登录 SPA 加载后预填账密/手机号 + 切 tab。

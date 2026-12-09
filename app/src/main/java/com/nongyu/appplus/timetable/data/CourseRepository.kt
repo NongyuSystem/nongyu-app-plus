@@ -297,7 +297,18 @@ class CourseRepository(
         // ⚠️ 必须切到 IO 线程：Retrofit 的 suspend 方法内部会自己切，
         // 但这里是**裸 OkHttp 同步调用**，留在主线程会抛 NetworkOnMainThreadException
         //（本项目实测踩过：DELETE/GET 都正常，只有这一步炸）。
-        val html = withContext(Dispatchers.IO) { fetchByRecipe(miss) }
+        val html = try {
+            withContext(Dispatchers.IO) { fetchByRecipe(miss) }
+        } catch (e: IllegalStateException) {
+            if (miss.address?.contains("webvpn", ignoreCase = true) == true &&
+                e.message?.contains("HTTP 302") == true
+            ) {
+                com.nongyu.appplus.webvpn.data.WebVpnDialogScheduler.request(
+                    com.nongyu.appplus.webvpn.model.WebVpnTrigger.TICKET_EXPIRED,
+                )
+            }
+            throw e
+        }
 
         // ④ 解析（按 parser 名选规则；目前只有课表一套）
         val parsed = when (miss.parser) {

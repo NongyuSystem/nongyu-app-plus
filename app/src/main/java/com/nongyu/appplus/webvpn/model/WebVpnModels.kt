@@ -40,10 +40,7 @@ enum class WebVpnTrigger {
  * @param nonce 自增序号：同一个触发源连续两次也能区分成两个独立请求
  *   （`data class` 相等性会让 `StateFlow` 把「同样的值」当成没变化，弹窗就再也弹不出来）。
  */
-data class WebVpnRequest(
-    val trigger: WebVpnTrigger,
-    val nonce: Long,
-)
+typealias WebVpnRequest = com.nongyu.appplus.shell.state.GlobalDialogRequest<WebVpnTrigger>
 
 /**
  * 「是否同意登录 WebVPN」的会话级偏好。
