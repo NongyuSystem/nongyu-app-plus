@@ -37,7 +37,7 @@ object PageCodec {
         addAll(
             listOf(
                 Page.ProfileSub.Roots, Page.ProfileSub.Inbox, Page.ProfileSub.Me,
-                Page.ProfileSub.Score,
+                Page.ProfileSub.Score, Page.ProfileSub.SecondClass,
                 Page.ProfileSub.SchoolSite, Page.ProfileSub.SchoolSiteChild.Settings,
                 Page.ProfileSub.AdminRoot,
                 Page.ProfileSub.SettingTimetable, Page.ProfileSub.SettingActivity,

@@ -249,12 +249,6 @@ fun PuLoginDialog(
                     )
                 }
             }
-
-            Text(
-                text = "凭据仅用于向 i川农 换取访问令牌，令牌交由服务器保管，不会留在本机。",
-                color = colors.surface.colorTextSecondary,
-                fontSize = (9f * uiScale).sp,
-            )
         }
     }
 }

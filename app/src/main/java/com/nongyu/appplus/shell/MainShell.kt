@@ -313,6 +313,11 @@ fun MainShell() {
                             barMorph.isCollapsing = false
                         }
                     },
+                    onFieldOutsideClick = {
+                        if (detailProfileField != null && !barMorph.isCollapsing) {
+                            collapseDetail()
+                        }
+                    },
                 )
             },
         )

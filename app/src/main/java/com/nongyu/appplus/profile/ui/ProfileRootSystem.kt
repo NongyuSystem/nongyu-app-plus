@@ -48,6 +48,7 @@ fun ProfileRootSystem(
     isNight: Boolean,
     uiScale: Float,
     onFruitClick: (RootFruitId) -> Unit,
+    onOutsideClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     /** 显示哪些功能土豆；admin 包多一颗「管理端」。 */
     visibleFruits: List<RootFruitId> = RootFruitId.entries.filter { it != RootFruitId.ADMIN },
@@ -85,6 +86,8 @@ fun ProfileRootSystem(
                     )
                     if (hit != null) {
                         onFruitClick(hit)
+                    } else {
+                        onOutsideClick?.invoke()
                     }
                 }
             },

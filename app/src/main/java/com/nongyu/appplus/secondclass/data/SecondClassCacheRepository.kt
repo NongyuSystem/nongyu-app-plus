@@ -56,6 +56,8 @@ class SecondClassCacheRepository(
     suspend fun load(
         dataType: SecondClassDataType,
         tokenHeld: Boolean,
+        formFields: Map<String, String> = emptyMap(),
+        skipSubmit: Boolean = false,
     ): Loaded = withContext(Dispatchers.IO) {
         val resp = runCatching { api.get(dataType) }.getOrNull()
             ?: return@withContext Loaded.Miss("读取二课缓存失败")
@@ -75,7 +77,7 @@ class SecondClassCacheRepository(
         }
 
         val recipe = body.recipe ?: return@withContext Loaded.Miss("后端未下发二课取数配方")
-        val raw = runCatching { fetchByRecipe(recipe) }.getOrElse { e ->
+        val raw = runCatching { fetchByRecipe(recipe, formFields) }.getOrElse { e ->
             return@withContext Loaded.Miss(
                 "二课取数失败：${e.message ?: e::class.simpleName ?: "网络异常"}",
             )
@@ -85,16 +87,46 @@ class SecondClassCacheRepository(
         val payload = runCatching { PuEnvelope.payloadOf(raw) }.getOrNull()
             ?: return@withContext Loaded.Miss("二课响应缺少业务数据")
 
-        // 自愿回传：失败不影响本次展示（数据已在手上）
-        runCatching { submit(dataType, payload) }
+        // 自愿回传：失败不影响本次展示（数据已在手上）；按 id 查询的端点不覆盖单键缓存
+        if (!skipSubmit) {
+            runCatching { submit(dataType, payload) }
+        }
 
         // 直接用刚取到的数据，**不重读缓存**——
         // 刚拿到的一定是最新的，多读一次既慢又可能读到旧副本。
         Loaded.Hit(payload = payload, fetchedAt = null)
     }
 
+    /** 直接按 recipeId 取配方并带参数请求（用于 actDetail 等按 id 查询的端点）。 */
+    suspend fun fetchByRecipeId(
+        recipeId: String,
+        tokenHeld: Boolean,
+        formFields: Map<String, String>,
+    ): Loaded = withContext(Dispatchers.IO) {
+        if (!tokenHeld) {
+            return@withContext Loaded.Miss("需要先登录 i川农")
+        }
+        val resp = runCatching { api.recipe(recipeId) }.getOrNull()
+            ?: return@withContext Loaded.Miss("获取二课配方失败")
+        if (!resp.isSuccessful) {
+            return@withContext Loaded.Miss("获取二课配方失败：HTTP ${resp.code()}")
+        }
+        val recipe = resp.body() ?: return@withContext Loaded.Miss("二课配方为空")
+        val raw = runCatching { fetchByRecipe(recipe, formFields) }.getOrElse { e ->
+            return@withContext Loaded.Miss(
+                "二课取数失败：${e.message ?: e::class.simpleName ?: "网络异常"}",
+            )
+        }
+        val payload = runCatching { PuEnvelope.payloadOf(raw) }.getOrNull()
+            ?: return@withContext Loaded.Miss("二课响应缺少业务数据")
+        Loaded.Hit(payload = payload, fetchedAt = null)
+    }
+
     /** 照配方 POST 取数，返回原始 JSON 文本。 */
-    private fun fetchByRecipe(recipe: SecondClassRecipeDto): String {
+    private fun fetchByRecipe(
+        recipe: SecondClassRecipeDto,
+        formFields: Map<String, String> = emptyMap(),
+    ): String {
         // 后端 2026-12-08 起直接下发完整 url，客户端不拼 host。
         val address = recipe.url?.takeIf { it.isNotBlank() }
             ?: error("配方缺少 url")
@@ -109,6 +141,7 @@ class SecondClassCacheRepository(
             method = recipe.method,
             contentType = recipe.contentType,
             headers = headers,
+            formFields = formFields,
         )
     }
 

@@ -79,6 +79,8 @@ fun ProfileStem(
     profile: ProfileSnapshot? = null,
     /** 点击某颗果实或其左侧文字胶囊时回调对应字段。 */
     onFieldClick: ((com.nongyu.appplus.profile.model.ProfileFieldItem) -> Unit)? = null,
+    /** 点击个人信息果实/胶囊之外空白处时回调（用于收起底部详情栏）。 */
+    onOutsideClick: (() -> Unit)? = null,
     /** 可选外部生长进度覆盖（用于与太阳开场动画第 3 阶段同步）；为 null 时内部自驱动。 */
     growthOverride: Float? = null,
     /** 夜间模式下将无胶囊的主标题适配为月光白。 */
@@ -162,6 +164,8 @@ fun ProfileStem(
                                     profile = effectiveProfile,
                                 )
                                 onFieldClick(item)
+                            } else {
+                                onOutsideClick?.invoke()
                             }
                         }
                     }

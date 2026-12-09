@@ -57,6 +57,8 @@ class MeSummaryRepository(
     private val sessionRepo: SecondClassSessionRepository,
     /** 二课三级回落取数（照配方 POST + 回传）。 */
     private val secondClassCacheRepo: SecondClassCacheRepository,
+    /** 本地磁盘缓存（失败回落 + 秒显）。 */
+    private val localCache: MeLocalCacheStore? = null,
 ) {
     /** 内存中已抓到的成绩，避免同一会话重复走 miss→抓取链路。 */
     private var fetchedScores: ScoreSummary? = null
@@ -73,23 +75,44 @@ class MeSummaryRepository(
     /** 已抓到的创新创业折算记录（实测本账号分值为空，但仍要缓存结果）。 */
     private var innovationCache: List<InnovationScore>? = null
 
+    /** 读取本地磁盘缓存的成绩（不发网络请求）。 */
+    fun cachedScores(): ScoreSummary? =
+        localCache?.read(CacheDataType.SCORE.wireValue)
+            ?.let { MeSummaryParser.parseScores(it, null) }
+
+    /** 读取本地磁盘缓存的加权排名（不发网络请求）。 */
+    fun cachedRank(dataType: CacheDataType): ScoreRank? =
+        if (dataType !in RANK_TYPES) null
+        else localCache?.read(dataType.wireValue)
+            ?.let { MeSummaryParser.parseRank(it, null) }
+
+    /** 读取本地磁盘缓存的二课学分（不发网络请求）。 */
+    fun cachedSecondClassCredit(): SecondClassCreditSummary? =
+        localCache?.read(SecondClassDataType.SECOND_CLASS_CREDIT.wireValue)
+            ?.let { MeSummaryParser.parseSecondClassCredit(it, null) }
+
     /**
-     * 成绩：读缓存；未命中则照配方抓取 + 回传。
+     * 成绩：读缓存；未命中则照配方抓取 + 回传；失败回落本地缓存。
      *
-     * @return null 表示既无缓存、也无法抓取（缺配方/缺票/解析失败）
+     * @return null 表示既无网络数据也无本地缓存
      */
     suspend fun scores(): ScoreSummary? {
         fetchedScores?.let { return it }
         val r = runCatching { cacheApi.get(CacheDataType.SCORE.wireValue) }.getOrNull()
-            ?: return null
-        if (!r.isSuccessful) return null
-        val body = r.body() ?: return null
+            ?: return cachedScores()
+        if (!r.isSuccessful) return cachedScores()
+        val body = r.body() ?: return cachedScores()
         return when (val result = body.discriminate()) {
-            is CacheResult.Hit ->
-                MeSummaryParser.parseScores(result.envelope.payload, result.envelope.fetchedAt)
-                    .also { fetchedScores = it }
+            is CacheResult.Hit -> {
+                val parsed = MeSummaryParser.parseScores(result.envelope.payload, result.envelope.fetchedAt)
+                if (parsed != null) {
+                    localCache?.save(CacheDataType.SCORE.wireValue, result.envelope.payload)
+                    fetchedScores = parsed
+                }
+                parsed ?: cachedScores()
+            }
 
-            is CacheResult.Miss -> fetchScoresByRecipe(result)
+            is CacheResult.Miss -> fetchScoresByRecipe(result) ?: cachedScores()
         }
     }
 
@@ -101,7 +124,10 @@ class MeSummaryRepository(
      */
     private suspend fun fetchScoresByRecipe(miss: CacheResult.Miss): ScoreSummary? {
         if (miss.isServerFault() || !miss.hasRecipe()) return null
-        if (miss.needsWebVpnLogin()) return null // 缺网关票：由课表等其它入口引导登录，这里不弹窗
+        if (miss.needsWebVpnLogin()) {
+            requestWebVpnIfNeeded(miss)
+            return null
+        }
 
         val parsed = runCatching {
             withContext(Dispatchers.IO) {
@@ -115,7 +141,10 @@ class MeSummaryRepository(
                 )
                 ScoreHtmlParser.parse(html)
             }
-        }.getOrNull() ?: return null
+        }.getOrElse { e ->
+            requestWebVpnOnRedirectIfNeeded(miss.address, e)
+            return null
+        }
 
         if (!parsed.looksLikeScorePage || parsed.items.isEmpty()) return null
 
@@ -130,6 +159,11 @@ class MeSummaryRepository(
         val summary = ScoreSummary(
             items = parsed.items,
             total = parsed.items.size,
+        )
+        localCache?.save(
+            CacheDataType.SCORE.wireValue,
+            kotlinx.serialization.json.Json.parseToJsonElement(buildScorePayload(parsed.items))
+                .let { (it as? kotlinx.serialization.json.JsonObject)?.get("payload") },
         )
         fetchedScores = summary
         return summary
@@ -165,18 +199,22 @@ class MeSummaryRepository(
         if (dataType !in RANK_TYPES) return null
         rankCache[dataType]?.let { return it }
 
-        val r = runCatching { cacheApi.get(dataType.wireValue) }.getOrNull() ?: return null
-        if (!r.isSuccessful) return null
-        val body = r.body() ?: return null
+        val r = runCatching { cacheApi.get(dataType.wireValue) }.getOrNull()
+            ?: return cachedRank(dataType)
+        if (!r.isSuccessful) return cachedRank(dataType)
+        val body = r.body() ?: return cachedRank(dataType)
 
         return when (val result = body.discriminate()) {
             is CacheResult.Hit -> {
                 val rank = MeSummaryParser.parseRank(result.envelope.payload, result.envelope.fetchedAt)
-                if (rank != null) rankCache[dataType] = rank
-                rank
+                if (rank != null) {
+                    localCache?.save(dataType.wireValue, result.envelope.payload)
+                    rankCache[dataType] = rank
+                }
+                rank ?: cachedRank(dataType)
             }
 
-            is CacheResult.Miss -> fetchRankByRecipe(dataType, result)
+            is CacheResult.Miss -> fetchRankByRecipe(dataType, result) ?: cachedRank(dataType)
         }
     }
 
@@ -185,7 +223,11 @@ class MeSummaryRepository(
         dataType: CacheDataType,
         miss: CacheResult.Miss,
     ): ScoreRank? {
-        if (miss.isServerFault() || !miss.hasRecipe() || miss.needsWebVpnLogin()) return null
+        if (miss.isServerFault() || !miss.hasRecipe()) return null
+        if (miss.needsWebVpnLogin()) {
+            requestWebVpnIfNeeded(miss)
+            return null
+        }
 
         val parsed = runCatching {
             withContext(Dispatchers.IO) {
@@ -199,13 +241,22 @@ class MeSummaryRepository(
                 )
                 RankHtmlParser.parse(html)
             }
-        }.getOrNull() ?: return null
+        }.getOrElse { e ->
+            requestWebVpnOnRedirectIfNeeded(miss.address, e)
+            return null
+        }
 
         val rank = parsed.rank ?: return null
+        val rankPayloadJson = buildRankPayload(rank)
+        localCache?.save(
+            dataType.wireValue,
+            kotlinx.serialization.json.Json.parseToJsonElement(rankPayloadJson)
+                .let { (it as? kotlinx.serialization.json.JsonObject)?.get("payload") },
+        )
         runCatching {
             cacheApi.submit(
                 dataType.wireValue,
-                buildRankPayload(rank).toRequestBody("application/json".toMediaType()),
+                rankPayloadJson.toRequestBody("application/json".toMediaType()),
             )
         }
         rankCache[dataType] = rank
@@ -246,7 +297,11 @@ class MeSummaryRepository(
         dataType: CacheDataType,
         miss: CacheResult.Miss,
     ): ScoreSummary? {
-        if (miss.isServerFault() || !miss.hasRecipe() || miss.needsWebVpnLogin()) return null
+        if (miss.isServerFault() || !miss.hasRecipe()) return null
+        if (miss.needsWebVpnLogin()) {
+            requestWebVpnIfNeeded(miss)
+            return null
+        }
 
         val parsed = runCatching {
             withContext(Dispatchers.IO) {
@@ -260,7 +315,10 @@ class MeSummaryRepository(
                 )
                 ScoreHtmlParser.parse(html)
             }
-        }.getOrNull() ?: return null
+        }.getOrElse { e ->
+            requestWebVpnOnRedirectIfNeeded(miss.address, e)
+            return null
+        }
 
         if (!parsed.looksLikeScorePage || parsed.items.isEmpty()) return null
 
@@ -302,7 +360,11 @@ class MeSummaryRepository(
 
     /** 照配方抓创新创业折算页 → 解析 → 回传。 */
     private suspend fun fetchInnovationByRecipe(miss: CacheResult.Miss): List<InnovationScore> {
-        if (miss.isServerFault() || !miss.hasRecipe() || miss.needsWebVpnLogin()) return emptyList()
+        if (miss.isServerFault() || !miss.hasRecipe()) return emptyList()
+        if (miss.needsWebVpnLogin()) {
+            requestWebVpnIfNeeded(miss)
+            return emptyList()
+        }
 
         val parsed = runCatching {
             withContext(Dispatchers.IO) {
@@ -373,7 +435,11 @@ class MeSummaryRepository(
 
     /** 照配方抓成绩单页 → 两栏拆条 → 回传。 */
     private suspend fun fetchPersonalByRecipe(miss: CacheResult.Miss): List<ScoreItem> {
-        if (miss.isServerFault() || !miss.hasRecipe() || miss.needsWebVpnLogin()) return emptyList()
+        if (miss.isServerFault() || !miss.hasRecipe()) return emptyList()
+        if (miss.needsWebVpnLogin()) {
+            requestWebVpnIfNeeded(miss)
+            return emptyList()
+        }
 
         val parsed = runCatching {
             withContext(Dispatchers.IO) {
@@ -433,10 +499,15 @@ class MeSummaryRepository(
         return when (
             val loaded = secondClassCacheRepo.load(SecondClassDataType.SECOND_CLASS_CREDIT, tokenHeld)
         ) {
-            is SecondClassCacheRepository.Loaded.Hit ->
-                MeSummaryParser.parseSecondClassCredit(loaded.payload, loaded.fetchedAt)
+            is SecondClassCacheRepository.Loaded.Hit -> {
+                val parsed = MeSummaryParser.parseSecondClassCredit(loaded.payload, loaded.fetchedAt)
+                if (parsed != null) {
+                    localCache?.save(SecondClassDataType.SECOND_CLASS_CREDIT.wireValue, loaded.payload)
+                }
+                parsed ?: cachedSecondClassCredit()
+            }
 
-            is SecondClassCacheRepository.Loaded.Miss -> null
+            is SecondClassCacheRepository.Loaded.Miss -> cachedSecondClassCredit()
         }
     }
 
@@ -458,6 +529,28 @@ class MeSummaryRepository(
 
             is SecondClassCacheRepository.Loaded.Miss -> null
         }
+    }
+
+    /** WebVPN 配方返回 HTTP 302 跳转登录页时，说明后端持有的票已过期，调度 WebVPN 重新登录。 */
+    private fun requestWebVpnOnRedirectIfNeeded(address: String?, error: Throwable) {
+        if (address?.contains("webvpn", ignoreCase = true) == true &&
+            error.message?.contains("HTTP 302") == true
+        ) {
+            com.nongyu.appplus.webvpn.data.WebVpnDialogScheduler.request(
+                com.nongyu.appplus.webvpn.model.WebVpnTrigger.TICKET_EXPIRED,
+            )
+        }
+    }
+
+    /** 缺网关票时请求调度 WebVPN 登录弹窗（复用 WebVpnDialogScheduler 的冷却/禁用闸门）。 */
+    private fun requestWebVpnIfNeeded(miss: CacheResult.Miss) {
+        val trigger = when (miss.webvpn?.code) {
+            com.nongyu.appplus.net.core.ApiErrorCode.WEBVPN_TICKET_EXPIRED ->
+                com.nongyu.appplus.webvpn.model.WebVpnTrigger.TICKET_EXPIRED
+
+            else -> com.nongyu.appplus.webvpn.model.WebVpnTrigger.TICKET_MISSING
+        }
+        com.nongyu.appplus.webvpn.data.WebVpnDialogScheduler.request(trigger)
     }
 
     companion object {
@@ -490,6 +583,7 @@ class MeSummaryRepository(
             secondClassApi = NetHolder.secondClass(context),
             sessionRepo = SecondClassSessionRepository(context.applicationContext),
             secondClassCacheRepo = SecondClassCacheRepository.from(context),
+            localCache = MeLocalCacheStore(context.applicationContext),
         )
     }
 }

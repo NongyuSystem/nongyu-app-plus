@@ -1,5 +1,6 @@
 package com.nongyu.appplus.profile.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,8 +30,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -39,12 +47,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nongyu.appplus.design.NongyuTheme
+import com.nongyu.appplus.net.model.CacheDataType
+import com.nongyu.appplus.profile.data.AvatarImageLoader
 import com.nongyu.appplus.profile.data.MeSummaryRepository
-import com.nongyu.appplus.profile.logic.GpaDeriver
+import com.nongyu.appplus.profile.logic.EnterAnimation
 import com.nongyu.appplus.profile.logic.MeHeaderCollapseLogic
 import com.nongyu.appplus.profile.logic.ProfileFields
 import com.nongyu.appplus.profile.model.ProfileSnapshot
-import com.nongyu.appplus.profile.model.ReportCardSummary
+import com.nongyu.appplus.profile.model.ScoreRank
 import com.nongyu.appplus.profile.model.ScoreSummary
 import com.nongyu.appplus.profile.model.SecondClassCreditSummary
 import com.nongyu.appplus.profile.model.CreditRatio
@@ -74,14 +84,23 @@ fun ProfileMeSheet(
     profileSnapshot: ProfileSnapshot? = null,
     /** 成绩数据（由 ProfileHome 持有，供「我」页与成绩子窗体共享同一份）。 */
     scores: ScoreSummary? = null,
-    /** 点 GPA 卡片进入成绩子窗体。 */
+    /** 点成绩卡片进入成绩子窗体。 */
     onOpenScore: () -> Unit = {},
+    /** 点二课分卡片进入二课子窗体。 */
+    onOpenSecondClass: () -> Unit = {},
+    /** 点底部「个人设置」进入设置页用户栏目。 */
+    onOpenPersonalSettings: () -> Unit = {},
     /** 首次读到成绩时回传给 ProfileHome（用于深链直达成绩子窗体时也有数据）。 */
     onScoresLoaded: (ScoreSummary?) -> Unit = {},
-    /** 综测成绩单（由 ProfileHome 持有；成绩卡显示的是它的 totalScore）。 */
-    reportCard: ReportCardSummary? = null,
-    /** 首次读到综测时回传。 */
-    onReportCardLoaded: (ReportCardSummary?) -> Unit = {},
+    /** 全部成绩加权排名（RANK_ALL）。 */
+    rankAll: ScoreRank? = null,
+    onRankAllLoaded: (ScoreRank?) -> Unit = {},
+    /** 有效必修加权排名（RANK）。 */
+    rankRequired: ScoreRank? = null,
+    onRankRequiredLoaded: (ScoreRank?) -> Unit = {},
+    /** 当前切换项：0 = 全部成绩加权，1 = 有效必修。 */
+    selectedRankTab: Int = 0,
+    onSelectRankTab: (Int) -> Unit = {},
 ) {
     val colors = NongyuTheme.colors
     val cardBg = if (isNight) Color(0xFF1E2420) else colors.surface.colorCard
@@ -95,6 +114,7 @@ fun ProfileMeSheet(
     var collapse by remember { mutableStateOf(0f) }
     var boxWidthPx by remember { mutableStateOf(0) }
     var boxHeightPx by remember { mutableStateOf(0) }
+    var showLogoutConfirm by remember { mutableStateOf(false) }
     val density = LocalDensity.current
 
     // 成绩 / 二课分：进入页面时各读一次缓存（未命中显示「暂无数据」，不当错误）。
@@ -108,9 +128,16 @@ fun ProfileMeSheet(
     LaunchedEffect(visible) {
         if (!visible || summariesLoaded) return@LaunchedEffect
         summariesLoaded = true
+        // 先用本地缓存秒显，再联网刷新（失败时仓库内部自动回落本地缓存）
+        if (scores == null) repo.cachedScores()?.let(onScoresLoaded)
+        if (rankAll == null) repo.cachedRank(CacheDataType.RANK_ALL)?.let(onRankAllLoaded)
+        if (rankRequired == null) repo.cachedRank(CacheDataType.RANK)?.let(onRankRequiredLoaded)
+        if (credit == null) credit = repo.cachedSecondClassCredit()
+
         onScoresLoaded(repo.scores())
+        onRankAllLoaded(repo.rank(CacheDataType.RANK_ALL))
+        onRankRequiredLoaded(repo.rank(CacheDataType.RANK))
         credit = repo.secondClassCredit()
-        onReportCardLoaded(repo.reportCard())
     }
 
     ProfileSubpageScaffold(
@@ -128,6 +155,32 @@ fun ProfileMeSheet(
                 .padding(top = 30.dp),
         ) {
             // 外层 Box 不 clip：头像露出卡片的部分才可见。
+            val nestedScrollConnection = remember {
+                object : NestedScrollConnection {
+                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                        val range = boxHeightPx * MeHeaderCollapseLogic.INITIAL_DIVIDER_FRACTION
+                        if (range <= 0f || available.y >= 0f || collapse >= 1f) return Offset.Zero
+                        val old = collapse
+                        val next = (old - available.y / range).coerceIn(0f, 1f)
+                        collapse = next
+                        return Offset(0f, -(next - old) * range)
+                    }
+
+                    override fun onPostScroll(
+                        consumed: Offset,
+                        available: Offset,
+                        source: NestedScrollSource,
+                    ): Offset {
+                        val range = boxHeightPx * MeHeaderCollapseLogic.INITIAL_DIVIDER_FRACTION
+                        if (range <= 0f || available.y <= 0f || collapse <= 0f) return Offset.Zero
+                        val old = collapse
+                        val next = (old - available.y / range).coerceIn(0f, 1f)
+                        collapse = next
+                        return Offset(0f, -(next - old) * range)
+                    }
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -135,11 +188,7 @@ fun ProfileMeSheet(
                         boxWidthPx = it.width
                         boxHeightPx = it.height
                     }
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures { _, dragAmount ->
-                            collapse = (collapse - dragAmount / boxHeightPx).coerceIn(0f, 1f)
-                        }
-                    },
+                    .nestedScroll(nestedScrollConnection),
             ) {
                 val layout = MeHeaderCollapseLogic.compute(
                     boxWidthPx = boxWidthPx.toFloat(),
@@ -158,12 +207,20 @@ fun ProfileMeSheet(
                         .background(cardBg)
                         .border(1.dp, cardBorder, RoundedCornerShape(20.dp)),
                 ) {
-                    // 背景区：高度随分割线上移
+                    // 背景区：高度随分割线上移（支持直接在头部上下拖动）
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(with(density) { layout.dividerY.toDp() })
-                            .background(headerBg),
+                            .background(headerBg)
+                            .pointerInput(boxHeightPx) {
+                                detectVerticalDragGestures { _, dragAmount ->
+                                    val range = boxHeightPx * MeHeaderCollapseLogic.INITIAL_DIVIDER_FRACTION
+                                    if (range > 0f) {
+                                        collapse = (collapse - dragAmount / range).coerceIn(0f, 1f)
+                                    }
+                                }
+                            },
                     )
 
                     // 下部滚动区：三个等宽控件（信息栏 / 成绩 / 二课分）
@@ -217,7 +274,7 @@ fun ProfileMeSheet(
                             }
                         }
 
-                        // ② 成绩（整卡可点 → 成绩子窗体）
+                        // ② 成绩（整卡可点 → 成绩子窗体；右上角可切换 全部加权 / 有效必修）
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -228,44 +285,123 @@ fun ProfileMeSheet(
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Text(
-                                text = "成绩",
-                                color = titleColor,
-                                fontSize = (15f * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            // 综测分数（二课 myReportCard 的 totalPerScore）——不是课程 GPA
-                            val rc = reportCard
-                            if (rc?.totalPerScore == null) {
-                                Text("暂无综测数据", color = subColor, fontSize = (12f * uiScale).sp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "成绩",
+                                    color = titleColor,
+                                    fontSize = (15f * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                ScoreRankToggle(
+                                    selectedTab = selectedRankTab,
+                                    onSelect = onSelectRankTab,
+                                    isNight = isNight,
+                                    uiScale = uiScale,
+                                    titleColor = titleColor,
+                                    subColor = subColor,
+                                    cardBorder = cardBorder,
+                                )
+                            }
+                            val activeRank = if (selectedRankTab == 0) rankAll else rankRequired
+                            val activeLabel = if (selectedRankTab == 0) "全部成绩加权" else "有效必修"
+                            val scoreValue = activeRank?.weightedScore?.trim()?.toDoubleOrNull()
+                            if (activeRank == null || scoreValue == null) {
+                                Text("暂无${activeLabel}数据", color = subColor, fontSize = (12f * uiScale).sp)
                             } else {
-                                Row(
+                                val animFactor = remember { androidx.compose.animation.core.Animatable(0f) }
+                                LaunchedEffect(visible, selectedRankTab, scoreValue) {
+                                    if (visible) {
+                                        animFactor.snapTo(0f)
+                                        animFactor.animateTo(
+                                            targetValue = 1f,
+                                            animationSpec = androidx.compose.animation.core.tween(
+                                                durationMillis = 750,
+                                                easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                                            ),
+                                        )
+                                    } else {
+                                        animFactor.snapTo(0f)
+                                    }
+                                }
+                                val targetProgress = (scoreValue / 100.0).toFloat().coerceIn(0f, 1f)
+                                val progress = targetProgress * animFactor.value
+                                val displayScore = if (animFactor.value >= 1f) scoreValue else scoreValue * animFactor.value
+                                val trackBg = if (isNight) {
+                                    colors.brand.colorBrand.copy(alpha = 0.22f)
+                                } else {
+                                    colors.brand.colorBrand.copy(alpha = 0.14f)
+                                }
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text(
-                                        text = formatScore(rc.totalPerScore),
-                                        color = colors.brand.colorBrand,
-                                        fontSize = (26f * uiScale).sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        text = "综测分数",
-                                        color = subColor,
-                                        fontSize = (11f * uiScale).sp,
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.Bottom,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Text(
+                                                text = formatScore(displayScore),
+                                                color = colors.brand.colorBrand,
+                                                fontSize = (26f * uiScale).sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            Column {
+                                                Text(
+                                                    text = activeLabel,
+                                                    color = subColor,
+                                                    fontSize = (11f * uiScale).sp,
+                                                )
+                                                activeRank.majorRank?.takeIf { it.isNotBlank() }?.let { r ->
+                                                    Text(
+                                                        text = "专业第 $r 名",
+                                                        color = subColor,
+                                                        fontSize = (10f * uiScale).sp,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            text = "${activeRank.weightedScore ?: formatScore(scoreValue)} / 100",
+                                            color = subColor,
+                                            fontSize = (11f * uiScale).sp,
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(8.dp)
+                                            .clip(CircleShape)
+                                            .background(trackBg),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(progress)
+                                                .height(8.dp)
+                                                .clip(CircleShape)
+                                                .background(colors.brand.colorBrand),
+                                        )
+                                    }
                                 }
                             }
                         }
 
-                        // ③ 二课分
+                        // ③ 二课分（整卡可点 → 二课子窗体）
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(panelBg)
                                 .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
+                                .clickable(onClick = onOpenSecondClass)
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -279,6 +415,21 @@ fun ProfileMeSheet(
                             if (c == null) {
                                 Text("暂无二课数据（需登录 i川农 PU 账号）", color = subColor, fontSize = (12f * uiScale).sp)
                             } else {
+                                val creditAnim = remember { androidx.compose.animation.core.Animatable(0f) }
+                                LaunchedEffect(visible, c) {
+                                    if (visible) {
+                                        creditAnim.snapTo(0f)
+                                        creditAnim.animateTo(
+                                            targetValue = 1f,
+                                            animationSpec = androidx.compose.animation.core.tween(
+                                                durationMillis = 850,
+                                                easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                                            ),
+                                        )
+                                    } else {
+                                        creditAnim.snapTo(0f)
+                                    }
+                                }
                                 // 左侧学时列（固定宽度，不被图表挤占）；右侧扇形图 + 左右图例
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -290,28 +441,80 @@ fun ProfileMeSheet(
                                     ) {
                                         CreditHourLine(
                                             label = "累计二课学时",
-                                            value = c.totalHours,
+                                            value = animateHourText(c.totalHours, creditAnim.value),
                                             titleColor = titleColor,
                                             subColor = subColor,
                                             uiScale = uiScale,
                                         )
                                         CreditHourLine(
                                             label = "本季二课学时",
-                                            value = c.thisTermHours,
+                                            value = animateHourText(c.thisTermHours, creditAnim.value),
                                             titleColor = titleColor,
                                             subColor = subColor,
                                             uiScale = uiScale,
                                         )
                                     }
-                                    // 扇形图：各育占比
+                                    // 扇形图：各育占比（顺时针展开动画）
                                     if (c.ratios.isNotEmpty()) {
                                         CreditDonut(
                                             ratios = c.ratios,
                                             uiScale = uiScale,
                                             subColor = subColor,
+                                            animProgress = creditAnim.value,
                                         )
                                     }
                                 }
+                            }
+                        }
+
+                        // ④ 个人设置与退出登录（位于滚动区底部，仅上滑滚动可见）
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(panelBg)
+                                .border(1.dp, cardBorder, RoundedCornerShape(16.dp)),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onOpenPersonalSettings)
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "个人设置",
+                                    color = titleColor,
+                                    fontSize = (14f * uiScale).sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = ">",
+                                    color = subColor,
+                                    fontSize = (14f * uiScale).sp,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(cardBorder),
+                            )
+                            val dangerColor = if (isNight) Color(0xFFE06C75) else Color(0xFFC94A4A)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showLogoutConfirm = true }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "退出登录",
+                                    color = dangerColor,
+                                    fontSize = (14f * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
                             }
                         }
                     }
@@ -319,6 +522,13 @@ fun ProfileMeSheet(
 
                 // ── 头像：卡片外层绘制，露出部分可见 ────────────────
                 val avatarSize = with(density) { layout.avatarDiameterPx.toDp() }
+                var avatarBitmap by remember(profileSnapshot?.avatarUrl) {
+                    mutableStateOf<ImageBitmap?>(null)
+                }
+                LaunchedEffect(profileSnapshot?.avatarUrl) {
+                    avatarBitmap = AvatarImageLoader.load(context, profileSnapshot?.avatarUrl)
+                        ?.asImageBitmap()
+                }
                 Box(
                     modifier = Modifier
                         .offset(
@@ -329,7 +539,25 @@ fun ProfileMeSheet(
                         .clip(CircleShape)
                         .background(headerBg)
                         .border(2.dp, cardBg, CircleShape),
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val bmp = avatarBitmap
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = "个人头像",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Text(
+                            text = EnterAnimation.avatarInitial(displayName),
+                            color = colors.brand.colorBrand,
+                            fontSize = (layout.avatarDiameterPx / density.density * 0.38f).sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
 
                 // ── 昵称 ────────────────────────────────────────
                 Text(
@@ -346,6 +574,128 @@ fun ProfileMeSheet(
                                 (layout.nameFontSizeSp * density.density / 2).dp,
                         ),
                 )
+
+                // ── 右上角关闭按钮 ──────────────────────────────
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 12.dp, end = 12.dp)
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(cardBg.copy(alpha = 0.88f))
+                        .border(1.dp, cardBorder, CircleShape)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.foundation.Canvas(modifier = Modifier.size(13.dp)) {
+                        val strokeW = 1.8.dp.toPx()
+                        drawLine(
+                            color = titleColor,
+                            start = androidx.compose.ui.geometry.Offset(0f, 0f),
+                            end = androidx.compose.ui.geometry.Offset(size.width, size.height),
+                            strokeWidth = strokeW,
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        )
+                        drawLine(
+                            color = titleColor,
+                            start = androidx.compose.ui.geometry.Offset(size.width, 0f),
+                            end = androidx.compose.ui.geometry.Offset(0f, size.height),
+                            strokeWidth = strokeW,
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLogoutConfirm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showLogoutConfirm = false },
+            containerColor = cardBg,
+            titleContentColor = titleColor,
+            textContentColor = subColor,
+            title = {
+                Text(
+                    text = "退出登录",
+                    fontSize = (16f * uiScale).sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Text(
+                    text = "确定要退出当前账号吗？",
+                    fontSize = (13f * uiScale).sp,
+                )
+            },
+            confirmButton = {
+                val dangerColor = if (isNight) Color(0xFFE06C75) else Color(0xFFC94A4A)
+                Text(
+                    text = "退出",
+                    color = dangerColor,
+                    fontSize = (13f * uiScale).sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clickable {
+                            showLogoutConfirm = false
+                            com.nongyu.appplus.profile.data.MeLocalCacheStore(context).clear()
+                            com.nongyu.appplus.net.NetHolder.profileStore(context).clear()
+                            com.nongyu.appplus.net.NetHolder.sessionInvalidListener(context).onSessionInvalid()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            },
+            dismissButton = {
+                Text(
+                    text = "取消",
+                    color = subColor,
+                    fontSize = (13f * uiScale).sp,
+                    modifier = Modifier
+                        .clickable { showLogoutConfirm = false }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            },
+        )
+    }
+}
+
+/** 全部成绩加权 / 有效必修 切换胶囊按钮。 */
+@Composable
+internal fun ScoreRankToggle(
+    selectedTab: Int,
+    onSelect: (Int) -> Unit,
+    isNight: Boolean,
+    uiScale: Float,
+    titleColor: Color,
+    subColor: Color,
+    cardBorder: Color,
+) {
+    val colors = NongyuTheme.colors
+    val containerBg = if (isNight) Color(0xFF1A201C) else Color(0xFFE9F0EC)
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(containerBg)
+            .border(1.dp, cardBorder, CircleShape)
+            .padding(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf("全部加权", "有效必修").forEachIndexed { idx, label ->
+            val selected = selectedTab == idx
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (selected) colors.brand.colorBrand else Color.Transparent)
+                    .clickable { onSelect(idx) }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    color = if (selected) Color.White else subColor,
+                    fontSize = (10f * uiScale).sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                )
             }
         }
     }
@@ -355,6 +705,15 @@ fun ProfileMeSheet(
 private fun formatScore(v: Double?): String {
     if (v == null) return "--"
     return if (v % 1.0 == 0.0) v.toInt().toString() else String.format("%.1f", v)
+}
+
+/** 学时计数动画格式化：动画未完成时按原小数位数插值，结束时返回原字符串。 */
+private fun animateHourText(raw: String?, factor: Float): String? {
+    if (raw.isNullOrBlank()) return raw
+    if (factor >= 1f) return raw
+    val target = raw.trim().toDoubleOrNull() ?: return raw
+    val decimals = raw.trim().substringAfter('.', "").length.coerceIn(0, 2)
+    return String.format("%.${decimals}f", target * factor)
 }
 
 /** 一行学时：`标签: 值`。 */
@@ -423,6 +782,7 @@ private fun CreditDonut(
     ratios: List<CreditRatio>,
     uiScale: Float,
     subColor: Color,
+    animProgress: Float = 1f,
 ) {
     // 过滤掉 0 权重的项（实测上游会带一项「其他 0.00%」，没有展示价值）
     val items = ratios.filter { r ->
@@ -459,6 +819,16 @@ private fun CreditDonut(
         Slice(i, from, sweep, mid, kotlin.math.cos(Math.toRadians(mid.toDouble())) >= 0.0)
     }
 
+    // 按弧中点的纵坐标 sin(mid) 从上到下排列左右图例，避免左侧图例顺序颠倒导致引线交叉或穿过圆心
+    val leftSlices = slices
+        .filter { !it.right }
+        .sortedBy { kotlin.math.sin(Math.toRadians(it.mid.toDouble())) }
+    val rightSlices = slices
+        .filter { it.right }
+        .sortedBy { kotlin.math.sin(Math.toRadians(it.mid.toDouble())) }
+
+    val labelAlpha = ((animProgress - 0.3f) / 0.7f).coerceIn(0f, 1f)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -467,12 +837,12 @@ private fun CreditDonut(
     ) {
         // ── 左图例 ────────────────────────────────────────
         LegendColumn(
-            indices = slices.filter { !it.right }.map { it.idx },
+            indices = leftSlices.map { it.idx },
             items = items,
             width = legendW,
             height = chartDp,
             uiScale = uiScale,
-            subColor = subColor,
+            subColor = subColor.copy(alpha = subColor.alpha * labelAlpha),
             alignEnd = true,
         )
 
@@ -481,26 +851,32 @@ private fun CreditDonut(
             androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
                 val cx = size.width * 0.5f
                 val cy = size.height * 0.5f
-                val outerR = minOf(size.width * 0.34f, size.height * 0.42f)
-                val stroke = outerR * 0.62f
+                val outerR = minOf(size.width * 0.28f, size.height * 0.32f)
+                val stroke = outerR * 0.58f
+                val ringOuter = outerR + stroke * 0.5f
+                val maxSweep = 360f * animProgress.coerceIn(0f, 1f)
 
-                // 扇环
+                // 扇环（顺时针展开）
                 slices.forEach { s ->
-                    drawArc(
-                        color = DonutColors[s.idx % DonutColors.size],
-                        startAngle = s.from,
-                        sweepAngle = s.sweep,
-                        useCenter = false,
-                        topLeft = androidx.compose.ui.geometry.Offset(cx - outerR, cy - outerR),
-                        size = androidx.compose.ui.geometry.Size(outerR * 2, outerR * 2),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
-                    )
+                    val relStart = s.from + 90f
+                    val drawnSweep = (maxSweep - relStart).coerceIn(0f, s.sweep)
+                    if (drawnSweep > 0f) {
+                        drawArc(
+                            color = DonutColors[s.idx % DonutColors.size],
+                            startAngle = s.from,
+                            sweepAngle = drawnSweep,
+                            useCenter = false,
+                            topLeft = androidx.compose.ui.geometry.Offset(cx - outerR, cy - outerR),
+                            size = androidx.compose.ui.geometry.Size(outerR * 2, outerR * 2),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
+                        )
+                    }
                 }
 
-                // 引线：弧中点 → 外延 → 水平到本侧边缘
-                val leftRows = slices.filter { !it.right }
-                val rightRows = slices.filter { it.right }
+                // 引线：仅用水平/竖直线（不画斜线），折点 < 3（0 折直连或 2 折 H→V→H）；
+                // 起点可在扇区中点上下 15% 范围内选择，优先贴近图例行中点 targetY。
                 val w = 1.1f * density
+                val railGapPx = 6f * density
 
                 fun rowY(rows: List<Slice>, s: Slice): Float {
                     val n = rows.size.coerceAtLeast(1)
@@ -509,49 +885,70 @@ private fun CreditDonut(
                     return rowH * i + rowH / 2f
                 }
 
-                slices.forEach { s ->
-                    val rad = Math.toRadians(s.mid.toDouble())
-                    val ux = kotlin.math.cos(rad).toFloat()
-                    val uy = kotlin.math.sin(rad).toFloat()
+                if (labelAlpha > 0.01f) {
+                    slices.forEach { s ->
+                        val targetY = if (s.right) rowY(rightSlices, s) else rowY(leftSlices, s)
+                        val edgeX = if (s.right) size.width else 0f
 
-                    val p0 = androidx.compose.ui.geometry.Offset(
-                        cx + ux * (outerR + stroke * 0.06f),
-                        cy + uy * (outerR + stroke * 0.06f),
-                    )
-                    val p1 = androidx.compose.ui.geometry.Offset(
-                        cx + ux * (outerR + stroke * 0.50f),
-                        cy + uy * (outerR + stroke * 0.50f),
-                    )
-                    val targetY = if (s.right) rowY(rightRows, s) else rowY(leftRows, s)
-                    val edgeX = if (s.right) size.width else 0f
-                    val p2 = androidx.compose.ui.geometry.Offset(edgeX, targetY)
-                    val color = DonutColors[s.idx % DonutColors.size]
+                        // 在 [mid - 0.15*sweep, mid + 0.15*sweep] 内找 y 最接近 targetY 的起点角度
+                        val delta = s.sweep * 0.15f
+                        var bestAngle = s.mid
+                        var bestDy = Float.MAX_VALUE
+                        val steps = 12
+                        for (k in 0..steps) {
+                            val candidate = s.mid - delta + (2f * delta * k / steps)
+                            val cyCand = cy + kotlin.math.sin(Math.toRadians(candidate.toDouble())).toFloat() * ringOuter
+                            val dy = kotlin.math.abs(cyCand - targetY)
+                            if (dy < bestDy) {
+                                bestDy = dy
+                                bestAngle = candidate
+                            }
+                        }
 
-                    drawLine(color, p0, p1, strokeWidth = w)
-                    drawLine(
-                        color,
-                        p1,
-                        androidx.compose.ui.geometry.Offset(p1.x, targetY),
-                        strokeWidth = w,
-                    )
-                    drawLine(
-                        color,
-                        androidx.compose.ui.geometry.Offset(p1.x, targetY),
-                        p2,
-                        strokeWidth = w,
-                    )
+                        val rad = Math.toRadians(bestAngle.toDouble())
+                        val ux = kotlin.math.cos(rad).toFloat()
+                        val uy = kotlin.math.sin(rad).toFloat()
+                        val p0 = androidx.compose.ui.geometry.Offset(
+                            cx + ux * ringOuter,
+                            cy + uy * ringOuter,
+                        )
+                        val color = DonutColors[s.idx % DonutColors.size].copy(alpha = labelAlpha)
+
+                        if (kotlin.math.abs(p0.y - targetY) <= 1.5f * density) {
+                            // 0 折：直接水平接入图例
+                            drawLine(
+                                color,
+                                p0,
+                                androidx.compose.ui.geometry.Offset(edgeX, p0.y),
+                                strokeWidth = w,
+                            )
+                        } else {
+                            // 2 折（H → V → H）：先水平离开圆环外缘，再竖直对齐 targetY，最后水平接入图例
+                            val railX = if (s.right) {
+                                maxOf(p0.x + railGapPx, cx + ringOuter + railGapPx)
+                            } else {
+                                minOf(p0.x - railGapPx, cx - ringOuter - railGapPx)
+                            }
+                            val corner1 = androidx.compose.ui.geometry.Offset(railX, p0.y)
+                            val corner2 = androidx.compose.ui.geometry.Offset(railX, targetY)
+                            val end = androidx.compose.ui.geometry.Offset(edgeX, targetY)
+                            drawLine(color, p0, corner1, strokeWidth = w)
+                            drawLine(color, corner1, corner2, strokeWidth = w)
+                            drawLine(color, corner2, end, strokeWidth = w)
+                        }
+                    }
                 }
             }
         }
 
         // ── 右图例 ────────────────────────────────────────
         LegendColumn(
-            indices = slices.filter { it.right }.map { it.idx },
+            indices = rightSlices.map { it.idx },
             items = items,
             width = legendW,
             height = chartDp,
             uiScale = uiScale,
-            subColor = subColor,
+            subColor = subColor.copy(alpha = subColor.alpha * labelAlpha),
             alignEnd = false,
         )
     }
@@ -574,18 +971,23 @@ private fun LegendColumn(
     }
     Column(
         modifier = Modifier.width(width).height(height),
-        verticalArrangement = Arrangement.SpaceEvenly,
-        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
     ) {
         indices.forEach { idx ->
             val r = items.getOrNull(idx) ?: return@forEach
-            Text(
-                text = "${r.parentTypeName} ${r.scale}",
-                color = subColor,
-                fontSize = (9f * uiScale).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart,
+            ) {
+                Text(
+                    text = "${r.parentTypeName} ${r.scale}",
+                    color = subColor,
+                    fontSize = (9f * uiScale).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
