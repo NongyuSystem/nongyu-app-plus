@@ -1,5 +1,7 @@
 package com.nongyu.appplus.profile.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -46,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nongyu.appplus.BuildConfig
 import com.nongyu.appplus.design.NongyuTheme
 import com.nongyu.appplus.net.model.CacheDataType
 import com.nongyu.appplus.profile.data.AvatarImageLoader
@@ -53,6 +57,7 @@ import com.nongyu.appplus.profile.data.MeSummaryRepository
 import com.nongyu.appplus.profile.logic.EnterAnimation
 import com.nongyu.appplus.profile.logic.MeHeaderCollapseLogic
 import com.nongyu.appplus.profile.logic.ProfileFields
+import com.nongyu.appplus.profile.logic.ProfileLogic
 import com.nongyu.appplus.profile.model.ProfileSnapshot
 import com.nongyu.appplus.profile.model.ScoreRank
 import com.nongyu.appplus.profile.model.ScoreSummary
@@ -115,6 +120,12 @@ fun ProfileMeSheet(
     var boxWidthPx by remember { mutableStateOf(0) }
     var boxHeightPx by remember { mutableStateOf(0) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
+    var flippedToNongyu by remember { mutableStateOf(false) }
+    val flipRotation by animateFloatAsState(
+        targetValue = if (flippedToNongyu) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 240f),
+        label = "profileCard3dFlip",
+    )
     val density = LocalDensity.current
 
     // 成绩 / 二课分：进入页面时各读一次缓存（未命中显示「暂无数据」，不当错误）。
@@ -233,40 +244,152 @@ fun ProfileMeSheet(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         val fields = remember(profileSnapshot) { ProfileFields.of(profileSnapshot) }
+                        val nongyuFields = remember(profileSnapshot, displayName) {
+                            val nowSec = System.currentTimeMillis() / 1000L
+                            val remaining = profileSnapshot?.expiresAtUnixSeconds?.let { exp ->
+                                val rem = ProfileLogic.remaining(exp, nowSec)
+                                when {
+                                    rem.isExpired -> "已过期"
+                                    rem.isUnderDay -> "剩余 ${rem.totalMinutes / 60} 小时"
+                                    else -> "剩余 ${rem.totalMinutes / 1440} 天 ${(rem.totalMinutes % 1440) / 60} 小时"
+                                }
+                            } ?: "未知"
+                            listOf(
+                                "农屿昵称" to (profileSnapshot?.nickname?.takeIf { it.isNotBlank() } ?: displayName),
+                                "绑定 QQ" to (profileSnapshot?.qq?.takeIf { it.isNotBlank() } ?: "未绑定"),
+                                "凭证有效期" to remaining,
+                                "资料状态" to if (profileSnapshot?.hasMeResponse == true) "已同步农屿资料" else "仅本地快照",
+                                "关联学号" to (profileSnapshot?.studentNo?.takeIf { it.isNotBlank() } ?: "未绑定"),
+                                "客户端版本" to "v${BuildConfig.VERSION_NAME}",
+                            )
+                        }
+                        val midFlip = 1f - (kotlin.math.abs(flipRotation - 90f) / 90f).coerceIn(0f, 1f)
+                        val showBackFace = flipRotation > 90f
 
-                        // ① 个人信息（两列）
-                        Column(
+                        // ① 个人信息 3D 翻转卡片（正面：学校信息 / 背面：农屿信息）
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(panelBg)
-                                .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                                .graphicsLayer {
+                                    rotationY = flipRotation
+                                    cameraDistance = 14f * density.density
+                                    val scale = 1f - 0.045f * midFlip
+                                    scaleX = scale
+                                    scaleY = scale
+                                },
                         ) {
-                            if (fields.isEmpty()) {
-                                Text("暂无个人信息", color = subColor, fontSize = (13f * uiScale).sp)
-                            } else {
-                                fields.chunked(2).forEach { pair ->
+                            if (!showBackFace) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(panelBg)
+                                        .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
-                                        pair.forEach { field ->
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = field.label,
-                                                    color = subColor,
-                                                    fontSize = (11f * uiScale).sp,
-                                                )
-                                                Text(
-                                                    text = field.value,
-                                                    color = titleColor,
-                                                    fontSize = (13f * uiScale).sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
+                                        Text(
+                                            text = "学校信息",
+                                            color = colors.brand.colorBrand,
+                                            fontSize = (11.5f * uiScale).sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            text = "点击左上角「反转」查看农屿信息",
+                                            color = subColor.copy(alpha = 0.75f),
+                                            fontSize = (10.5f * uiScale).sp,
+                                        )
+                                    }
+                                    if (fields.isEmpty()) {
+                                        Text("暂无个人信息", color = subColor, fontSize = (13f * uiScale).sp)
+                                    } else {
+                                        fields.chunked(2).forEach { pair ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                            ) {
+                                                pair.forEach { field ->
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = field.label,
+                                                            color = subColor,
+                                                            fontSize = (11f * uiScale).sp,
+                                                        )
+                                                        Text(
+                                                            text = field.value,
+                                                            color = titleColor,
+                                                            fontSize = (13f * uiScale).sp,
+                                                            fontWeight = FontWeight.Medium,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .graphicsLayer { rotationY = 180f }
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(
+                                            if (isNight) Color(0xFF1A2921)
+                                            else colors.brand.colorBrand.copy(alpha = 0.08f),
+                                        )
+                                        .border(
+                                            1.2.dp,
+                                            colors.brand.colorBrand.copy(alpha = 0.35f),
+                                            RoundedCornerShape(16.dp),
+                                        )
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = "农屿信息",
+                                            color = colors.brand.colorBrand,
+                                            fontSize = (11.5f * uiScale).sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            text = "Nongyu 平台档案",
+                                            color = subColor.copy(alpha = 0.8f),
+                                            fontSize = (10.5f * uiScale).sp,
+                                        )
+                                    }
+                                    nongyuFields.chunked(2).forEach { pair ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                        ) {
+                                            pair.forEach { (label, value) ->
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = label,
+                                                        color = subColor,
+                                                        fontSize = (11f * uiScale).sp,
+                                                    )
+                                                    Text(
+                                                        text = value,
+                                                        color = titleColor,
+                                                        fontSize = (13f * uiScale).sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -574,6 +697,75 @@ fun ProfileMeSheet(
                                 (layout.nameFontSizeSp * density.density / 2).dp,
                         ),
                 )
+
+                // ── 左上角反转按钮 ──────────────────────────────
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = 12.dp, start = 12.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (flippedToNongyu) colors.brand.colorBrand.copy(alpha = 0.14f)
+                            else cardBg.copy(alpha = 0.88f),
+                        )
+                        .border(
+                            1.dp,
+                            if (flippedToNongyu) colors.brand.colorBrand.copy(alpha = 0.45f)
+                            else cardBorder,
+                            CircleShape,
+                        )
+                        .clickable { flippedToNongyu = !flippedToNongyu }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    androidx.compose.foundation.Canvas(modifier = Modifier.size(13.dp)) {
+                        val w = size.width
+                        val h = size.height
+                        val strokeW = 1.6.dp.toPx()
+                        val tint = if (flippedToNongyu) colors.brand.colorBrand else titleColor
+                        drawArc(
+                            color = tint,
+                            startAngle = -150f,
+                            sweepAngle = 140f,
+                            useCenter = false,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = strokeW,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            ),
+                        )
+                        drawArc(
+                            color = tint,
+                            startAngle = 30f,
+                            sweepAngle = 140f,
+                            useCenter = false,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = strokeW,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            ),
+                        )
+                        drawLine(
+                            color = tint,
+                            start = Offset(w * 0.82f, h * 0.22f),
+                            end = Offset(w * 0.94f, h * 0.44f),
+                            strokeWidth = strokeW,
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        )
+                        drawLine(
+                            color = tint,
+                            start = Offset(w * 0.18f, h * 0.78f),
+                            end = Offset(w * 0.06f, h * 0.56f),
+                            strokeWidth = strokeW,
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        )
+                    }
+                    Text(
+                        text = if (flippedToNongyu) "翻回" else "反转",
+                        color = if (flippedToNongyu) colors.brand.colorBrand else titleColor,
+                        fontSize = (12f * uiScale).sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
 
                 // ── 右上角关闭按钮 ──────────────────────────────
                 Box(
