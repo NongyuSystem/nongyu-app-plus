@@ -67,6 +67,7 @@ import com.nongyu.appplus.profile.model.ProfileSnapshot
 import com.nongyu.appplus.settings.logic.AboutShortcutSettings
 import com.nongyu.appplus.settings.logic.AppSettings
 import com.nongyu.appplus.settings.logic.BrowserSettings
+import com.nongyu.appplus.settings.logic.ActivitySettings
 import com.nongyu.appplus.settings.logic.PermissionsSettings
 import com.nongyu.appplus.settings.logic.SettingsBuilders
 import com.nongyu.appplus.settings.logic.SettingsLinkage
@@ -92,6 +93,8 @@ import com.nongyu.appplus.shell.state.CurrentPageHolder
 import com.nongyu.appplus.shell.state.PageNavigator
 import com.nongyu.appplus.shell.state.SettingsPanelState
 import com.nongyu.appplus.skin.SkinStoreLayout
+import com.nongyu.appplus.secondclass.data.PuLoginDialogScheduler
+import com.nongyu.appplus.secondclass.data.PuLoginTrigger
 import com.nongyu.appplus.webvpn.data.WebVpnDialogScheduler
 import com.nongyu.appplus.webvpn.model.WebVpnTrigger
 import java.io.File
@@ -382,6 +385,9 @@ fun rememberUnifiedSettingsController(
                         copy(notifyBeforeEvent = !notifyBeforeEvent)
                     }
                 }
+                TimetableSettings.Keys.AlertMode -> {
+                    activeSubpage = SettingsSubpage.TimetableReminder
+                }
                 TimetableSettings.Keys.SyncSystemCalendar -> {
                     settingsState.updateSnapshot {
                         copy(syncToSystemCalendar = !syncToSystemCalendar)
@@ -424,6 +430,11 @@ fun rememberUnifiedSettingsController(
                     activeSubpage = SettingsSubpage.Feedback("课程表")
                 }
 
+                // 2. 活动
+                ActivitySettings.Keys.PuLogin -> {
+                    PuLoginDialogScheduler.request(PuLoginTrigger.MANUAL)
+                }
+
                 // 3. 浏览器
                 BrowserSettings.Keys.DisableWebVpn -> {
                     settingsState.updateSnapshot {
@@ -442,6 +453,11 @@ fun rememberUnifiedSettingsController(
                         settingsState.updateSnapshot {
                             SettingsLinkage.setSaveWebVpnCredentials(this, !saveWebVpnCredentials)
                         }
+                    }
+                }
+                BrowserSettings.Keys.WebVpnLogin -> {
+                    if (!settingsState.snapshot.disableWebVpn) {
+                        WebVpnDialogScheduler.request(WebVpnTrigger.MANUAL)
                     }
                 }
                 BrowserSettings.Keys.ClearOnClose -> {
@@ -510,6 +526,9 @@ fun rememberUnifiedSettingsController(
                 AppSettings.Keys.CheckUpdate -> {
                     AppUpdateChecker.openManualDialog()
                 }
+                AppSettings.Keys.ResetSettings -> {
+                    activeSubpage = SettingsSubpage.AppResetSettings
+                }
                 AppSettings.Keys.ShareApp -> {
                     val share = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
@@ -557,7 +576,6 @@ fun rememberUnifiedSettingsController(
                 }
                 UserSettings.Keys.WebVpnLogin -> {
                     if (!settingsState.snapshot.disableWebVpn) {
-                        onDismissHost()
                         WebVpnDialogScheduler.request(WebVpnTrigger.MANUAL)
                     }
                 }
@@ -608,11 +626,6 @@ fun rememberUnifiedSettingsController(
             when (key) {
                 TimetableSettings.Keys.DayWeekView -> {
                     settingsState.dayMode = index == 1
-                }
-                TimetableSettings.Keys.AlertMode -> {
-                    settingsState.updateSnapshot {
-                        copy(alertMode = TimetableAlertMode.fromIndex(index))
-                    }
                 }
                 BrowserSettings.Keys.BrowserUa -> {
                     settingsState.updateSnapshot {
@@ -732,10 +745,7 @@ fun UnifiedSettingsContent(
     }
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            // 底部为全局底栏留出的高度，统一取子窗体约定值
-            .padding(bottom = com.nongyu.appplus.profile.ui.SubpageSpacing.bottomBarInset),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
@@ -878,6 +888,7 @@ fun UnifiedSettingsContent(
                         .clip(RoundedCornerShape(12.dp))
                         .background(itemBg)
                         .clickable {
+                            onDismissSubpage()
                             if (section.key == SettingsSectionKey.About) {
                                 PageNavigator.navigateTo(AppPageId.PROFILE_ABOUT_INTRO)
                             } else {

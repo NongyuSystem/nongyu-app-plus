@@ -97,11 +97,13 @@ sealed interface SettingsSubpage {
     data object TimetableSchedules : SettingsSubpage
     data object TimetableCourses : SettingsSubpage
     data object TimetableBackground : SettingsSubpage
+    data object TimetableReminder : SettingsSubpage
     data object TimetableTutorial : SettingsSubpage
     data object AddDesktopWidget : SettingsSubpage
     data object OriginalWebTimetable : SettingsSubpage
     data object PermissionChecker : SettingsSubpage
     data object AppStartupPage : SettingsSubpage
+    data object AppResetSettings : SettingsSubpage
     data object UserLoginDevices : SettingsSubpage
     data object UserBindEmail : SettingsSubpage
     data object UserChangePassword : SettingsSubpage
@@ -139,10 +141,12 @@ fun SettingsSubpageBody(
             SettingsSubpage.TimetableSchedules -> "全部自定义日程"
             SettingsSubpage.TimetableCourses -> "本学期全部课程"
             SettingsSubpage.TimetableBackground -> "课程表背景图片"
+            SettingsSubpage.TimetableReminder -> "课程提醒设置"
             SettingsSubpage.TimetableTutorial -> "课程表完整教程"
             SettingsSubpage.AddDesktopWidget -> "添加桌面小组件"
             SettingsSubpage.PermissionChecker -> "软件权限检测"
             SettingsSubpage.AppStartupPage -> "启动时的页面"
+            SettingsSubpage.AppResetSettings -> "恢复默认设置"
             SettingsSubpage.UserLoginDevices -> "登录设备"
             SettingsSubpage.UserBindEmail -> "绑定邮箱"
             SettingsSubpage.UserChangePassword -> "修改密码"
@@ -261,11 +265,31 @@ fun SettingsSubpageBody(
                         }
                     }
 
+                    SettingsSubpage.TimetableReminder -> {
+                        TimetableReminderSubpageContent(
+                            settingsState = settingsState,
+                            uiScale = uiScale,
+                            titleColor = titleColor,
+                            subColor = subColor,
+                            accent = accent,
+                        )
+                    }
+
+                    SettingsSubpage.AppResetSettings -> {
+                        AppResetSettingsSubpageContent(
+                            settingsState = settingsState,
+                            uiScale = uiScale,
+                            titleColor = titleColor,
+                            subColor = subColor,
+                            accent = accent,
+                        )
+                    }
+
                     SettingsSubpage.AppStartupPage -> {
                         val startupOptions = remember {
                             listOf(
                                 "全部" to "启动后默认进入综合首页（全部服务与概览）",
-                                "课表" to "启动后直接打开课程表（与「启动时页面为课程表」双向联动）",
+                                "课表" to "启动后默认直接进入课程表",
                                 "探索" to "启动后默认进入校园社区与探索页",
                                 "个人" to "启动后默认进入个人主页与常用工具",
                             )

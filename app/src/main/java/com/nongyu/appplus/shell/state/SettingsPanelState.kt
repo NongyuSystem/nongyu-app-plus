@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import com.nongyu.appplus.settings.data.CourseReminderScheduler
 import com.nongyu.appplus.settings.data.SettingsStore
 import com.nongyu.appplus.settings.logic.SettingsLinkage
 import com.nongyu.appplus.settings.model.SettingsSectionKey
@@ -94,6 +95,7 @@ fun rememberSettingsPanelState(): SettingsPanelState {
     val currentSnapshot = state.snapshot
     LaunchedEffect(currentSnapshot) {
         store.write(currentSnapshot)
+        CourseReminderScheduler.reschedule(context, currentSnapshot)
         // 开学日期写进课表层 SSOT，供周次/日历/考勤全链路消费
         TermStartHolder.initialize(
             if (currentSnapshot.termStartEpochDay == 0L) {

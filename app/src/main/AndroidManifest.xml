@@ -15,6 +15,11 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
+    <!-- 课程提醒通知、震动与精确定时闹钟。 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
     <!-- Android 11+（targetSdk 30 起）的包可见性限制：不声明 <queries> 时
          PackageManager.getLaunchIntentForPackage("com.tencent.mm") 直接返回 null，
          表现为「点跳转微信没任何反应」（且不会抛异常，极难排查）。
@@ -97,6 +102,10 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_full_timetable_info" />
         </receiver>
+
+        <receiver
+            android:name=".settings.data.CourseReminderReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

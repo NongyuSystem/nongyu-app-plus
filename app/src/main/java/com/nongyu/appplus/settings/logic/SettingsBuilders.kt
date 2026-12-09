@@ -72,7 +72,7 @@ object TimetableSettings {
             SettingsSwitchEntry(
                 key = Keys.StartupAsTimetable,
                 title = "启动时页面为课程表",
-                subtitle = "与「软件设置 → 启动时的页面」联动",
+                subtitle = "打开应用时默认直接进入课程表",
                 isOn = snapshot.startupTab == SettingsLinkage.TAB_TIMETABLE,
             ),
             SettingsActionEntry(
@@ -94,12 +94,14 @@ object TimetableSettings {
                 subtitle = "开课或日程前发送系统通知",
                 isOn = snapshot.notifyBeforeEvent,
             ),
-            SettingsChoiceEntry(
+            SettingsActionEntry(
                 key = Keys.AlertMode,
                 title = "开始前震动或闹钟提醒",
-                subtitle = "可选择关闭、仅震动或闹钟响铃",
-                options = TimetableAlertMode.entries.map { it.label },
-                selectedIndex = snapshot.alertMode.index,
+                subtitle = if (snapshot.alertMode == TimetableAlertMode.NONE) {
+                    "当前：关闭（点击配置震动、铃声与单课提醒）"
+                } else {
+                    "当前：${snapshot.alertMode.label} · 提前 ${snapshot.reminderLeadMinutes} 分钟"
+                },
             ),
             SettingsSwitchEntry(
                 key = Keys.SyncSystemCalendar,
@@ -171,10 +173,12 @@ object TimetableSettings {
 }
 
 /**
- * 2. 活动设置（后续版本补充具体内容）。
+ * 2. 活动设置（含第二课堂入口与后续活动偏好）。
  */
 object ActivitySettings {
     object Keys {
+        val GroupSecondClass = SettingsEntryKey("activity.group.secondClass")
+        val PuLogin = SettingsEntryKey("activity.puLogin")
         val Placeholder = SettingsEntryKey("activity.placeholder")
     }
 
@@ -182,9 +186,15 @@ object ActivitySettings {
         key = SettingsSectionKey.Activity,
         title = "活动设置",
         entries = listOf(
+            SettingsGroupHeader(Keys.GroupSecondClass, "第二课堂"),
+            SettingsActionEntry(
+                key = Keys.PuLogin,
+                title = "登录爱川农",
+                subtitle = "绑定或刷新 i川农 账号，同步第二课堂学分与活动",
+            ),
             SettingsInfoEntry(
                 key = Keys.Placeholder,
-                title = "活动偏好即将上线",
+                title = "更多活动偏好即将上线",
                 subtitle = "后续版本将补充活动订阅、提醒与展示设置",
             ),
         ),
@@ -200,6 +210,7 @@ object BrowserSettings {
         val DisableWebVpn = SettingsEntryKey("browser.disableWebVpn")
         val AlwaysUseWebVpn = SettingsEntryKey("browser.alwaysUseWebVpn")
         val SaveWebVpnCredentials = SettingsEntryKey("browser.saveWebVpnCredentials")
+        val WebVpnLogin = SettingsEntryKey("browser.webVpnLogin")
 
         val GroupPrivacy = SettingsEntryKey("browser.group.privacy")
         val ClearOnClose = SettingsEntryKey("browser.clearOnClose")
@@ -223,21 +234,27 @@ object BrowserSettings {
                 SettingsSwitchEntry(
                     key = Keys.DisableWebVpn,
                     title = "完全禁止 WebVPN",
-                    subtitle = "开启后将自动关闭并禁用下方 WebVPN 联动项",
+                    subtitle = "开启后将关闭校园网关代理，不再通过 WebVPN 访问",
                     isOn = snapshot.disableWebVpn,
                 ),
                 SettingsSwitchEntry(
                     key = Keys.AlwaysUseWebVpn,
                     title = "访问校内网站始终使用 WebVPN",
-                    subtitle = if (vpnEnabled) "校内链接自动经 WebVPN 网关访问" else "已因「完全禁止 WebVPN」不可用",
+                    subtitle = if (vpnEnabled) "校内链接自动经 WebVPN 网关访问" else "已关闭 WebVPN，当前不可用",
                     isOn = snapshot.alwaysUseWebVpnInBrowser,
                     enabled = vpnEnabled,
                 ),
                 SettingsSwitchEntry(
                     key = Keys.SaveWebVpnCredentials,
                     title = "保存 WebVPN 账号和密码",
-                    subtitle = if (vpnEnabled) "当前自动填充仍在优化中" else "已因「完全禁止 WebVPN」不可用",
+                    subtitle = if (vpnEnabled) "登录后自动保存并在下次自动填充" else "已关闭 WebVPN，当前不可用",
                     isOn = snapshot.saveWebVpnCredentials,
+                    enabled = vpnEnabled,
+                ),
+                SettingsActionEntry(
+                    key = Keys.WebVpnLogin,
+                    title = "登录 / 刷新 WebVPN",
+                    subtitle = if (vpnEnabled) "校外访问教务与校内服务需要连接学校网关" else "已关闭 WebVPN，当前不可用",
                     enabled = vpnEnabled,
                 ),
 
@@ -305,6 +322,7 @@ object AppSettings {
         val GroupStorage = SettingsEntryKey("app.group.storage")
         val ClearCache = SettingsEntryKey("app.clearCache")
         val CheckUpdate = SettingsEntryKey("app.checkUpdate")
+        val ResetSettings = SettingsEntryKey("app.resetSettings")
 
         val GroupCommunity = SettingsEntryKey("app.group.community")
         val ShareApp = SettingsEntryKey("app.shareApp")
@@ -324,12 +342,12 @@ object AppSettings {
             SettingsActionEntry(
                 key = Keys.StartupTab,
                 title = "启动时的页面",
-                subtitle = "当前：${listOf("全部", "课表", "探索", "个人").getOrElse(snapshot.startupTab) { "全部" }}（与「课程表 → 启动时页面为课程表」联动）",
+                subtitle = "当前：${listOf("全部", "课表", "探索", "个人").getOrElse(snapshot.startupTab) { "全部" }}",
             ),
             SettingsActionEntry(
                 key = Keys.CheckBackend,
                 title = "检测后端连接",
-                subtitle = "即时探测服务端 `/healthz` 状态与延迟",
+                subtitle = "检测服务器连接状态与响应延迟",
             ),
             SettingsActionEntry(
                 key = Keys.CheckPermissions,
@@ -347,6 +365,11 @@ object AppSettings {
                 key = Keys.CheckUpdate,
                 title = "版本与更新",
                 subtitle = versionSummary,
+            ),
+            SettingsActionEntry(
+                key = Keys.ResetSettings,
+                title = "恢复默认设置",
+                subtitle = "恢复全部默认设置，或按分类重置部分选项",
             ),
 
             SettingsGroupHeader(Keys.GroupCommunity, "分享与共创"),
@@ -430,7 +453,7 @@ object UserSettings {
                 key = Keys.WebVpnLogin,
                 title = "登录 / 刷新 WebVPN",
                 subtitle = if (snapshot.disableWebVpn) {
-                    "已因「完全禁止 WebVPN」不可用"
+                    "已关闭 WebVPN，当前不可用"
                 } else {
                     "校外访问教务与校内服务需要连接学校网关"
                 },

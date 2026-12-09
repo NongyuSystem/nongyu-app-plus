@@ -112,6 +112,42 @@ enum class TimetableAlertMode(val index: Int, val label: String) {
     }
 }
 
+/** 震动频率（单次 / 间歇 / 连续）。 */
+enum class VibrationFrequency(val index: Int, val label: String) {
+    SINGLE(0, "单次"),
+    INTERMITTENT(1, "间歇"),
+    CONTINUOUS(2, "连续");
+
+    companion object {
+        fun fromIndex(index: Int): VibrationFrequency =
+            entries.firstOrNull { it.index == index } ?: INTERMITTENT
+    }
+}
+
+/** 震动强度（轻柔 / 标准 / 强劲）。 */
+enum class VibrationIntensity(val index: Int, val label: String, val amplitude: Int) {
+    LIGHT(0, "轻柔", 80),
+    MEDIUM(1, "标准", 160),
+    STRONG(2, "强劲", 255);
+
+    companion object {
+        fun fromIndex(index: Int): VibrationIntensity =
+            entries.firstOrNull { it.index == index } ?: MEDIUM
+    }
+}
+
+/** 闹钟铃声选项。 */
+enum class AlarmRingtoneOption(val index: Int, val label: String) {
+    SYSTEM_ALARM(0, "系统默认闹钟"),
+    SYSTEM_NOTIFICATION(1, "系统提示音"),
+    CUSTOM(2, "自定义铃声");
+
+    companion object {
+        fun fromIndex(index: Int): AlarmRingtoneOption =
+            entries.firstOrNull { it.index == index } ?: SYSTEM_ALARM
+    }
+}
+
 /** 内置浏览器默认 UA 标识。 */
 enum class BrowserUaMode(val index: Int, val label: String) {
     MOBILE(0, "移动"),
@@ -135,6 +171,14 @@ data class SettingsSnapshot(
     val autoCompletePastAttendance: Boolean = false,
     val notifyBeforeEvent: Boolean = false,
     val alertMode: TimetableAlertMode = TimetableAlertMode.NONE,
+    val reminderLeadMinutes: Int = 15,
+    val vibrationFrequency: VibrationFrequency = VibrationFrequency.INTERMITTENT,
+    val vibrationIntensity: VibrationIntensity = VibrationIntensity.MEDIUM,
+    val ringtoneOption: AlarmRingtoneOption = AlarmRingtoneOption.SYSTEM_ALARM,
+    val customRingtoneUri: String = "",
+    val ringtoneVolumePercent: Int = 80,
+    val ringtoneGradualIncrease: Boolean = true,
+    val mutedCourseNames: Set<String> = emptySet(),
     val syncToSystemCalendar: Boolean = false,
     val lastTimetableSyncMillis: Long = 0L,
     val saveWebVpnCredentials: Boolean = true,
