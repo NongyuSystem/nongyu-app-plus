@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nongyu.appplus.design.NongyuTheme
+import com.nongyu.appplus.secondclass.data.PuCredentialStore
 import com.nongyu.appplus.secondclass.data.PuLoginDialogScheduler
 import com.nongyu.appplus.secondclass.data.PuLoginRequest
 import com.nongyu.appplus.secondclass.data.SecondClassSessionRepository
@@ -72,18 +73,23 @@ fun PuLoginDialog(
     uiScale: Float,
     /** 登录实现；null 表示契约未到位，UI 只提示不请求。 */
     gateway: PuLoginGateway? = null,
+    initialError: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = NongyuTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sessionRepo = remember { SecondClassSessionRepository(context.applicationContext) }
+    val credStore = remember { PuCredentialStore(context.applicationContext) }
+    val stored = remember(request.nonce) { credStore.read() }
     fun s(dp: Dp): Dp = (dp.value * uiScale).dp
 
-    var loginName by remember(request.nonce) { mutableStateOf("") }
-    var password by remember(request.nonce) { mutableStateOf("") }
+    var loginName by remember(request.nonce) { mutableStateOf(stored?.loginName.orEmpty()) }
+    var password by remember(request.nonce) { mutableStateOf(stored?.password.orEmpty()) }
+    var rememberPassword by remember(request.nonce) { mutableStateOf(stored != null) }
+    var autoLogin by remember(request.nonce) { mutableStateOf(stored?.autoLogin == true) }
     var phase by remember(request.nonce) { mutableStateOf(PuLoginPhase.IDLE) }
-    var errorText by remember(request.nonce) { mutableStateOf<String?>(null) }
+    var errorText by remember(request.nonce) { mutableStateOf(initialError) }
 
     BackHandler(enabled = true) { PuLoginDialogScheduler.dismiss() }
 
@@ -107,6 +113,11 @@ fun PuLoginDialog(
                 }
 
                 is PuLoginGateway.Result.Success -> {
+                    if (rememberPassword) {
+                        credStore.save(loginName.trim(), password, autoLogin)
+                    } else {
+                        credStore.clear()
+                    }
                     // token 只进内存，立刻交后端保管，不落盘
                     when (val saved = sessionRepo.submit(r.token)) {
                         is SecondClassSessionRepository.SubmitResult.Success -> {
@@ -206,6 +217,69 @@ fun PuLoginDialog(
                     imeAction = ImeAction.Done,
                 ),
             )
+
+            Column(verticalArrangement = Arrangement.spacedBy(s(6.dp))) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(s(18.dp)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(s(6.dp)))
+                            .clickable {
+                                val next = !rememberPassword
+                                rememberPassword = next
+                                if (!next) autoLogin = false
+                            }
+                            .padding(vertical = s(2.dp), horizontal = s(2.dp)),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(s(6.dp)),
+                    ) {
+                        Text(
+                            text = if (rememberPassword) "☑" else "☐",
+                            color = if (rememberPassword) colors.brand.colorBrand else colors.surface.colorTextSecondary,
+                            fontSize = (14f * uiScale).sp,
+                        )
+                        Text(
+                            text = "记住密码",
+                            color = colors.surface.colorText,
+                            fontSize = (12.5f * uiScale).sp,
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(s(6.dp)))
+                            .clickable {
+                                val next = !autoLogin
+                                autoLogin = next
+                                if (next) rememberPassword = true
+                            }
+                            .padding(vertical = s(2.dp), horizontal = s(2.dp)),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(s(6.dp)),
+                    ) {
+                        Text(
+                            text = if (autoLogin) "☑" else "☐",
+                            color = if (autoLogin) colors.brand.colorBrand else colors.surface.colorTextSecondary,
+                            fontSize = (14f * uiScale).sp,
+                        )
+                        Text(
+                            text = "自动登录",
+                            color = colors.surface.colorText,
+                            fontSize = (12.5f * uiScale).sp,
+                        )
+                    }
+                }
+                if (autoLogin) {
+                    Text(
+                        text = "已开启自动登录，下次需要登录 i川农时将直接静默登录，不弹弹窗",
+                        color = colors.brand.colorBrand,
+                        fontSize = (10.5f * uiScale).sp,
+                    )
+                }
+            }
 
             errorText?.let {
                 Text(it, color = Color(0xFFD14343), fontSize = (11f * uiScale).sp)

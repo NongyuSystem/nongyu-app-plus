@@ -1,0 +1,6 @@
+# 推送凭据：Firebase 配置文件含 api_key，严禁入库。
+# 需要的人从 Firebase 控制台自行下载，不要提交。
+google-services.json
+*.p8
+*.p12
+secrets/

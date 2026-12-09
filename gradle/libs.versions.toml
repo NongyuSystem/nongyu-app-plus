@@ -32,6 +32,8 @@ coroutines = "1.9.0"
 # 引入由维护者 2026-11-09 拍板（见 docs/specs/网络层.md §10.4）。
 # 注意：它会拖 tink-android:1.8.0。
 datastore = "1.1.7"
+googleServices = "4.4.2"
+firebaseBom = "33.7.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -67,6 +69,8 @@ androidx-datastore-preferences = { group = "androidx.datastore", name = "datasto
 # testImplementation 不进 runtime classpath，R8 看不到它，不会污染 release
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
+firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
+firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -75,3 +79,4 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 # serialization 插件：实测在 AGP 9.2.1 内置 Kotlin 下正常挂上（生成 `$$serializer`，
 # 产物落在 intermediates/built_in_kotlinc/），无需 buildscript classpath。
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }

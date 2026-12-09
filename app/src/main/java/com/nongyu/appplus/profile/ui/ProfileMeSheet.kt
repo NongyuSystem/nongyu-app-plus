@@ -122,6 +122,9 @@ fun ProfileMeSheet(
     var boxHeightPx by remember { mutableStateOf(0) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var flippedToNongyu by remember { mutableStateOf(false) }
+    LaunchedEffect(visible) {
+        if (!visible) flippedToNongyu = false
+    }
     val flipRotation by animateFloatAsState(
         targetValue = if (flippedToNongyu) 180f else 0f,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 240f),
@@ -421,7 +424,7 @@ fun ProfileMeSheet(
                                             }
                                         }
                                         Text(
-                                            text = "${activeRank.weightedScore ?: formatScore(scoreValue)} / 100",
+                                            text = "${activeRank.weightedScore.ifBlank { formatScore(scoreValue) }} / 100",
                                             color = subColor,
                                             fontSize = (11f * uiScale).sp,
                                         )

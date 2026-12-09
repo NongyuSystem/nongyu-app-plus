@@ -18,7 +18,7 @@ import kotlinx.serialization.Serializable
  * {"code":"0","message":"成功","content":[...]}
  * ```
  *
- * 登录成功时 `token` 在 `content.loginInfo.token`。
+ * 登录成功时 `token` 直接在 `content.token`（2026-12-09 实网响应字段结构核对）。
  */
 @Serializable
 data class PuLoginResponse(
@@ -31,19 +31,6 @@ data class PuLoginResponse(
 /** 登录成功的 `content`。 */
 @Serializable
 data class PuLoginContent(
-    val loginInfo: PuLoginInfo? = null,
-)
-
-/**
- * 登录用户信息。
- *
- * ## 诚实边界
- * `content.loginInfo` 的**完整字段集尚未用真实成功响应核对**（当前只有错误分支实测）。
- * 这里只声明**确定要用**的 `token`，其余字段（uid/sid/schoolName/enrollmentYear…）
- * 等真实响应固定后再补——不提前编造字段。
- */
-@Serializable
-data class PuLoginInfo(
     /** PU 平台 `x-access-token` 的值。**不要打印、不要持久化。** */
     val token: String? = null,
 )

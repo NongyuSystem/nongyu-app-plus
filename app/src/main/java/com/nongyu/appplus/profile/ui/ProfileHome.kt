@@ -250,6 +250,9 @@ fun ProfileHome(
                 )
             },
     ) {
+        val hasFullscreenSubpage = showSecondClassSheet || showScoreSheet || showSchoolSiteSheet ||
+            showSettingsSheet || showAboutSheet || showInboxSheet || showMeSheet ||
+            showAdminScreen || settingsState.open
         ProfileFieldBackdrop(
             orbSize = orbSize,
             weather = weatherSnapshot.weather,
@@ -257,6 +260,7 @@ fun ProfileHome(
             introProgress = introP,
             worldShiftY = worldShiftY,
             customBackdrop = customProfileBackdrop,
+            animate = (selectedTab == PROFILE_TAB) && !hasFullscreenSubpage,
             uiScale = uiScale,
         )
         ProfileStem(

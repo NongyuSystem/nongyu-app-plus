@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     // 票 #48 实测：AGP 9 内置 Kotlin 下按目录 alias 声明即可，不需要 buildscript classpath。
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.google.services)
 }
 
 android {
@@ -26,8 +27,8 @@ android {
         // v71 → v72：个人主页生长茎与果实、底栏动态高度详情卡、田野天气背景（GPS 校区 + 皮肤覆盖）。
         // v72 → v73：第10步-个人主页上滑地下马铃薯须根系、成窝块茎与功能土豆按钮。
         // v74 → v75(hotfix)：设置子页改为在右侧内容区切换（与「关于农屿」一致），不再弹独立子窗体。
-        versionCode = 78
-        versionName = "0.0.70test"
+        versionCode = 79
+        versionName = "0.0.71test"
 
         // 调试期兜底 token（票 #43 Q5=A / 规格 §2.3）。
         // 默认空串：设了才有值，避免把真实 token 写进仓库。
@@ -147,6 +148,10 @@ dependencies {
     // 见 docs/specs/网络层.md §10.4；会拖 tink-android:1.8.0。
     // DataStore：令牌密文的落盘层（票 #43/#44 后续；EncryptedSharedPreferences 已弃用）
     implementation(libs.androidx.datastore.preferences)
+
+    // FCM 推送（配合 app/google-services.json）
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 
     testImplementation(libs.junit)
     // MockWebServer：假服务端，纯 JVM 可跑（不编译 Android 运行时）。

@@ -21,14 +21,14 @@ class PuLoginContractTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun `成功响应从content_loginInfo_token取token`() {
+    fun `成功响应从content_token取token`() {
         val raw = """
             {"code":"0","message":"成功",
-             "content":{"loginInfo":{"token":"abc123","uid":"570"}}}
+             "content":{"token":"abc123","uid":21418112}}
         """.trimIndent()
         val r = json.decodeFromString(PuLoginResponse.serializer(), raw)
         assertEquals("0", r.code)
-        assertEquals("abc123", r.content?.loginInfo?.token)
+        assertEquals("abc123", r.content?.token)
     }
 
     @Test

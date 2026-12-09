@@ -1,11 +1,6 @@
 package com.nongyu.appplus.profile.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -17,8 +12,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -70,6 +70,7 @@ fun ProfileFieldBackdrop(
     worldShiftY: Float = 0f,
     uiScale: Float = 1f,
     customBackdrop: ImageBitmap? = null,
+    animate: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val dayPalette = remember(weather) { FieldBackdropLogic.paletteFor(weather, isNight = false) }
@@ -80,34 +81,26 @@ fun ProfileFieldBackdrop(
         label = "nightBlend",
     )
 
-    val transition = rememberInfiniteTransition(label = "fieldBackdrop")
-    val slowCycle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 36_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "cloudDrift",
-    )
-    val fastCycle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4_800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "weatherParticles",
-    )
-    val swayCycle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4_200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "grassSway",
-    )
+    var slowCycle by remember { mutableFloatStateOf(0f) }
+    var fastCycle by remember { mutableFloatStateOf(0f) }
+    var swayCycle by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(animate) {
+        if (!animate) return@LaunchedEffect
+        var lastNanos = 0L
+        var swayPhase = swayCycle * 0.5f
+        while (isActive) {
+            withFrameNanos { now ->
+                if (lastNanos != 0L) {
+                    val dtMs = ((now - lastNanos) / 1_000_000f).coerceIn(0f, 100f)
+                    slowCycle = (slowCycle + dtMs / 36_000f) % 1f
+                    fastCycle = (fastCycle + dtMs / 4_800f) % 1f
+                    swayPhase = (swayPhase + dtMs / 8_400f) % 1f
+                    swayCycle = if (swayPhase <= 0.5f) swayPhase * 2f else (1f - swayPhase) * 2f
+                }
+                lastNanos = now
+            }
+        }
+    }
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width

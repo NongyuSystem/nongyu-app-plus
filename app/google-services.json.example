@@ -1,0 +1,31 @@
+{
+  "_comment": "把从 Firebase 控制台下载的 google-services.json 放到本目录（app/google-services.json）。",
+  "_comment2": "该文件含 api_key，已在 .gitignore 中忽略，严禁提交。",
+  "project_info": {
+    "project_number": "<YOUR_PROJECT_NUMBER>",
+    "project_id": "<YOUR_PROJECT_ID>",
+    "storage_bucket": "<YOUR_PROJECT_ID>.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:<PROJECT_NUMBER>:android:<HASH>",
+        "android_client_info": {
+          "package_name": "com.nongyu.appplus"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "<YOUR_API_KEY>"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

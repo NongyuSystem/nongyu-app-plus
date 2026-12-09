@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
  * Content-Type: application/x-www-form-urlencoded
  * loginName=<学号>&password=<二课密码>&sid=f1c97a0e81c24e98adb1ebdadca0699b
  * ```
- * 成功响应外层是 `code`(String) + `message` + `content`，**token 在 `content.loginInfo.token`**。
+ * 成功响应外层是 `code`(String) + `message` + `content`，**token 在 `content.token`**。
  *
  * ## 为什么用独立 OkHttpClient
  * 不复用 `NetHolder` 的 client：那个挂了农屿的 `Authorization` / `X-Nongyu-Signature`，
@@ -98,7 +98,7 @@ class PuLoginApi(
                 )
             }
 
-            val token = parsed.content?.loginInfo?.token?.takeIf { it.isNotBlank() }
+            val token = parsed.content?.token?.takeIf { it.isNotBlank() }
                 ?: return@withContext PuLoginGateway.Result.Failure(
                     "登录成功但未返回访问令牌，请联系管理员",
                 )
