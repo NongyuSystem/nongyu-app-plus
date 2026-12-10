@@ -49,6 +49,7 @@ fun ShellContentArea(
     onPeriodColumnBounds: (top: Float, height: Float) -> Unit,
     onIntent: (ClickIntent) -> Unit,
     onExitInputMode: () -> Unit,
+    explore: @Composable () -> Unit = {},
     profile: @Composable () -> Unit,
 ) {
     Box(
@@ -88,6 +89,10 @@ fun ShellContentArea(
                 onRulerFocusChange = { rulerState.focus = it },
                 onIntent = onIntent,
             )
+        }
+
+        if (selectedTab == 2) {
+            explore()
         }
 
         if (selectedTab == 3) {

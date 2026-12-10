@@ -1,5 +1,6 @@
 package com.nongyu.appplus.shell
 
+import com.nongyu.appplus.explore.ui.ExploreHome
 import com.nongyu.appplus.shell.state.TIMETABLE_TAB
 import com.nongyu.appplus.shell.state.AutoDismissPlaceholderHint
 import com.nongyu.appplus.shell.state.rememberTimetableIconFill
@@ -290,6 +291,12 @@ fun MainShell() {
             onPeriodColumnBounds = { top, h -> rulerState.onPeriodColumnBounds(top, h) },
             onIntent = ::applyIntent,
             onExitInputMode = { mode = OrbMode.Idle },
+            explore = {
+                ExploreHome(
+                    uiScale = uiScale,
+                    isNight = settingsState.profileNightMode,
+                )
+            },
             profile = {
                 ProfileHome(
                     selectedTab = selectedTab,

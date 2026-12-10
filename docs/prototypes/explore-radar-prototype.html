@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>农屿 · 探索页动效与流动式页面 H5 原型</title>
+<style>
+  :root {
+    --brand: #0d7a52;
+    --brand-light: #e6f4ee;
+    --brand-glow: rgba(13, 122, 82, 0.28);
+    --bg: #f4f7f5;
+    --card: #ffffff;
+    --text: #15221b;
+    --sub: #66786e;
+    --border: rgba(21, 34, 27, 0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #111915;
+    color: #eef4f0;
+    min-height: 100vh;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    padding: 20px;
+  }
+
+  /* ── 左侧控制面板 ── */
+  .controls {
+    width: 320px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 20px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .controls h1 {
+    font-size: 18px;
+    font-weight: 700;
+    color: #fff;
+  }
+  .controls p.desc {
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: #a8bab0;
+  }
+  .phase-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .phase-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    color: #9cb0a5;
+    transition: all 0.25s ease;
+  }
+  .phase-item.active {
+    background: rgba(13, 122, 82, 0.35);
+    color: #fff;
+    border: 1px solid rgba(45, 212, 152, 0.45);
+  }
+  .phase-item.done {
+    color: #7ee2b8;
+  }
+  .phase-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+  }
+
+  .btn-row {
+    display: flex;
+    gap: 8px;
+  }
+  .ctrl-btn {
+    flex: 1;
+    border: none;
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    background: var(--brand);
+    color: #fff;
+    transition: transform 0.15s, opacity 0.15s;
+  }
+  .ctrl-btn.secondary {
+    background: rgba(255, 255, 255, 0.12);
+    color: #e6efe9;
+  }
+  .ctrl-btn:active { transform: scale(0.97); }
+
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    color: #c8d6ce;
+    background: rgba(255, 255, 255, 0.05);
+    padding: 10px 12px;
+    border-radius: 12px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .status-pill {
+    font-size: 11.5px;
+    color: #8ce9c0;
+    background: rgba(13, 122, 82, 0.22);
+    padding: 8px 10px;
+    border-radius: 10px;
+    line-height: 1.5;
+  }
+
+  /* ── 手机真机框 ── */
+  .phone {
+    width: 390px;
+    height: 820px;
+    background: var(--bg);
+    border-radius: 42px;
+    border: 8px solid #222e28;
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+    position: relative;
+    overflow: hidden;
+    color: var(--text);
+  }
+
+  /* 状态栏 */
+  .status-bar {
+    height: 36px;
+    padding: 10px 24px 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    position: relative;
+    z-index: 40;
+  }
+
+  /* 页面容器 */
+  .viewport {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  /* 默认首页占位（点击探索前） */
+  .other-tab {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 32px;
+    text-align: center;
+    transition: opacity 0.35s ease;
+    background: linear-gradient(180deg, #edf5f0 0%, #f7faf8 100%);
+  }
+  .other-tab.hidden { opacity: 0; pointer-events: none; }
+  .other-tab h2 { font-size: 20px; color: var(--text); }
+  .other-tab p { font-size: 13px; color: var(--sub); line-height: 1.6; }
+
+  /* ── 探索舞台（地图 + 雷达 + 点变卡片 + 流动瀑布流） ── */
+  .explore-stage {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+  .explore-stage.visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* 1. 学校地图轮廓层 */
+  .campus-map-layer {
+    position: absolute;
+    inset: 0;
+    transform-origin: 68% 88%; /* 探索入口位置附近，放大时自然铺开 */
+    opacity: 0;
+    transform: scale(0.94);
+    transition:
+      opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 1.05s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .campus-map-layer.fade-in {
+    opacity: 1;
+    transform: scale(1);
+  }
+  .campus-map-layer.zoomed {
+    transform: scale(2.35);
+    opacity: 0.16;
+  }
+  .campus-map-layer svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* 2. 雷达波层（从底部「探索」按钮位置发射） */
+  .radar-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .radar-origin {
+    position: absolute;
+    left: 266px; /* 对应底栏「探索」图标中心 */
+    top: 758px;
+    width: 0;
+    height: 0;
+  }
+  .radar-wave {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 24px;
+    height: 24px;
+    margin-left: -12px;
+    margin-top: -12px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(13, 122, 82, 0.65);
+    background: radial-gradient(circle, rgba(13, 122, 82, 0) 55%, rgba(13, 122, 82, 0.18) 100%);
+    transform: scale(0.5);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .radar-wave.pulse {
+    animation: radarSweep 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  @keyframes radarSweep {
+    0%   { transform: scale(0.5); opacity: 0.9; }
+    70%  { opacity: 0.45; }
+    100% { transform: scale(72); opacity: 0; }
+  }
+
+  /* 顶部探索页头（流动页出现后淡入） */
+  .explore-header {
+    position: absolute;
+    top: 38px;
+    left: 0;
+    right: 0;
+    z-index: 25;
+    padding: 8px 16px 10px;
+    background: linear-gradient(180deg, rgba(244,247,245,0.96) 72%, rgba(244,247,245,0) 100%);
+    opacity: 0;
+    transform: translateY(-10px);
+    transition: opacity 0.45s ease, transform 0.45s ease;
+    pointer-events: none;
+  }
+  .explore-header.show {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+  .explore-title-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .explore-title-row h2 {
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--text);
+  }
+  .explore-title-row span {
+    font-size: 11px;
+    color: var(--brand);
+    font-weight: 600;
+  }
+  .filter-chips {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .filter-chip {
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--sub);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.2s;
+  }
+  .filter-chip.active {
+    background: var(--brand);
+    color: #fff;
+    border-color: var(--brand);
+  }
+
+  /* 6. 流动式页面（滚动容器） */
+  .waterfall-scroll {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-bottom: 112px;
+    scrollbar-width: none;
+  }
+  .waterfall-scroll::-webkit-scrollbar { display: none; }
+
+  .waterfall-canvas {
+    position: relative;
+    width: 100%;
+    min-height: 820px;
+  }
+
+  /* 3 → 5. 点变成内容卡片（同宽、不同高、流动瀑布流） */
+  .morph-item {
+    position: absolute;
+    overflow: hidden;
+    background: var(--brand);
+    border-radius: 50%;
+    box-shadow: 0 0 0 6px rgba(13, 122, 82, 0.22), 0 6px 18px rgba(13, 122, 82, 0.22);
+    opacity: 0;
+    transform: scale(0.2);
+    transition:
+      left 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+      top 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+      width 0.62s cubic-bezier(0.22, 1, 0.36, 1),
+      height 0.62s cubic-bezier(0.22, 1, 0.36, 1),
+      border-radius 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 0.45s ease,
+      box-shadow 0.45s ease,
+      opacity 0.35s ease,
+      transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  /* 阶段 3：雷达扫到，先显现为脉冲圆点 */
+  .morph-item.dot-found {
+    opacity: 1;
+    transform: scale(1);
+    animation: dotPulse 1.2s ease-in-out infinite;
+  }
+  @keyframes dotPulse {
+    0%, 100% { box-shadow: 0 0 0 4px rgba(13, 122, 82, 0.25); }
+    50%      { box-shadow: 0 0 0 11px rgba(13, 122, 82, 0.08); }
+  }
+  /* 阶段 5：圆点变形为真实内容卡片 */
+  .morph-item.card-ready {
+    animation: none;
+    opacity: 1;
+    transform: scale(1);
+    background: var(--card);
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    box-shadow: 0 6px 20px rgba(16, 36, 25, 0.07);
+    cursor: pointer;
+  }
+  .morph-item.card-ready:active {
+    transform: scale(0.98);
+  }
+
+  .card-inner {
+    opacity: 0;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    transition: opacity 0.35s ease 0.18s;
+  }
+  .morph-item.card-ready .card-inner {
+    opacity: 1;
+  }
+
+  .card-cover {
+    width: 100%;
+    border-radius: 10px;
+    display: flex;
+    align-items: flex-end;
+    padding: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+  }
+  .card-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    align-self: flex-start;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+  .badge-secondclass { background: #e5f5ee; color: #0d7a52; }
+  .badge-post { background: #eaf2ff; color: #2463eb; }
+  .badge-notice { background: #fff3e5; color: #c76a0b; }
+  .badge-activity { background: #f3ebff; color: #7c3aed; }
+
+  .card-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.38;
+    color: var(--text);
+  }
+  .card-body {
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--sub);
+  }
+  .card-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10.5px;
+    color: #889990;
+    margin-top: 2px;
+  }
+
+  /* 离屏异步预渲染测量容器（点击探索即开始，不显示） */
+  .offscreen-measurer {
+    position: fixed;
+    left: -9999px;
+    top: 0;
+    width: 170px; /* 单列固定宽度 */
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  /* 底部悬浮导航栏 */
+  .bottom-bar {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    height: 68px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(21, 34, 27, 0.08);
+    border-radius: 26px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    padding: 0 10px;
+    z-index: 50;
+  }
+  .nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font-size: 10px;
+    font-weight: 600;
+    color: #64756c;
+    cursor: pointer;
+    padding: 6px 10px;
+    border-radius: 14px;
+    transition: all 0.2s;
+  }
+  .nav-item.active {
+    color: var(--brand);
+    background: rgba(13, 122, 82, 0.1);
+  }
+  .nav-orb {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffffff, #cdeee0 68%, #9cdbc0 100%);
+    box-shadow: 0 4px 16px rgba(13, 122, 82, 0.28);
+    border: 2px solid #fff;
+  }
+</style>
+</head>
+<body>
+
+  <!-- 左侧交互控制台 -->
+  <div class="controls">
+    <h1>农屿 · 探索页 H5 原型</h1>
+    <p class="desc">
+      点击手机底栏的 <strong>「探索」</strong> 触发完整流程：<br/>
+      点后即在后台异步渲染/测量瀑布流（暂不显示）→ 地图淡入 → 探索位雷达波 → 雷达点锚定目标位置 → 放大地图 → 点变形为等宽不等高内容卡片 → 流动式瀑布流页面。
+    </p>
+
+    <div class="phase-list" id="phaseList">
+      <div class="phase-item" data-step="0"><span class="phase-dot"></span>0. 点击探索 → 后台异步预渲染卡片（隐藏）</div>
+      <div class="phase-item" data-step="1"><span class="phase-dot"></span>1. 学校地图轮廓淡入</div>
+      <div class="phase-item" data-step="2"><span class="phase-dot"></span>2. 探索位置发出雷达波</div>
+      <div class="phase-item" data-step="3"><span class="phase-dot"></span>3. 雷达扫出点（定位到 5/6 目标坐标）</div>
+      <div class="phase-item" data-step="4"><span class="phase-dot"></span>4. 放大地图（聚焦探索视野）</div>
+      <div class="phase-item" data-step="5"><span class="phase-dot"></span>5. 点变形为等宽不等高内容卡片</div>
+      <div class="phase-item" data-step="6"><span class="phase-dot"></span>6. 进入流动式瀑布流页面（可滚动/筛选）</div>
+    </div>
+
+    <label class="toggle-row">
+      <span>模拟异步渲染较慢（1.6s 后就绪）</span>
+      <input type="checkbox" id="slowRenderToggle" />
+    </label>
+
+    <div class="status-pill" id="telemetry">
+      状态：等待点击底栏「探索」
+    </div>
+
+    <div class="btn-row">
+      <button class="ctrl-btn" id="replayBtn">播放 / 重播探索</button>
+      <button class="ctrl-btn secondary" id="resetBtn">回到其他页</button>
+    </div>
+  </div>
+
+  <!-- 右侧手机原型屏 -->
+  <div class="phone">
+    <div class="status-bar">
+      <span>17:48</span>
+      <span>5G · 雅安校区</span>
+    </div>
+
+    <div class="viewport">
+      <!-- 未点探索前的页面（如「全部」） -->
+      <div class="other-tab" id="otherTab">
+        <div style="width:54px;height:54px;border-radius:16px;background:var(--brand-light);display:flex;align-items:center;justify-content:center;font-size:24px;color:var(--brand);font-weight:800;">农</div>
+        <h2>点击下方「探索」</h2>
+        <p>观察点击瞬间异步预渲染、学校地图轮廓淡入、雷达扫点（对齐瀑布流坐标）、地图放大与点变卡片的完整动效。</p>
+      </div>
+
+      <!-- 探索舞台 -->
+      <div class="explore-stage" id="exploreStage">
+        <!-- 1 & 4. 学校地图轮廓层 -->
+        <div class="campus-map-layer" id="campusMap">
+          <svg viewBox="0 0 390 820" preserveAspectRatio="xMidYMid slice">
+            <defs>
+              <linearGradient id="campusBg" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#eaf4ef" />
+                <stop offset="100%" stop-color="#f4f8f6" />
+              </linearGradient>
+            </defs>
+            <rect width="390" height="820" fill="url(#campusBg)" />
+
+            <!-- 校区外围轮廓 -->
+            <path d="M36,120 C85,82 225,75 322,110 C356,122 365,175 352,250 C340,320 356,430 342,540 C330,630 302,695 215,710 C115,726 48,680 34,580 C20,475 44,350 28,240 C20,185 18,140 36,120 Z"
+                  fill="#dfeee6" stroke="#0d7a52" stroke-opacity="0.35" stroke-width="2.5" stroke-dasharray="6 4" />
+
+            <!-- 校内河道/湖泊 -->
+            <path d="M32,425 C105,405 165,455 245,442 C295,434 328,410 352,418"
+                  fill="none" stroke="#8fd0ba" stroke-width="14" stroke-linecap="round" opacity="0.55" />
+
+            <!-- 主干道路网 -->
+            <path d="M195,95 L195,695 M52,265 L344,265 M44,545 L334,545"
+                  fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" opacity="0.9" />
+            <path d="M195,95 L195,695 M52,265 L344,265 M44,545 L334,545"
+                  fill="none" stroke="#0d7a52" stroke-opacity="0.16" stroke-width="1.5" />
+
+            <!-- 建筑轮廓：教学楼、图书馆、体育场、食堂 -->
+            <rect x="68" y="150" width="94" height="62" rx="10" fill="#cbe5d8" stroke="#0d7a52" stroke-opacity="0.3" />
+            <text x="115" y="185" font-size="11" fill="#0d7a52" text-anchor="middle" opacity="0.7" font-weight="600">十教 / 逸夫楼</text>
+
+            <rect x="224" y="145" width="96" height="70" rx="12" fill="#cbe5d8" stroke="#0d7a52" stroke-opacity="0.3" />
+            <text x="272" y="184" font-size="11" fill="#0d7a52" text-anchor="middle" opacity="0.7" font-weight="600">图书馆</text>
+
+            <ellipse cx="116" cy="342" rx="54" ry="34" fill="#c2e3d3" stroke="#0d7a52" stroke-opacity="0.3" />
+            <text x="116" y="346" font-size="11" fill="#0d7a52" text-anchor="middle" opacity="0.7" font-weight="600">第一田径场</text>
+
+            <rect x="228" y="308" width="92" height="58" rx="10" fill="#cbe5d8" stroke="#0d7a52" stroke-opacity="0.3" />
+            <text x="274" y="341" font-size="11" fill="#0d7a52" text-anchor="middle" opacity="0.7" font-weight="600">综合楼</text>
+
+            <rect x="74" y="476" width="88" height="48" rx="10" fill="#cbe5d8" stroke="#0d7a52" stroke-opacity="0.3" />
+            <text x="118" y="504" font-size="11" fill="#0d7a52" text-anchor="middle" opacity="0.7" font-weight="600">学生中心</text>
+
+            <rect x="220" y="575" width="96" height="64" rx="10" fill="#cbe5d8" stroke="#0d7a52" stroke-opacity="0.3" />
+            <text x="268" y="611" font-size="11" fill="#0d7a52" text-anchor="middle" opacity="0.7" font-weight="600">食堂 / 宿舍区</text>
+          </svg>
+        </div>
+
+        <!-- 2. 雷达波发射层 -->
+        <div class="radar-layer">
+          <div class="radar-origin" id="radarOrigin"></div>
+        </div>
+
+        <!-- 顶部筛选栏（第 5/6 步就绪后显现） -->
+        <div class="explore-header" id="exploreHeader">
+          <div class="explore-title-row">
+            <h2>探索校园</h2>
+            <span id="headerCount">已发现 8 条动态</span>
+          </div>
+          <div class="filter-chips" id="filterChips">
+            <button class="filter-chip active" data-cat="all">全部</button>
+            <button class="filter-chip" data-cat="secondclass">二课</button>
+            <button class="filter-chip" data-cat="post">帖子</button>
+            <button class="filter-chip" data-cat="notice">通知</button>
+            <button class="filter-chip" data-cat="activity">活动</button>
+          </div>
+        </div>
+
+        <!-- 6. 流动式页面（瀑布流容器） -->
+        <div class="waterfall-scroll" id="waterfallScroll">
+          <div class="waterfall-canvas" id="waterfallCanvas"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部导航栏 -->
+    <div class="bottom-bar">
+      <div class="nav-item active" id="navAll">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z"/></svg>
+        <span>全部</span>
+      </div>
+      <div class="nav-item">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7zm12 8H5v10h14V10z"/></svg>
+        <span>课表</span>
+      </div>
+      <div class="nav-orb" title="AI 星云球"></div>
+      <div class="nav-item" id="navExplore">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm3.3 13.3-5.7 2.4 2.4-5.7 5.7-2.4-2.4 5.7z"/></svg>
+        <span>探索</span>
+      </div>
+      <div class="nav-item">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/></svg>
+        <span>个人</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 离屏异步测量容器 -->
+  <div class="offscreen-measurer" id="offscreenMeasurer"></div>
+
+<script>
+  // 真实业务形态的卡片数据（宽度统一，高度随内容与配图自然变化）
+  const EXPLORE_ITEMS = [
+    {
+      id: 1,
+      cat: 'secondclass',
+      catLabel: '二课活动',
+      badgeClass: 'badge-secondclass',
+      title: '「耕读川农」劳动实践周招募',
+      body: '本周六上午 9:00 校农场集合，完成可计入劳动教育 1.5 学时，限报 60 人。',
+      cover: { height: 76, bg: 'linear-gradient(135deg, #0d7a52, #31a878)', tag: '劳动 · +1.5 学时' },
+      metaLeft: '十教东侧农场',
+      metaRight: '剩余 14 名额',
+      mapPos: { x: 112, y: 190 }, // 初始地图点（若异步未完成时使用；完成后直接看 5/6 目标位）
+    },
+    {
+      id: 2,
+      cat: 'notice',
+      catLabel: '校园通知',
+      badgeClass: 'badge-notice',
+      title: '关于 2026-2027 学年冬季选课及缓考申请的通知',
+      body: '请各位同学于本周五 18:00 前登录教务系统确认下学期选课志愿，逾期不再补选。',
+      cover: null,
+      metaLeft: '教务处',
+      metaRight: '10 分钟前',
+      mapPos: { x: 266, y: 200 },
+    },
+    {
+      id: 3,
+      cat: 'post',
+      catLabel: '校园帖子',
+      badgeClass: 'badge-post',
+      title: '图书馆四楼靠窗今天光线超好！',
+      body: '顺便问一下高等数学期末复习资料群里发的题库够不够用，求学长学姐指路～',
+      cover: { height: 96, bg: 'linear-gradient(135deg, #3b82f6, #60a5fa)', tag: '#学习日常' },
+      metaLeft: '大数据202503',
+      metaRight: '👍 42 · 💬 11',
+      mapPos: { x: 274, y: 332 },
+    },
+    {
+      id: 4,
+      cat: 'activity',
+      catLabel: '社团活动',
+      badgeClass: 'badge-activity',
+      title: '草坪音乐节 · 冬日声浪夜',
+      body: '吉他协会 × 街舞社联合专场，现场免费领取热红茶与荧光棒。',
+      cover: { height: 64, bg: 'linear-gradient(135deg, #7c3aed, #a78bfa)', tag: '周五 19:30' },
+      metaLeft: '第一田径场',
+      metaRight: '218 人想去',
+      mapPos: { x: 116, y: 344 },
+    },
+    {
+      id: 5,
+      cat: 'post',
+      catLabel: '课程评价',
+      badgeClass: 'badge-post',
+      title: '大学体育Ⅲ选课避坑与老师风格分享',
+      body: '老师超耐心，期末考核达标即给高分，平时出勤记得提前 5 分钟到操场。',
+      cover: null,
+      metaLeft: '#course_review',
+      metaRight: '★ 4.9',
+      mapPos: { x: 118, y: 495 },
+    },
+    {
+      id: 6,
+      cat: 'secondclass',
+      catLabel: '二课讲座',
+      badgeClass: 'badge-secondclass',
+      title: 'AI 与农业大数据前沿讲座',
+      body: '信息工程学院特邀报告，签到即得智育二课 0.8 学时，自带校园卡刷卡入场。',
+      cover: null,
+      metaLeft: '综合楼报告厅',
+      metaRight: '智育 +0.8',
+      mapPos: { x: 268, y: 580 },
+    },
+    {
+      id: 7,
+      cat: 'activity',
+      catLabel: '志愿服务',
+      badgeClass: 'badge-activity',
+      title: '校史馆讲解员冬季招新面试',
+      body: '热爱表达与川农校史文化的同学欢迎报名，面试地点在学生中心 204。',
+      cover: { height: 70, bg: 'linear-gradient(135deg, #db2777, #f472b6)', tag: '招募中' },
+      metaLeft: '学生中心',
+      metaRight: '周日截止',
+      mapPos: { x: 155, y: 615 },
+    },
+    {
+      id: 8,
+      cat: 'notice',
+      catLabel: '后勤提示',
+      badgeClass: 'badge-notice',
+      title: '二食堂三楼新增夜宵窗口试营业',
+      body: '营业时间延长至 22:45，支持校园卡与扫码支付。',
+      cover: null,
+      metaLeft: '后勤服务',
+      metaRight: '今天',
+      mapPos: { x: 252, y: 645 },
+    },
+  ];
+
+  const otherTab = document.getElementById('otherTab');
+  const exploreStage = document.getElementById('exploreStage');
+  const campusMap = document.getElementById('campusMap');
+  const radarOrigin = document.getElementById('radarOrigin');
+  const exploreHeader = document.getElementById('exploreHeader');
+  const waterfallScroll = document.getElementById('waterfallScroll');
+  const waterfallCanvas = document.getElementById('waterfallCanvas');
+  const offscreenMeasurer = document.getElementById('offscreenMeasurer');
+  const telemetry = document.getElementById('telemetry');
+  const slowRenderToggle = document.getElementById('slowRenderToggle');
+  const navExplore = document.getElementById('navExplore');
+  const navAll = document.getElementById('navAll');
+
+  let timers = [];
+  let activeCategory = 'all';
+  let layoutReady = false;
+  let computedLayouts = [];
+  let runSeq = 0;
+
+  function setPhase(step, text) {
+    document.querySelectorAll('.phase-item').forEach((el) => {
+      const s = Number(el.dataset.step);
+      el.classList.toggle('active', s === step);
+      el.classList.toggle('done', s < step);
+    });
+    if (text) telemetry.textContent = text;
+  }
+
+  function clearAllTimers() {
+    timers.forEach((t) => clearTimeout(t));
+    timers = [];
+  }
+
+  function buildCardHtml(item) {
+    const coverHtml = item.cover
+      ? `<div class="card-cover" style="height:${item.cover.height}px;background:${item.cover.bg}">${item.cover.tag}</div>`
+      : '';
+    return `
+      <div class="card-inner">
+        ${coverHtml}
+        <span class="card-badge ${item.badgeClass}">${item.catLabel}</span>
+        <div class="card-title">${item.title}</div>
+        <div class="card-body">${item.body}</div>
+        <div class="card-meta">
+          <span>${item.metaLeft}</span>
+          <span>${item.metaRight}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  // 0. 离屏异步渲染与瀑布流坐标计算（两列等宽不等高）
+  function measureWaterfallAsync(items, delayMs, seq) {
+    layoutReady = false;
+    return new Promise((resolve) => {
+      const t = setTimeout(() => {
+        if (seq !== runSeq) return;
+        const containerW = 390;
+        const padX = 14;
+        const gap = 12;
+        const colW = (containerW - padX * 2 - gap) / 2; // 两列等宽: 175px
+        offscreenMeasurer.style.width = `${colW}px`;
+
+        const colHeights = [128, 128]; // 顶部预留 header 高度
+        const result = items.map((item) => {
+          const probe = document.createElement('div');
+          probe.style.width = `${colW}px`;
+          probe.style.border = '1px solid transparent';
+          probe.innerHTML = buildCardHtml(item);
+          // 让内部可见以便准确测量高度
+          probe.querySelector('.card-inner').style.opacity = '1';
+          offscreenMeasurer.appendChild(probe);
+          const h = Math.ceil(probe.getBoundingClientRect().height);
+          offscreenMeasurer.removeChild(probe);
+
+          const col = colHeights[0] <= colHeights[1] ? 0 : 1;
+          const x = padX + col * (colW + gap);
+          const y = colHeights[col];
+          colHeights[col] += h + gap;
+
+          return {
+            item,
+            x,
+            y,
+            w: colW,
+            h,
+            // 卡片中心点坐标（第 3 步雷达点直接瞄准 5/6 的位置）
+            dotX: x + colW / 2 - 6,
+            dotY: y + h / 2 - 6,
+          };
+        });
+
+        waterfallCanvas.style.height = `${Math.max(colHeights[0], colHeights[1]) + 32}px`;
+        layoutReady = true;
+        computedLayouts = result;
+        resolve(result);
+      }, delayMs);
+      timers.push(t);
+    });
+  }
+
+  function emitRadarWaves() {
+    radarOrigin.innerHTML = '';
+    [0, 260, 520].forEach((delay) => {
+      const t = setTimeout(() => {
+        const w = document.createElement('div');
+        w.className = 'radar-wave pulse';
+        radarOrigin.appendChild(w);
+      }, delay);
+      timers.push(t);
+    });
+  }
+
+  function resetToOtherTab() {
+    runSeq++;
+    clearAllTimers();
+    layoutReady = false;
+    computedLayouts = [];
+    navAll.classList.add('active');
+    navExplore.classList.remove('active');
+    otherTab.classList.remove('hidden');
+    exploreStage.classList.remove('visible');
+    campusMap.classList.remove('fade-in', 'zoomed');
+    exploreHeader.classList.remove('show');
+    radarOrigin.innerHTML = '';
+    waterfallCanvas.innerHTML = '';
+    waterfallScroll.scrollTop = 0;
+    setPhase(-1, '状态：等待点击底栏「探索」');
+  }
+
+  async function startExploreSequence() {
+    runSeq++;
+    const seq = runSeq;
+    clearAllTimers();
+
+    // 切换底栏激活态
+    navAll.classList.remove('active');
+    navExplore.classList.add('active');
+    otherTab.classList.add('hidden');
+    exploreStage.classList.add('visible');
+    campusMap.classList.remove('fade-in', 'zoomed');
+    exploreHeader.classList.remove('show');
+    waterfallCanvas.innerHTML = '';
+    waterfallScroll.scrollTop = 0;
+
+    // 0. 点击探索后立刻开始后台异步渲染（但此时不显示卡片）
+    const asyncDelay = slowRenderToggle.checked ? 1600 : 120;
+    setPhase(0, `0. 已启动后台异步预渲染（预计耗时 ${asyncDelay}ms，先隐藏）...`);
+    const layoutPromise = measureWaterfallAsync(EXPLORE_ITEMS, asyncDelay, seq);
+
+    // 1. 学校地图轮廓淡入
+    timers.push(setTimeout(() => {
+      if (seq !== runSeq) return;
+      setPhase(1, '1. 学校地图轮廓淡入中...');
+      campusMap.classList.add('fade-in');
+    }, 60));
+
+    // 2. 在探索位置发出雷达波
+    timers.push(setTimeout(() => {
+      if (seq !== runSeq) return;
+      setPhase(2, '2. 从「探索」位置发出雷达扫描波...');
+      emitRadarWaves();
+    }, 580));
+
+    // 3. 在地图上雷达扫出点（若已渲染完毕则直接使用 5/6 目标坐标；未完毕则先落地图点，完毕后对齐 5/6）
+    timers.push(setTimeout(async () => {
+      if (seq !== runSeq) return;
+      setPhase(3, layoutReady
+        ? '3. 异步已就绪：点直接按第 5/6 步瀑布流目标位置落点！'
+        : '3. 异步尚未完毕：先在地图轮廓落点，等待对齐第 5/6 步位置...');
+
+      const nodes = [];
+      EXPLORE_ITEMS.forEach((item, idx) => {
+        const el = document.createElement('div');
+        el.className = 'morph-item';
+        el.innerHTML = buildCardHtml(item);
+        const startPos = layoutReady
+          ? { x: computedLayouts[idx].dotX, y: computedLayouts[idx].dotY }
+          : { x: item.mapPos.x, y: item.mapPos.y };
+
+        el.style.left = `${startPos.x}px`;
+        el.style.top = `${startPos.y}px`;
+        el.style.width = '12px';
+        el.style.height = '12px';
+        waterfallCanvas.appendChild(el);
+        nodes.push(el);
+
+        // 按雷达扫过距离依次点亮
+        timers.push(setTimeout(() => {
+          if (seq !== runSeq) return;
+          el.classList.add('dot-found');
+        }, idx * 85));
+      });
+
+      // 等待异步渲染完毕，将所有点对齐到第 5/6 步的精确目标位置
+      const layouts = await layoutPromise;
+      if (seq !== runSeq) return;
+
+      layouts.forEach((lay, idx) => {
+        const el = nodes[idx];
+        el.style.left = `${lay.dotX}px`;
+        el.style.top = `${lay.dotY}px`;
+      });
+      setPhase(3, '3. 异步渲染完毕：全部点已锁定到第 5/6 步坐标！');
+
+      // 4. 放大地图
+      timers.push(setTimeout(() => {
+        if (seq !== runSeq) return;
+        setPhase(4, '4. 放大地图，聚焦探索内容...');
+        campusMap.classList.add('zoomed');
+      }, 360));
+
+      // 5 & 6. 点变形为等宽不等高内容卡片 + 进入流动式瀑布流页面
+      timers.push(setTimeout(() => {
+        if (seq !== runSeq) return;
+        setPhase(5, '5. 圆点变形为等宽不等高内容卡片...');
+        layouts.forEach((lay, idx) => {
+          const el = nodes[idx];
+          timers.push(setTimeout(() => {
+            if (seq !== runSeq) return;
+            el.style.left = `${lay.x}px`;
+            el.style.top = `${lay.y}px`;
+            el.style.width = `${lay.w}px`;
+            el.style.height = `${lay.h}px`;
+            el.classList.remove('dot-found');
+            el.classList.add('card-ready');
+          }, idx * 55));
+        });
+
+        timers.push(setTimeout(() => {
+          if (seq !== runSeq) return;
+          exploreHeader.classList.add('show');
+          setPhase(6, '6. 流动式页面就绪：可上下滚动或切换顶部分类筛选');
+        }, 420));
+      }, 880));
+    }, 1020));
+  }
+
+  // 流动式页面分类筛选（重新按等宽不等高瀑布流重排）
+  document.getElementById('filterChips').addEventListener('click', async (e) => {
+    const btn = e.target.closest('.filter-chip');
+    if (!btn) return;
+    document.querySelectorAll('.filter-chip').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeCategory = btn.dataset.cat;
+
+    const filtered = activeCategory === 'all'
+      ? EXPLORE_ITEMS
+      : EXPLORE_ITEMS.filter((i) => i.cat === activeCategory);
+
+    document.getElementById('headerCount').textContent = `已发现 ${filtered.length} 条动态`;
+    const layouts = await measureWaterfallAsync(filtered, 0, runSeq);
+    waterfallCanvas.innerHTML = '';
+    layouts.forEach((lay) => {
+      const el = document.createElement('div');
+      el.className = 'morph-item card-ready';
+      el.style.left = `${lay.x}px`;
+      el.style.top = `${lay.y}px`;
+      el.style.width = `${lay.w}px`;
+      el.style.height = `${lay.h}px`;
+      el.innerHTML = buildCardHtml(lay.item);
+      waterfallCanvas.appendChild(el);
+    });
+    waterfallScroll.scrollTop = 0;
+  });
+
+  navExplore.addEventListener('click', startExploreSequence);
+  navAll.addEventListener('click', resetToOtherTab);
+  document.getElementById('replayBtn').addEventListener('click', startExploreSequence);
+  document.getElementById('resetBtn').addEventListener('click', resetToOtherTab);
+</script>
+</body>
+</html>

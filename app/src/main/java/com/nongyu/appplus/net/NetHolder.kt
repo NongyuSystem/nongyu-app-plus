@@ -311,6 +311,18 @@ object NetHolder {
     }
 
     /**
+     * 发布产物只读下载接口（后端 `internal/extras/publish/`）。
+     *
+     * 需 Bearer，与 [api] / [cache] 共享同一个 Retrofit 与拦截器。
+     */
+    fun publish(context: Context): com.nongyu.appplus.net.api.PublishApi {
+        val r = retrofitRef ?: synchronized(this) {
+            retrofitRef ?: buildRetrofit(context.applicationContext).also { retrofitRef = it }
+        }
+        return r.create(com.nongyu.appplus.net.api.PublishApi::class.java)
+    }
+
+    /**
      * UI 侧「网关票失效/缺失」回调注入点（WebVPN 登录弹窗）。
      *
      * 与 [setOnSessionInvalidUi] 同构：**UI → net 注入**，net 层不 import webvpn。
