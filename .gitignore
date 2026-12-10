@@ -96,3 +96,9 @@ shots/
 /app/src/testAdmin/
 ZZTESTFILE.txt
 ZZ2.txt
+
+### 申报书 docx 不入库（本地保留）
+# 这些是 Word 二进制文档，每次编辑都整文件变更，diff 无意义且体积大。
+# 2026-12-10 起停止跟踪；本地文件仍在，需要时从硬盘直接取。
+docs/申报书/
+*.docx
