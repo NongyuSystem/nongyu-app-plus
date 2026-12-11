@@ -153,6 +153,11 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
 
+    // 原生 3D 引擎预埋（Google Filament：后续用于首页 3D 浮岛与元宇宙星球渲染）
+    implementation(libs.filament.android)
+    implementation(libs.filament.utils.android)
+    implementation(libs.gltfio.android)
+
     testImplementation(libs.junit)
     // MockWebServer：假服务端，纯 JVM 可跑（不编译 Android 运行时）。
     // testImplementation 不进 runtime classpath，R8 看不到，不会污染 release。

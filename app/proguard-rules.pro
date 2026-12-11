@@ -62,3 +62,9 @@
 -keep class com.nongyu.appplus.net.model.** { <init>(...); *; }
 -keep class com.nongyu.appplus.net.model.** { public static ** Companion; }
 -keepclassmembers class com.nongyu.appplus.net.model.** { *** serializer(...); }
+
+# ---------------------------------------------------------------------------
+# Google Filament 原生 3D 引擎（JNI 保活，2026-12-11 预埋）
+# ---------------------------------------------------------------------------
+-keep class com.google.android.filament.** { *; }
+-dontwarn com.google.android.filament.**
