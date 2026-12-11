@@ -1166,7 +1166,12 @@ private fun OriginalTimetableWebDialog(
                                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
                         }
                         webViewClient = WebViewClient()
-                        loadUrl("https://jiaowu.sicau.edu.cn/web/web/web/index")
+                        val targetUrl = if (browserPrefs.alwaysUseWebVpnInBrowser && !browserPrefs.disableWebVpn) {
+                            com.nongyu.appplus.webvpn.model.WebVpnGateway.ORIGIN
+                        } else {
+                            "https://jiaowu.sicau.edu.cn/web/web/web/index"
+                        }
+                        loadUrl(targetUrl)
                     }
                 },
             )

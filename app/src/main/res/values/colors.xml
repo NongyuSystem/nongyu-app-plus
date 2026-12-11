@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 自适应图标背景色：骨架阶段使用中性色，设计稿确定后替换为农屿品牌色 -->
-    <color name="ic_launcher_background">#2E7D5B</color>
+    <!-- 自适应图标背景色：深森林绿（方案四：雅安山水 × 麦穗「N」字学术徽章） -->
+    <color name="ic_launcher_background">#143A29</color>
 
     <!-- core-splashscreen 启动画面背景色（票 #55 / Q2=A 最小改动）。
          与 NongyuColors.Green 的 colorBackground = Color(0xFFF7FAF8) 保持一致。

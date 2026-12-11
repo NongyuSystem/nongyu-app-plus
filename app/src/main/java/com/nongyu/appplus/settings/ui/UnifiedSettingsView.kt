@@ -143,6 +143,37 @@ fun rememberUnifiedSettingsController(
     var activeSubpage by remember { mutableStateOf<SettingsSubpage?>(null) }
     var showTermStartDateDialog by remember { mutableStateOf(false) }
 
+    fun performCalendarSync() {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                com.nongyu.appplus.settings.data.SystemCalendarSync.syncCoursesToSystemCalendar(context)
+            }
+            val msg = when (result) {
+                is com.nongyu.appplus.settings.data.SystemCalendarSync.SyncResult.Synced ->
+                    if (result.count > 0) "已同步 ${result.count} 节课程到系统日历" else "当前暂无可同步的本地课表"
+                com.nongyu.appplus.settings.data.SystemCalendarSync.SyncResult.NoWritableCalendar ->
+                    "未找到可写入的系统日历账户"
+                com.nongyu.appplus.settings.data.SystemCalendarSync.SyncResult.MissingPermission ->
+                    "未授予日历权限，无法同步到系统日历"
+            }
+            showTextToast(context, msg, uiScale = uiScale)
+        }
+    }
+
+    val calendarPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val granted = grants[android.Manifest.permission.READ_CALENDAR] == true &&
+            grants[android.Manifest.permission.WRITE_CALENDAR] == true
+        if (granted) {
+            settingsState.updateSnapshot { copy(syncToSystemCalendar = true) }
+            performCalendarSync()
+        } else {
+            settingsState.updateSnapshot { copy(syncToSystemCalendar = false) }
+            showTextToast(context, "未授予日历权限，无法同步到系统日历", uiScale = uiScale)
+        }
+    }
+
     LaunchedEffect(safetyDialog) {
         CurrentPageHolder.updateLogoutDialog(safetyDialog == AccountSafetyDialog.LOGOUT)
     }
@@ -389,14 +420,25 @@ fun rememberUnifiedSettingsController(
                     activeSubpage = SettingsSubpage.TimetableReminder
                 }
                 TimetableSettings.Keys.SyncSystemCalendar -> {
-                    settingsState.updateSnapshot {
-                        copy(syncToSystemCalendar = !syncToSystemCalendar)
+                    if (settingsState.snapshot.syncToSystemCalendar) {
+                        settingsState.updateSnapshot { copy(syncToSystemCalendar = false) }
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                com.nongyu.appplus.settings.data.SystemCalendarSync.clearSystemCalendarEvents(context)
+                            }
+                            showTextToast(context, "已关闭并清理系统日历同步", uiScale = uiScale)
+                        }
+                    } else if (com.nongyu.appplus.settings.data.SystemCalendarSync.hasCalendarPermission(context)) {
+                        settingsState.updateSnapshot { copy(syncToSystemCalendar = true) }
+                        performCalendarSync()
+                    } else {
+                        calendarPermLauncher.launch(
+                            arrayOf(
+                                android.Manifest.permission.READ_CALENDAR,
+                                android.Manifest.permission.WRITE_CALENDAR,
+                            ),
+                        )
                     }
-                    showTextToast(
-                        context,
-                        if (settingsState.snapshot.syncToSystemCalendar) "已开启系统日历同步" else "已关闭系统日历同步",
-                        uiScale = uiScale,
-                    )
                 }
                 TimetableSettings.Keys.ViewSchedules -> {
                     activeSubpage = SettingsSubpage.TimetableSchedules
@@ -405,7 +447,22 @@ fun rememberUnifiedSettingsController(
                     activeSubpage = SettingsSubpage.TimetableCourses
                 }
                 TimetableSettings.Keys.ViewOriginalWebTimetable -> {
-                    activeSubpage = SettingsSubpage.OriginalWebTimetable
+                    val snap = settingsState.snapshot
+                    if (snap.useSystemBrowserForPartialOps) {
+                        val url = if (snap.alwaysUseWebVpnInBrowser && !snap.disableWebVpn) {
+                            com.nongyu.appplus.webvpn.model.WebVpnGateway.ORIGIN
+                        } else {
+                            "https://jiaowu.sicau.edu.cn/web/web/web/index"
+                        }
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    } else {
+                        activeSubpage = SettingsSubpage.OriginalWebTimetable
+                    }
                 }
                 TimetableSettings.Keys.TermStartDate -> {
                     showTermStartDateDialog = true
@@ -450,8 +507,12 @@ fun rememberUnifiedSettingsController(
                 }
                 BrowserSettings.Keys.SaveWebVpnCredentials -> {
                     if (!settingsState.snapshot.disableWebVpn) {
+                        val nextSave = !settingsState.snapshot.saveWebVpnCredentials
                         settingsState.updateSnapshot {
-                            SettingsLinkage.setSaveWebVpnCredentials(this, !saveWebVpnCredentials)
+                            SettingsLinkage.setSaveWebVpnCredentials(this, nextSave)
+                        }
+                        if (!nextSave) {
+                            com.nongyu.appplus.webvpn.data.WebVpnCredentialStore(context.applicationContext).clear()
                         }
                     }
                 }

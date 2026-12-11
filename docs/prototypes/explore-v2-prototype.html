@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>农屿 · 探索页整体优化 H5 原型（发帖 / 搜索 / 筛选 / 我 / 活动设置）</title>
+<style>
+  :root {
+    --brand: #0d7a52;
+    --brand-soft: rgba(13, 122, 82, 0.12);
+    --bg: #f4f7f5;
+    --card: #ffffff;
+    --text: #15221b;
+    --sub: #66786e;
+    --border: rgba(21, 34, 27, 0.08);
+    --chip-bg: #ffffff;
+    --input-bg: #eef3f0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #101814;
+    color: #eef4f0;
+    min-height: 100vh;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    padding: 20px;
+  }
+
+  /* ── 左侧控制面板 ── */
+  .controls {
+    width: 310px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 20px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .controls h1 { font-size: 16px; font-weight: 700; }
+  .controls p { font-size: 12px; color: #a7b8ae; line-height: 1.55; }
+  .ctrl-group { display: flex; flex-direction: column; gap: 8px; }
+  .ctrl-label { font-size: 11px; color: #8fa398; font-weight: 600; letter-spacing: 0.4px; }
+  .ctrl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ctrl-btn {
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.08);
+    color: #eef4f0;
+    border-radius: 11px;
+    padding: 9px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s;
+  }
+  .ctrl-btn:hover { background: rgba(255, 255, 255, 0.15); }
+  .ctrl-btn.primary { background: var(--brand); border-color: var(--brand); }
+
+  /* ── 手机容器 ── */
+  .phone {
+    width: 390px;
+    height: 812px;
+    border-radius: 42px;
+    background: var(--bg);
+    color: var(--text);
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55), inset 0 0 0 8px #1e2822;
+    display: flex;
+    flex-direction: column;
+    transition: background 0.25s, color 0.25s;
+  }
+  .phone.night {
+    --bg: #101914;
+    --card: #1b241f;
+    --text: #eef4f0;
+    --sub: #9eb0a5;
+    --border: rgba(255, 255, 255, 0.09);
+    --chip-bg: #1b241f;
+    --input-bg: #232f28;
+  }
+
+  .status-bar {
+    height: 36px;
+    padding: 12px 24px 0;
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+
+  /* ── 顶部导航区 ── */
+  .top-header {
+    padding: 10px 16px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .title-wrap { display: flex; align-items: center; gap: 8px; }
+  .title-wrap h2 { font-size: 21px; font-weight: 800; letter-spacing: -0.3px; }
+  .campus-pill {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--brand);
+    background: var(--brand-soft);
+    padding: 3px 8px;
+    border-radius: 999px;
+  }
+  .header-actions { display: flex; align-items: center; gap: 8px; }
+  .gear-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--chip-bg);
+    color: var(--sub);
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.16s;
+  }
+  .gear-btn:hover { color: var(--text); }
+  .avatar-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 2px solid var(--brand);
+    background: linear-gradient(135deg, #27a173, #0d7a52);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 3px 10px rgba(13, 122, 82, 0.22);
+    overflow: hidden;
+  }
+
+  /* ── 第二行：搜索输入栏 + 单一筛选按钮 ── */
+  .search-filter-row {
+    padding: 0 16px 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    position: relative;
+    flex-shrink: 0;
+  }
+  .search-box {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--input-bg);
+    border-radius: 14px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+  }
+  .search-box input {
+    flex: 1;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+  }
+  .clear-btn {
+    border: none;
+    background: transparent;
+    color: var(--sub);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .filter-trigger {
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--chip-bg);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.16s;
+  }
+  .filter-trigger.active {
+    background: var(--brand);
+    color: #fff;
+    border-color: var(--brand);
+  }
+  .filter-badge {
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.25);
+    font-size: 10px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  .filter-trigger.active .filter-badge { display: inline-flex; }
+
+  /* ── 筛选小框（Popover） ── */
+  .filter-popover {
+    position: absolute;
+    top: 42px;
+    right: 16px;
+    left: 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 14px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18);
+    z-index: 25;
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .filter-popover.open { display: flex; }
+  .pop-section-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--sub);
+    margin-bottom: 6px;
+  }
+  .pop-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .pop-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 4px;
+    border-top: 1px solid var(--border);
+  }
+  .chip-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .chip-row::-webkit-scrollbar { display: none; }
+  .chip {
+    flex-shrink: 0;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--chip-bg);
+    color: var(--sub);
+    cursor: pointer;
+    transition: all 0.16s;
+  }
+  .chip.active {
+    background: var(--brand);
+    color: #fff;
+    border-color: var(--brand);
+  }
+  .sub-chip {
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: var(--input-bg);
+    color: var(--sub);
+    border: none;
+    cursor: pointer;
+  }
+  .sub-chip.active {
+    color: var(--brand);
+    background: var(--brand-soft);
+  }
+
+  /* ── 内容滚动区 ── */
+  .scroll-area {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 14px 110px;
+    scrollbar-width: none;
+  }
+  .scroll-area::-webkit-scrollbar { display: none; }
+
+  /* ── 双列等宽不等高瀑布流 ── */
+  .masonry {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    cursor: pointer;
+    transition: transform 0.15s;
+  }
+  .card:active { transform: scale(0.98); }
+  .cover-band {
+    height: 76px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: flex-end;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    background: linear-gradient(135deg, #0d7a52, #25a375);
+  }
+  .cover-band.notice { background: linear-gradient(135deg, #b85d0a, #e28b2c); }
+  .cover-band.secondclass { background: linear-gradient(135deg, #1b5fb8, #3d8af0); }
+  .card-body { padding: 11px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .badge-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .badge {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--brand-soft);
+    color: var(--brand);
+  }
+  .badge.notice { background: rgba(199, 106, 11, 0.14); color: #c76a0b; }
+  .badge.post { background: rgba(36, 99, 235, 0.12); color: #2463eb; }
+  .pin-tag { font-size: 10px; color: #c76a0b; font-weight: 700; }
+  .card-title { font-size: 13.5px; font-weight: 700; line-height: 1.35; }
+  .card-summary {
+    font-size: 12px;
+    color: var(--sub);
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .card-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--sub);
+    padding-top: 2px;
+  }
+
+  /* ── 悬浮发帖按钮 ── */
+  .fab {
+    position: absolute;
+    right: 18px;
+    bottom: 98px;
+    height: 48px;
+    padding: 0 16px;
+    border-radius: 999px;
+    background: var(--brand);
+    color: #fff;
+    border: none;
+    font-size: 13px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 10px 24px rgba(13, 122, 82, 0.35);
+    cursor: pointer;
+    z-index: 20;
+  }
+
+  /* ── 底部悬浮导航栏 ── */
+  .bottom-nav {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 16px;
+    height: 62px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 26px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    padding: 0 8px;
+    z-index: 15;
+  }
+  .nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font-size: 10.5px;
+    color: var(--sub);
+    font-weight: 600;
+  }
+  .nav-item.active { color: var(--brand); }
+  .ai-orb {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #7ce6be, #0d7a52);
+    box-shadow: 0 6px 16px rgba(13, 122, 82, 0.35);
+  }
+
+  /* ── 子页面 / 抽屉（我 / 设置 / 发帖 / 详情） ── */
+  .overlay-page {
+    position: absolute;
+    inset: 0;
+    background: var(--bg);
+    z-index: 30;
+    display: none;
+    flex-direction: column;
+  }
+  .overlay-page.open { display: flex; }
+  .subpage-header {
+    padding: 42px 16px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    background: var(--card);
+  }
+  .subpage-header h3 { font-size: 17px; font-weight: 800; }
+  .close-btn {
+    border: 1px solid var(--border);
+    background: var(--input-bg);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .subpage-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 16px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .panel-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .panel-title { font-size: 13px; font-weight: 700; color: var(--sub); }
+
+  .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+  .stat-box { background: var(--input-bg); border-radius: 12px; padding: 10px 6px; }
+  .stat-num { font-size: 18px; font-weight: 800; color: var(--brand); }
+  .stat-lbl { font-size: 11px; color: var(--sub); margin-top: 2px; }
+
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+  }
+  .setting-main { font-size: 13.5px; font-weight: 600; }
+  .setting-desc { font-size: 11.5px; color: var(--sub); margin-top: 2px; }
+  .switch {
+    width: 44px;
+    height: 24px;
+    border-radius: 999px;
+    background: #c7d1cb;
+    position: relative;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.2s;
+  }
+  .switch.on { background: var(--brand); }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.2s;
+  }
+  .switch.on::after { transform: translateX(20px); }
+
+  .form-field { display: flex; flex-direction: column; gap: 6px; }
+  .form-field label { font-size: 12px; font-weight: 700; color: var(--sub); }
+  .form-field input, .form-field textarea {
+    width: 100%;
+    border: 1px solid var(--border);
+    background: var(--input-bg);
+    color: var(--text);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+  }
+  .form-field textarea { min-height: 100px; resize: vertical; }
+  .primary-btn {
+    background: var(--brand);
+    color: #fff;
+    border: none;
+    border-radius: 12px;
+    padding: 12px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .toast {
+    position: absolute;
+    left: 50%;
+    bottom: 156px;
+    transform: translateX(-50%);
+    background: rgba(21, 34, 27, 0.9);
+    color: #fff;
+    font-size: 12px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    display: none;
+    z-index: 60;
+    white-space: nowrap;
+  }
+  .toast.show { display: block; }
+</style>
+</head>
+<body>
+  <div class="controls">
+    <h1>探索页整体优化 · H5 原型</h1>
+    <p>在现有探索瀑布流基础上，新增：<strong>发帖（含课程评价扩展字段）</strong>、<strong>关键词搜索</strong>、<strong>多维筛选（来源/排序/置顶/板块）</strong>、<strong>「我」个人探索中心</strong>、<strong>「设置」活动与探索专属设置页</strong>。</p>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">主题与快速视图</div>
+      <div class="ctrl-grid">
+        <button class="ctrl-btn" onclick="toggleNight()">切换浅/夜间</button>
+        <button class="ctrl-btn primary" onclick="closeOverlays()">回到探索主流</button>
+        <button class="ctrl-btn" onclick="toggleFilterPopover(true)">打开筛选小框</button>
+        <button class="ctrl-btn" onclick="openPage('composerPage')">打开发帖页</button>
+        <button class="ctrl-btn" onclick="openPage('myPage')">打开「我」</button>
+        <button class="ctrl-btn" onclick="openPage('settingsPage')">打开「设置」</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">对应后端接口</div>
+      <p>• 搜索/筛选：<code>GET /feed?source=&amp;pinned=&amp;q=</code><br>
+         • 帖子排序/点击：<code>GET /posts?sort=hot</code> · <code>POST /posts/:id/click</code><br>
+         • 发帖：<code>POST /posts</code> · <code>POST /posts/attachments</code><br>
+         • 我的：<code>GET /posts?mine=true</code><br>
+         • 设置：二课回灌开关、提醒、<code>filesDir/explore_maps</code></p>
+    </div>
+  </div>
+
+  <div class="phone" id="phone">
+    <div class="status-bar">
+      <span>09:16</span>
+      <span>5G · 100%</span>
+    </div>
+
+    <!-- 顶部栏：缩小设置在左，头像「我」在右 -->
+    <div class="top-header">
+      <div class="title-wrap">
+        <h2>探索校园</h2>
+        <span class="campus-pill">雅安校区</span>
+      </div>
+      <div class="header-actions">
+        <button class="gear-btn" title="探索与活动设置" onclick="openPage('settingsPage')">⚙️</button>
+        <button class="avatar-btn" title="我的探索" onclick="openPage('myPage')">姚</button>
+      </div>
+    </div>
+
+    <!-- 第二行：搜索输入栏 + 融合筛选按钮 + 筛选小框 -->
+    <div class="search-filter-row">
+      <div class="search-box">
+        <span style="font-size:13px;color:var(--sub);">🔍</span>
+        <input id="searchInput" placeholder="搜索帖子、通知、二课活动..." oninput="renderFeed()" />
+        <button class="clear-btn" onclick="clearSearch()">清空</button>
+      </div>
+      <button class="filter-trigger" id="filterTrigger" onclick="toggleFilterPopover()">
+        <span>筛选</span>
+        <span class="filter-badge" id="filterBadge">0</span>
+      </button>
+
+      <div class="filter-popover" id="filterPopover">
+        <div>
+          <div class="pop-section-title">内容来源</div>
+          <div class="pop-chips" id="sourceChips">
+            <button class="chip active" onclick="setSource('all', this)">全部</button>
+            <button class="chip" onclick="setSource('post', this)">帖子</button>
+            <button class="chip" onclick="setSource('announcement', this)">通知</button>
+            <button class="chip" onclick="setSource('secondclass_post', this)">二课</button>
+            <button class="chip" onclick="setSource('activity', this)">活动</button>
+          </div>
+        </div>
+        <div>
+          <div class="pop-section-title">排序方式</div>
+          <div class="pop-chips" id="sortChips">
+            <button class="sub-chip active" onclick="setSort('recommend', this)">智能推荐</button>
+            <button class="sub-chip" onclick="setSort('latest', this)">最新发布</button>
+            <button class="sub-chip" onclick="setSort('hot', this)">热度最高</button>
+            <button class="sub-chip" id="pinnedBtn" onclick="togglePinned()">仅看置顶</button>
+          </div>
+        </div>
+        <div>
+          <div class="pop-section-title">帖子板块</div>
+          <div class="pop-chips" id="boardChips">
+            <button class="sub-chip active" onclick="setBoard('all', this)">全部</button>
+            <button class="sub-chip" onclick="setBoard('campus', this)">校园动态</button>
+            <button class="sub-chip" onclick="setBoard('course_review', this)">课程评价</button>
+            <button class="sub-chip" onclick="setBoard('lost_found', this)">失物招领</button>
+            <button class="sub-chip" onclick="setBoard('market', this)">二手闲置</button>
+          </div>
+        </div>
+        <div class="pop-footer">
+          <button class="close-btn" onclick="resetFilters()">重置</button>
+          <button class="chip active" onclick="toggleFilterPopover(false)">完成</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 双列瀑布流 -->
+    <div class="scroll-area">
+      <div class="masonry" id="masonry">
+        <div class="col" id="col0"></div>
+        <div class="col" id="col1"></div>
+      </div>
+    </div>
+
+    <!-- 悬浮发帖按钮 -->
+    <button class="fab" onclick="openPage('composerPage')">＋ 发帖</button>
+
+    <!-- 底部悬浮导航 -->
+    <div class="bottom-nav">
+      <div class="nav-item"><span>⊞</span><span>全部</span></div>
+      <div class="nav-item"><span>📅</span><span>课表</span></div>
+      <div class="ai-orb"></div>
+      <div class="nav-item active"><span>🧭</span><span>探索</span></div>
+      <div class="nav-item"><span>👤</span><span>个人</span></div>
+    </div>
+
+    <!-- 1. 发帖页 -->
+    <div class="overlay-page" id="composerPage">
+      <div class="subpage-header">
+        <h3>发布新动态</h3>
+        <button class="close-btn" onclick="closeOverlays()">关闭</button>
+      </div>
+      <div class="subpage-body">
+        <div class="panel-card">
+          <div class="panel-title">选择板块</div>
+          <div class="chip-row" id="composerBoards">
+            <button class="chip active" onclick="setComposerBoard('campus', this)">校园动态</button>
+            <button class="chip" onclick="setComposerBoard('course_review', this)">课程评价</button>
+            <button class="chip" onclick="setComposerBoard('lost_found', this)">失物招领</button>
+            <button class="chip" onclick="setComposerBoard('market', this)">二手闲置</button>
+          </div>
+        </div>
+        <div class="panel-card" id="reviewExtra" style="display:none;">
+          <div class="panel-title">课程评价结构化信息（detail）</div>
+          <div class="form-field"><label>课程名称</label><input id="cCourse" placeholder="例如：大学体育 III" /></div>
+          <div class="form-field"><label>任课教师</label><input id="cTeacher" placeholder="例如：张老师" /></div>
+        </div>
+        <div class="panel-card">
+          <div class="form-field"><label>标题</label><input id="cTitle" placeholder="一句话概括你想分享的内容" /></div>
+          <div class="form-field"><label>正文</label><textarea id="cBody" placeholder="写下详情、时间地点或真实体验..."></textarea></div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-main">附件图片</div>
+              <div class="setting-desc" id="attachText">未选择图片（支持 POST /posts/attachments）</div>
+            </div>
+            <button class="close-btn" onclick="toggleMockAttach()">＋ 选图</button>
+          </div>
+          <button class="primary-btn" onclick="publishPost()">立即发布</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. 「我」个人探索中心 -->
+    <div class="overlay-page" id="myPage">
+      <div class="subpage-header">
+        <h3>我的探索</h3>
+        <button class="close-btn" onclick="closeOverlays()">关闭</button>
+      </div>
+      <div class="subpage-body">
+        <div class="panel-card">
+          <div class="stat-grid">
+            <div class="stat-box"><div class="stat-num" id="myPostCount">2</div><div class="stat-lbl">我的发帖</div></div>
+            <div class="stat-box"><div class="stat-num" id="myLikeCount">3</div><div class="stat-lbl">点赞/收藏</div></div>
+            <div class="stat-box"><div class="stat-num">4</div><div class="stat-lbl">二课关注</div></div>
+          </div>
+        </div>
+        <div class="chip-row">
+          <button class="chip active" onclick="setMyTab('mine', this)">我的发帖 (mine=true)</button>
+          <button class="chip" onclick="setMyTab('liked', this)">我的点赞与收藏</button>
+          <button class="chip" onclick="setMyTab('sc', this)">二课与活动足迹</button>
+        </div>
+        <div id="myList" style="display:flex; flex-direction:column; gap:10px;"></div>
+      </div>
+    </div>
+
+    <!-- 3. 「设置」活动与探索专属设置页 -->
+    <div class="overlay-page" id="settingsPage">
+      <div class="subpage-header">
+        <h3>探索与活动设置</h3>
+        <button class="close-btn" onclick="closeOverlays()">关闭</button>
+      </div>
+      <div class="subpage-body">
+        <div class="panel-card">
+          <div class="panel-title">内容流展示偏好</div>
+          <div class="setting-row">
+            <div><div class="setting-main">显示校园帖子</div><div class="setting-desc">包含校园动态、课程评价、失物招领</div></div>
+            <div class="switch on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-main">显示校内通知公告</div><div class="setting-desc">置顶公告优先展示在内容流顶部</div></div>
+            <div class="switch on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-main">显示第二课堂与校园活动</div><div class="setting-desc">将报名中二课活动融入瀑布流</div></div>
+            <div class="switch on" onclick="this.classList.toggle('on')"></div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-title">活动同步与报名提醒</div>
+          <div class="setting-row">
+            <div><div class="setting-main">按服务端配方自动回灌二课</div><div class="setting-desc">首屏过期时后台静默同步 i川农活动列表</div></div>
+            <div class="switch on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-main">活动报名截止前提醒</div><div class="setting-desc">报名截止前 30 分钟推送本地通知</div></div>
+            <div class="switch on" onclick="this.classList.toggle('on')"></div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-title">校园地图底图与雷达动效</div>
+          <div class="setting-row">
+            <div><div class="setting-main">进入探索页播放雷达扫描动效</div><div class="setting-desc">关闭后直接进入瀑布流卡片</div></div>
+            <div class="switch on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-main">已缓存底图：map_model-yaan.jpeg</div><div class="setting-desc">持久化保存在 filesDir/explore_maps/</div></div>
+            <button class="close-btn" onclick="showToast('已清除本地底图缓存，下次进入将重新拉取')">清除缓存</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. 详情弹窗 -->
+    <div class="overlay-page" id="detailPage">
+      <div class="subpage-header">
+        <h3 id="dHeader">内容详情</h3>
+        <button class="close-btn" onclick="closeOverlays()">关闭</button>
+      </div>
+      <div class="subpage-body">
+        <div class="panel-card">
+          <div class="badge-row"><span class="badge" id="dBadge"></span><span id="dDate" style="font-size:12px;color:var(--sub);"></span></div>
+          <h2 id="dTitle" style="font-size:17px;line-height:1.4;"></h2>
+          <p id="dBody" style="font-size:13.5px;line-height:1.65;color:var(--sub);"></p>
+          <div style="display:flex;gap:8px;padding-top:6px;">
+            <button class="chip" id="dLikeBtn" onclick="toggleDetailLike()">👍 点赞</button>
+            <button class="chip" id="dFavBtn" onclick="toggleDetailFav()">⭐ 收藏</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+
+<script>
+  const items = [
+    { id: 1, source: 'announcement', board: 'notice', pinned: true, title: '关于2026-2027学年选课系统开放时间的通知', body: '各位同学请注意，本轮选课将于本周五 09:00 正式开启，请提前核对培养方案并避开高峰期操作。', meta: '官方通知', date: '2026-12-10', likes: 48, clicks: 312, cover: true, mine: false, liked: true },
+    { id: 2, source: 'post', board: 'course_review', pinned: false, title: '课程评价：大学体育 III（羽毛球）', body: '老师节奏很友好，平时考勤占比较高，期末考核双打配合，推荐给想锻炼的同学！', meta: '#course_review', date: '2026-12-09', likes: 35, clicks: 198, cover: true, mine: true, liked: true },
+    { id: 3, source: 'secondclass_post', board: 'secondclass', pinned: false, title: '「绿色川农」校园植物科普志愿讲解招募', body: '本周六上午雅安校区十教前集合，预计发放 0.5 劳动/德育学时，名额 40 人。', meta: '报名中 · 0.5学时', date: '2026-12-10', likes: 62, clicks: 410, cover: true, mine: false, liked: false },
+    { id: 4, source: 'post', board: 'campus', pinned: false, title: '图书馆四楼自习区插座维修已完成', body: '刚刚去四楼靠窗一排测试过，全部插孔已恢复供电，晚上准备冲高数！', meta: '#校园动态', date: '2026-12-10', likes: 19, clicks: 120, cover: false, mine: false, liked: true },
+    { id: 5, source: 'activity', board: 'activity', pinned: false, title: '冬日草坪音乐节摊位征集', body: '欢迎社团、个人乐队或文创摊主报名参与，本周日 18:30 在田径场举行。', meta: '农屿活动', date: '2026-12-08', likes: 41, clicks: 256, cover: false, mine: false, liked: false },
+    { id: 6, source: 'post', board: 'lost_found', pinned: false, title: '一教 A204 捡到一把黑色折叠伞', body: '已放在一教一楼门卫室，失主记得去认领～', meta: '#失物招领', date: '2026-12-07', likes: 12, clicks: 89, cover: false, mine: true, liked: false },
+  ];
+
+  let curSource = 'all';
+  let curSort = 'recommend';
+  let onlyPinned = false;
+  let boardFilter = 'all';
+  const boardCycle = ['all', 'campus', 'course_review', 'lost_found', 'market'];
+  const boardLabels = { all: '全部', campus: '校园动态', course_review: '课程评价', lost_found: '失物招领', market: '二手闲置' };
+  let composerBoard = 'campus';
+  let hasMockAttach = false;
+  let myTab = 'mine';
+  let activeDetailId = null;
+
+  function renderFeed() {
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
+    let list = items.filter(it => {
+      if (curSource !== 'all' && it.source !== curSource) return false;
+      if (onlyPinned && !it.pinned) return false;
+      if (boardFilter !== 'all' && it.board !== boardFilter) return false;
+      if (q && !(it.title.toLowerCase().includes(q) || it.body.toLowerCase().includes(q))) return false;
+      return true;
+    });
+    if (curSort === 'hot') list = [...list].sort((a, b) => (b.likes + b.clicks * 0.1) - (a.likes + a.clicks * 0.1));
+    if (curSort === 'latest') list = [...list].sort((a, b) => b.date.localeCompare(a.date));
+
+    const c0 = document.getElementById('col0');
+    const c1 = document.getElementById('col1');
+    c0.innerHTML = ''; c1.innerHTML = '';
+    list.forEach((it, idx) => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.onclick = () => openDetail(it.id);
+      const bandCls = it.source === 'announcement' ? 'notice' : (it.source === 'secondclass_post' ? 'secondclass' : '');
+      const badgeCls = it.source === 'announcement' ? 'notice' : (it.source === 'post' ? 'post' : '');
+      const badgeLabel = it.source === 'announcement' ? '校园通知' : (it.source === 'secondclass_post' ? '第二课堂' : (it.source === 'activity' ? '校园活动' : '校园动态'));
+      card.innerHTML = `
+        ${it.cover ? `<div class="cover-band ${bandCls}">${badgeLabel}</div>` : ''}
+        <div class="card-body">
+          <div class="badge-row">
+            <span class="badge ${badgeCls}">${badgeLabel}</span>
+            ${it.pinned ? `<span class="pin-tag">置顶</span>` : ''}
+          </div>
+          <div class="card-title">${it.title}</div>
+          <div class="card-summary">${it.body}</div>
+          <div class="card-meta"><span>${it.meta}</span><span>👍 ${it.likes} · 👁 ${it.clicks}</span></div>
+        </div>
+      `;
+      (idx % 2 === 0 ? c0 : c1).appendChild(card);
+    });
+  }
+
+  function setSource(src, el) {
+    curSource = src;
+    document.querySelectorAll('#sourceChips .chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    updateFilterBadge();
+    renderFeed();
+  }
+  function setSort(sort, el) {
+    curSort = sort;
+    document.querySelectorAll('#sortChips .sub-chip').forEach((c, i) => { if (i < 3) c.classList.remove('active'); });
+    el.classList.add('active');
+    updateFilterBadge();
+    renderFeed();
+  }
+  function togglePinned() {
+    onlyPinned = !onlyPinned;
+    document.getElementById('pinnedBtn').classList.toggle('active', onlyPinned);
+    updateFilterBadge();
+    renderFeed();
+  }
+  function setBoard(b, el) {
+    boardFilter = b;
+    document.querySelectorAll('#boardChips .sub-chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    updateFilterBadge();
+    renderFeed();
+  }
+  function resetFilters() {
+    curSource = 'all';
+    curSort = 'recommend';
+    onlyPinned = false;
+    boardFilter = 'all';
+    document.querySelectorAll('#sourceChips .chip').forEach((c, i) => c.classList.toggle('active', i === 0));
+    document.querySelectorAll('#sortChips .sub-chip').forEach((c, i) => c.classList.toggle('active', i === 0));
+    document.querySelectorAll('#boardChips .sub-chip').forEach((c, i) => c.classList.toggle('active', i === 0));
+    updateFilterBadge();
+    renderFeed();
+  }
+  function updateFilterBadge() {
+    let count = 0;
+    if (curSource !== 'all') count++;
+    if (curSort !== 'recommend') count++;
+    if (onlyPinned) count++;
+    if (boardFilter !== 'all') count++;
+    const btn = document.getElementById('filterTrigger');
+    const badge = document.getElementById('filterBadge');
+    badge.textContent = count;
+    btn.classList.toggle('active', count > 0);
+  }
+  function toggleFilterPopover(forceState) {
+    const pop = document.getElementById('filterPopover');
+    const open = typeof forceState === 'boolean' ? forceState : !pop.classList.contains('open');
+    pop.classList.toggle('open', open);
+  }
+  function clearSearch() {
+    document.getElementById('searchInput').value = '';
+    renderFeed();
+  }
+
+  function openPage(id) {
+    closeOverlays();
+    document.getElementById(id).classList.add('open');
+    if (id === 'myPage') renderMyPage();
+  }
+  function closeOverlays() {
+    document.querySelectorAll('.overlay-page').forEach(p => p.classList.remove('open'));
+  }
+
+  function setComposerBoard(b, el) {
+    composerBoard = b;
+    document.querySelectorAll('#composerBoards .chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    document.getElementById('reviewExtra').style.display = b === 'course_review' ? 'flex' : 'none';
+  }
+  function toggleMockAttach() {
+    hasMockAttach = !hasMockAttach;
+    document.getElementById('attachText').textContent = hasMockAttach ? '已选择 1 张实拍图 (preview.jpg)' : '未选择图片（支持 POST /posts/attachments）';
+  }
+  function publishPost() {
+    const title = document.getElementById('cTitle').value.trim();
+    const body = document.getElementById('cBody').value.trim();
+    if (!title || !body) { showToast('请填写标题和正文'); return; }
+    items.unshift({
+      id: Date.now(), source: 'post', board: composerBoard, pinned: false,
+      title, body, meta: '#' + boardLabels[composerBoard], date: '2026-12-11',
+      likes: 0, clicks: 1, cover: hasMockAttach, mine: true, liked: false,
+    });
+    document.getElementById('cTitle').value = '';
+    document.getElementById('cBody').value = '';
+    hasMockAttach = false;
+    closeOverlays();
+    renderFeed();
+    showToast('发布成功，已加入探索流');
+  }
+
+  function setMyTab(t, el) {
+    myTab = t;
+    el.parentElement.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    renderMyPage();
+  }
+  function renderMyPage() {
+    document.getElementById('myPostCount').textContent = items.filter(i => i.mine).length;
+    document.getElementById('myLikeCount').textContent = items.filter(i => i.liked).length;
+    const list = items.filter(i => myTab === 'mine' ? i.mine : (myTab === 'liked' ? i.liked : i.source === 'secondclass_post' || i.source === 'activity'));
+    const wrap = document.getElementById('myList');
+    wrap.innerHTML = list.map(i => `
+      <div class="panel-card" onclick="openDetail(${i.id})" style="cursor:pointer;">
+        <div class="badge-row"><span class="badge">${i.meta}</span><span style="font-size:11px;color:var(--sub);">${i.date}</span></div>
+        <div class="card-title">${i.title}</div>
+        <div class="card-summary">${i.body}</div>
+      </div>
+    `).join('') || '<div class="panel-card">暂无记录</div>';
+  }
+
+  function openDetail(id) {
+    const it = items.find(x => x.id === id);
+    if (!it) return;
+    it.clicks++;
+    activeDetailId = id;
+    document.getElementById('dBadge').textContent = it.meta;
+    document.getElementById('dDate').textContent = it.date;
+    document.getElementById('dTitle').textContent = it.title;
+    document.getElementById('dBody').textContent = it.body;
+    document.getElementById('dLikeBtn').classList.toggle('active', it.liked);
+    document.getElementById('detailPage').classList.add('open');
+    renderFeed();
+  }
+  function toggleDetailLike() {
+    const it = items.find(x => x.id === activeDetailId);
+    if (!it) return;
+    it.liked = !it.liked;
+    it.likes += it.liked ? 1 : -1;
+    document.getElementById('dLikeBtn').classList.toggle('active', it.liked);
+    renderFeed();
+  }
+  function toggleDetailFav() { showToast('已更新收藏状态'); }
+
+  function toggleNight() { document.getElementById('phone').classList.toggle('night'); }
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  renderFeed();
+</script>
+</body>
+</html>

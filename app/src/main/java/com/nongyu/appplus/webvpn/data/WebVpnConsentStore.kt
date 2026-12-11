@@ -23,14 +23,27 @@ object WebVpnConsentStore {
     @Volatile
     private var consent: WebVpnConsent = WebVpnConsent.UNDECIDED
 
-    fun read(): WebVpnConsent = consent
+    @Volatile
+    private var disabledBySettings: Boolean = false
+
+    fun read(): WebVpnConsent =
+        if (disabledBySettings) WebVpnConsent.DECLINED else consent
 
     fun set(value: WebVpnConsent) {
         consent = value
     }
 
+    /** 同步设置页「完全禁止 WebVPN」开关；开启时等效于 DECLINED，关闭时解除禁用。 */
+    fun setDisabledBySettings(disabled: Boolean) {
+        disabledBySettings = disabled
+        if (!disabled && consent == WebVpnConsent.DECLINED) {
+            consent = WebVpnConsent.UNDECIDED
+        }
+    }
+
     /** 仅供测试：把状态复位。 */
     internal fun reset() {
         consent = WebVpnConsent.UNDECIDED
+        disabledBySettings = false
     }
 }

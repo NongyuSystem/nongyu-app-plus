@@ -6,6 +6,7 @@ import com.nongyu.appplus.net.model.PostDetailDto
 import com.nongyu.appplus.net.model.PostEnvelopeDto
 import com.nongyu.appplus.net.model.PostListDto
 import com.nongyu.appplus.net.model.PostReplyEnvelopeDto
+import com.nongyu.appplus.net.model.PostTypeRulesResponseDto
 import com.nongyu.appplus.net.model.ReviewListDto
 import com.nongyu.appplus.net.model.StatusOkDto
 import com.nongyu.appplus.net.model.UpdatePostRequest
@@ -60,6 +61,10 @@ interface PostApi {
         @Query("limit") limit: Int? = null,
         @Query("mine") mine: Boolean? = null,
     ): Response<PostListDto>
+
+    /** `GET /posts/type-rules` —— 获取全部已启用发帖类型与字段规则（含中文映射）。需 Bearer。 */
+    @GET("posts/type-rules")
+    suspend fun typeRules(): Response<PostTypeRulesResponseDto>
 
     /** GET /posts/:id —— 详情，需 Bearer。回复在 replies，不在 data 里。 */
     @GET("posts/{id}")

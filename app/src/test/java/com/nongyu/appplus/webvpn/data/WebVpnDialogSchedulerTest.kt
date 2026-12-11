@@ -109,4 +109,25 @@ class WebVpnDialogSchedulerTest {
         assertNull(WebVpnErrorDispatcher.dispatch(ApiErrorCode.CACHE_UNAVAILABLE, 503))
         assertNull(WebVpnDialogScheduler.currentRequest.value)
     }
+
+    @Test
+    fun `设置禁用 WebVPN 时拦截自动调度_关闭禁用后恢复可弹`() {
+        WebVpnConsentStore.setDisabledBySettings(true)
+        assertEquals(WebVpnConsent.DECLINED, WebVpnConsentStore.read())
+        assertEquals(
+            WebVpnGateDecision.SKIP_DECLINED,
+            WebVpnDialogScheduler.request(WebVpnTrigger.SIGNED_IN),
+        )
+        assertEquals(
+            WebVpnGateDecision.SKIP_DECLINED,
+            WebVpnDialogScheduler.request(WebVpnTrigger.TICKET_MISSING),
+        )
+
+        WebVpnConsentStore.setDisabledBySettings(false)
+        assertEquals(WebVpnConsent.UNDECIDED, WebVpnConsentStore.read())
+        assertEquals(
+            WebVpnGateDecision.SHOW,
+            WebVpnDialogScheduler.request(WebVpnTrigger.TICKET_MISSING),
+        )
+    }
 }

@@ -215,16 +215,38 @@ fun rememberCourseDetailState(
     val attendanceByDate = remember(courseId) {
         mutableStateOf<Map<String, Boolean>>(emptyMap())
     }
-    LaunchedEffect(courseId) {
-        attendanceByDate.value = if (courseId != null) {
-            store.attendanceAll(courseId)
+    val context = LocalContext.current
+    val termStart by TermStartHolder.termStart
+    LaunchedEffect(courseId, termStart) {
+        attendanceByDate.value = if (courseId != null && detailCourse != null) {
+            val stored = store.attendanceAll(courseId)
+            val autoPast = com.nongyu.appplus.settings.data.SettingsStore(context.applicationContext)
+                .read().autoCompletePastAttendance
+            if (!autoPast) {
+                stored
+            } else {
+                val today = LocalDate.now()
+                val nowTime = java.time.LocalTime.now()
+                val merged = stored.toMutableMap()
+                AttendanceStats.sessionDates(detailCourse, termStart).forEach { date ->
+                    val iso = date.toString()
+                    if (iso !in merged) {
+                        val ended = date.isBefore(today) ||
+                            (date.isEqual(today) && com.nongyu.appplus.timetable.logic.isPeriodEnded(
+                                detailCourse.endPeriod,
+                                nowTime,
+                            ))
+                        if (ended) merged[iso] = true
+                    }
+                }
+                merged
+            }
         } else {
             emptyMap()
         }
     }
     // 学期统计：总课次 / 已上课次 / 剩余（可请假）次数
     // termStart 进 remember key：改开学日期后统计立即重算
-    val termStart by TermStartHolder.termStart
     val attendanceStats: AttendanceStats.Stats? =
         remember(courseId, attendanceByDate.value, termStart) {
             if (detailCourse == null) {
@@ -241,7 +263,6 @@ fun rememberCourseDetailState(
     // 评价：从后端按「老师 + 课程」查询（真实数据，不再是 mock）。
     val comments = remember(courseId) { mutableStateOf<List<ReviewLine>>(emptyList()) }
     val hasMoreReviews = remember(courseId) { mutableStateOf(false) }
-    val context = LocalContext.current
     val reviewRepo = remember { CourseReviewRepository(context) }
     // 课程上下文：从当前详情卡拿老师与课程名
     LaunchedEffect(detailCourse?.id) {

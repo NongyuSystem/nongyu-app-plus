@@ -86,6 +86,16 @@ fun rememberSettingsPanelState(): SettingsPanelState {
 
     LaunchedEffect(state.open) {
         if (state.open) {
+            // 若用户在 WebVPN 弹窗修改了「不再弹出」或「记住账号密码」，打开设置时同步持久化状态
+            val latest = store.read()
+            if (state.snapshot.disableWebVpn != latest.disableWebVpn ||
+                state.snapshot.saveWebVpnCredentials != latest.saveWebVpnCredentials
+            ) {
+                state.updateSnapshot {
+                    val syncedDisable = SettingsLinkage.setDisableWebVpn(this, latest.disableWebVpn)
+                    SettingsLinkage.setSaveWebVpnCredentials(syncedDisable, latest.saveWebVpnCredentials)
+                }
+            }
             state.progress.animateTo(1f, settingsTween())
         } else {
             state.progress.animateTo(0f, settingsTween())
@@ -95,6 +105,7 @@ fun rememberSettingsPanelState(): SettingsPanelState {
     val currentSnapshot = state.snapshot
     LaunchedEffect(currentSnapshot) {
         store.write(currentSnapshot)
+        com.nongyu.appplus.webvpn.data.WebVpnConsentStore.setDisabledBySettings(currentSnapshot.disableWebVpn)
         CourseReminderScheduler.reschedule(context, currentSnapshot)
         // 开学日期写进课表层 SSOT，供周次/日历/考勤全链路消费
         TermStartHolder.initialize(
@@ -104,6 +115,14 @@ fun rememberSettingsPanelState(): SettingsPanelState {
                 LocalDate.ofEpochDay(currentSnapshot.termStartEpochDay)
             },
         )
+    }
+
+    LaunchedEffect(currentSnapshot.termStartEpochDay) {
+        if (currentSnapshot.syncToSystemCalendar) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.nongyu.appplus.settings.data.SystemCalendarSync.syncIfEnabled(context)
+            }
+        }
     }
 
     return state

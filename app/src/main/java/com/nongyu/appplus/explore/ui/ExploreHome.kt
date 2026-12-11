@@ -1,21 +1,24 @@
 package com.nongyu.appplus.explore.ui
 
+import android.graphics.BitmapFactory
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,8 +29,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,20 +41,37 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -56,7 +79,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.nongyu.appplus.design.NongyuTheme
+import com.nongyu.appplus.design.showTextToast
 import com.nongyu.appplus.explore.data.ExploreMapLoader
 import com.nongyu.appplus.explore.data.ExploreRepository
 import com.nongyu.appplus.explore.data.LoadedCampusMap
@@ -66,8 +92,18 @@ import com.nongyu.appplus.explore.logic.WaterfallPlacement
 import com.nongyu.appplus.explore.model.ExploreCardItem
 import com.nongyu.appplus.explore.model.ExploreCategory
 import com.nongyu.appplus.explore.model.ExploreFeedSnapshot
+import com.nongyu.appplus.explore.model.ExploreQueryState
+import com.nongyu.appplus.explore.model.ExploreSortMode
+import com.nongyu.appplus.net.NetHolder
+import com.nongyu.appplus.profile.data.CampusLocationProvider
+import com.nongyu.appplus.profile.logic.CampusLocatorLogic
+import com.nongyu.appplus.profile.model.CampusId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 private enum class ExplorePhase {
@@ -101,7 +137,15 @@ fun ExploreHome(
     var snapshot by remember { mutableStateOf(ExploreFeedSnapshot(isLoading = true)) }
     var loadedCampusMap by remember { mutableStateOf<LoadedCampusMap?>(null) }
     var campusMapBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
-    var selectedCategory by remember { mutableStateOf(ExploreCategory.ALL) }
+    var campusLabel by remember { mutableStateOf(CampusId.YAAN.label) }
+    var userAvatarBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var userInitial by remember { mutableStateOf("我") }
+
+    var queryState by remember { mutableStateOf(ExploreQueryState()) }
+    var searchInputText by remember { mutableStateOf("") }
+    var showFilterPopover by remember { mutableStateOf(false) }
+    var showComposerSheet by remember { mutableStateOf(false) }
+
     var phase by remember { mutableStateOf(ExplorePhase.MAP_FADE_IN) }
     var reloadNonce by remember { mutableIntStateOf(0) }
 
@@ -111,15 +155,85 @@ fun ExploreHome(
     val radarWave1 = remember { Animatable(0f) }
     val radarWave2 = remember { Animatable(0f) }
     val radarWave3 = remember { Animatable(0f) }
+    val feedScrollState = rememberScrollState()
 
-    // 0. 进入探索页即启动后台异步拉取（此时不显示卡片）
-    LaunchedEffect(reloadNonce) {
-        snapshot = ExploreFeedSnapshot(isLoading = true)
-        snapshot = ExploreRepository.load(context)
+    // 搜索防抖：停顿 280ms 后更新查询条件拉取 GET /feed
+    LaunchedEffect(searchInputText) {
+        delay(280)
+        if (queryState.searchQuery != searchInputText) {
+            queryState = queryState.copy(searchQuery = searchInputText)
+        }
     }
 
-    // 0b. 优先读取本地持久化底图，本地不存在时才向服务器 publish 请求并长期保存
+    // 0. 后台拉取 GET /feed 首屏（进入时与筛选/搜索变更时刷新，不打断雷达）
+    LaunchedEffect(reloadNonce, queryState) {
+        snapshot = snapshot.copy(isLoading = true, isLoadingMore = false, errorMessage = null)
+        snapshot = ExploreRepository.load(context, queryState)
+        feedScrollState.scrollTo(0)
+    }
+
+    // 0c. 滑动到底部自动按 next 游标续拉下一页（用 snapshotFlow 避免 isLoadingMore 变更取消自身协程）
+    val loadThresholdPx = with(density) { 240.dp.toPx() }.roundToInt()
+    LaunchedEffect(reloadNonce, queryState) {
+        snapshotFlow {
+            Triple(
+                feedScrollState.value,
+                feedScrollState.maxValue,
+                phase == ExplorePhase.CARDS_MORPH,
+            )
+        }.collect { (scrollVal, maxVal, morphed) ->
+            val next = snapshot.nextCursor
+            if (morphed &&
+                snapshot.hasMore &&
+                !snapshot.isLoading &&
+                !snapshot.isLoadingMore &&
+                next != null &&
+                maxVal > 0 &&
+                scrollVal >= maxVal - loadThresholdPx
+            ) {
+                snapshot = snapshot.copy(isLoadingMore = true)
+                val page = ExploreRepository.load(context, queryState, cursor = next)
+                if (page.errorMessage == null) {
+                    val existingIds = snapshot.items.asSequence().map { it.id }.toHashSet()
+                    val appended = page.items.filterNot { existingIds.contains(it.id) }
+                    snapshot = snapshot.copy(
+                        items = snapshot.items + appended,
+                        nextCursor = page.nextCursor,
+                        hasMore = page.hasMore && appended.isNotEmpty(),
+                        isLoadingMore = false,
+                    )
+                } else {
+                    snapshot = snapshot.copy(isLoadingMore = false)
+                }
+            }
+        }
+    }
+
+    // 0b. 异步加载对应校区的 publish 底图 + 用户头像/校区标签
     LaunchedEffect(reloadNonce) {
+        withContext(Dispatchers.IO) {
+            val detected = CampusLocationProvider.detectCampus(context)
+            campusLabel = CampusLocatorLogic.weatherQueryCampus(detected).label
+            val cachedProfile = NetHolder.profileStore(context).read()
+            val name = cachedProfile?.name?.trim().orEmpty()
+                .ifEmpty { cachedProfile?.nickname?.trim().orEmpty() }
+            if (name.isNotEmpty()) {
+                userInitial = name.take(1)
+            }
+            val avatarUrl = cachedProfile?.avatarUrl?.trim().orEmpty()
+            if (avatarUrl.isNotEmpty() && userAvatarBitmap == null) {
+                runCatching {
+                    val req = Request.Builder().url(avatarUrl).build()
+                    NetHolder.sharedOkHttpClient(context).newCall(req).execute().use { resp ->
+                        if (resp.isSuccessful) {
+                            resp.body?.byteStream()?.let { stream ->
+                                BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                            }
+                        } else null
+                    }
+                }.getOrNull()?.let { bmp -> userAvatarBitmap = bmp }
+            }
+        }
         if (loadedCampusMap == null) {
             ExploreMapLoader.loadOrFetch(context)?.let { loaded ->
                 loadedCampusMap = loaded
@@ -171,9 +285,7 @@ fun ExploreHome(
         phase = ExplorePhase.CARDS_MORPH
     }
 
-    val filteredItems = remember(snapshot.items, selectedCategory) {
-        ExploreWaterfallLogic.filterByCategory(snapshot.items, selectedCategory)
-    }
+    val filteredItems = snapshot.items
 
     BoxWithConstraints(
         modifier = modifier
@@ -185,7 +297,11 @@ fun ExploreHome(
         val hPadPx = with(density) { 14.dp.toPx() }
         val colGapPx = with(density) { 12.dp.toPx() }
         val rowGapPx = with(density) { 12.dp.toPx() }
-        val topOffsetPx = with(density) { 118.dp.toPx() }
+        val topOffsetPx = with(density) { 12.dp.toPx() }
+        var headerHeightPx by remember { mutableIntStateOf(with(density) { 124.dp.toPx() }.roundToInt()) }
+        val middleTopPx = headerHeightPx.toFloat()
+        val middleTopDp = with(density) { headerHeightPx.toDp() }
+        val middleBottomDp = 92.dp
         val colWidthDp = ((maxWidth - 28.dp - 12.dp) / 2f).coerceAtLeast(100.dp)
 
         var placements by remember { mutableStateOf<List<WaterfallPlacement>>(emptyList()) }
@@ -346,17 +462,47 @@ fun ExploreHome(
             }
         }
 
-        val maxContentHeightDp: Dp = remember(placements, maxHeight) {
+        val maxContentHeightDp: Dp = remember(placements, maxHeight, middleTopDp) {
             val maxBottomPx = placements.maxOfOrNull { it.yPx + it.heightPx } ?: 0f
-            val hDp = with(density) { maxBottomPx.toDp() } + 124.dp
-            if (hDp > maxHeight) hDp else maxHeight
+            val minViewportDp = (maxHeight - middleTopDp - middleBottomDp).coerceAtLeast(160.dp)
+            val hDp = with(density) { maxBottomPx.toDp() } + 52.dp
+            if (hDp > minViewportDp) hDp else minViewportDp
         }
 
         if (showDotsOrCards) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
+                    .then(
+                        if (isCardMorphed) {
+                            Modifier
+                                .padding(top = middleTopDp, bottom = middleBottomDp)
+                                .clipToBounds()
+                                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                .drawWithContent {
+                                    drawContent()
+                                    val h = size.height
+                                    if (h > 0f) {
+                                        val topFade = 24.dp.toPx().coerceAtMost(h * 0.25f)
+                                        val bottomFade = 28.dp.toPx().coerceAtMost(h * 0.25f)
+                                        val topStop = (topFade / h).coerceIn(0.01f, 0.45f)
+                                        val bottomStop = (1f - bottomFade / h).coerceIn(0.55f, 0.99f)
+                                        drawRect(
+                                            brush = Brush.verticalGradient(
+                                                0f to Color.Transparent,
+                                                topStop to Color.Black,
+                                                bottomStop to Color.Black,
+                                                1f to Color.Transparent,
+                                            ),
+                                            blendMode = BlendMode.DstIn,
+                                        )
+                                    }
+                                }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .verticalScroll(feedScrollState),
             ) {
                 Box(
                     modifier = Modifier
@@ -366,9 +512,11 @@ fun ExploreHome(
                     if (placements.isNotEmpty()) {
                         placements.forEachIndexed { idx, place ->
                             val mapPt = cardMapPoints.getOrNull(idx % cardMapPoints.size.coerceAtLeast(1))
-                                ?: (place.centerXPx to place.centerYPx)
+                                ?: (place.centerXPx to (place.centerYPx + middleTopPx))
+                            val targetScreenCenterY = place.centerYPx + middleTopPx
                             val dotCenterX = mapPt.first + (place.centerXPx - mapPt.first) * zoomProgress
-                            val dotCenterY = mapPt.second + (place.centerYPx - mapPt.second) * zoomProgress
+                            val dotCenterYScreen = mapPt.second + (targetScreenCenterY - mapPt.second) * zoomProgress
+                            val dotCenterY = if (isCardMorphed) dotCenterYScreen - middleTopPx else dotCenterYScreen
                             MorphingExploreCard(
                                 placement = place,
                                 dotCenterXPx = dotCenterX,
@@ -382,6 +530,19 @@ fun ExploreHome(
                                 subColor = subColor,
                                 accent = accent,
                             )
+                        }
+                        if (isCardMorphed && (snapshot.isLoadingMore || !snapshot.hasMore)) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 14.dp),
+                            ) {
+                                Text(
+                                    text = if (snapshot.isLoadingMore) "正在加载更多..." else "已经到底啦",
+                                    color = subColor.copy(alpha = 0.72f),
+                                    fontSize = (11.5f * uiScale).sp,
+                                )
+                            }
                         }
                     } else if (!snapshot.isLoading && isCardMorphed) {
                         // 真实空态 / 错误态（不造假数据）
@@ -433,81 +594,463 @@ fun ExploreHome(
             }
         }
 
-        // 顶部探索标题与分类筛选栏（卡片成型后显现）
+        // 顶部两行导航（第一行：标题+校区 | 缩小设置+用户头像；第二行：搜索输入栏+筛选小框按钮）
         val headerAlpha by animateFloatAsState(
             targetValue = if (isCardMorphed) 1f else 0f,
             animationSpec = tween(380),
             label = "exploreHeaderAlpha",
         )
         if (headerAlpha > 0.01f) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .alpha(headerAlpha)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                (if (isNight) Color(0xFF101914) else Color(0xFFF4F7F5)).copy(alpha = 0.96f),
-                                (if (isNight) Color(0xFF101914) else Color(0xFFF4F7F5)).copy(alpha = 0f),
-                            ),
-                        ),
-                    )
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "探索校园",
-                        color = titleColor,
-                        fontSize = (20f * uiScale).sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "重扫",
-                        color = accent,
-                        fontSize = (12.5f * uiScale).sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(accent.copy(alpha = 0.12f))
-                            .clickable { reloadNonce++ }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
-
-                Row(
+            val inputBg = if (isNight) Color(0xFF212B25) else Color(0xFFEAF0EC)
+            Box(modifier = Modifier.fillMaxSize()) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .alpha(headerAlpha)
+                        .onSizeChanged { size ->
+                            if (size.height > 0 && size.height != headerHeightPx) {
+                                headerHeightPx = size.height
+                            }
+                        }
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    // 第一行：探索校园 + 校区胶囊 | 缩小设置图标 + 用户头像「我」
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "探索校园",
+                                color = titleColor,
+                                fontSize = (20f * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(accent.copy(alpha = 0.12f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            ) {
+                                Text(
+                                    text = campusLabel,
+                                    color = accent,
+                                    fontSize = (11f * uiScale).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            // 缩小后的「设置」图标按钮（放在头像左侧）
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(cardBg)
+                                    .border(1.dp, cardBorder, CircleShape)
+                                    .clickable { showTextToast(context, "探索与活动设置页（下一步接入）") },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                SettingsGlyph(tint = subColor, modifier = Modifier.size(14.dp))
+                            }
+
+                            // 头像「我」入口（放在最右侧）
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(accent)
+                                    .border(1.5.dp, accent, CircleShape)
+                                    .clickable { showTextToast(context, "我的探索中心（下一步接入）") },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val avatarBmp = userAvatarBitmap
+                                if (avatarBmp != null) {
+                                    Image(
+                                        bitmap = avatarBmp,
+                                        contentDescription = "我的探索",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Text(
+                                        text = userInitial,
+                                        color = Color.White,
+                                        fontSize = (13f * uiScale).sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 第二行：常驻搜索输入栏 + 融合筛选按钮
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(inputBg)
+                                .border(1.dp, cardBorder, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            SearchGlyph(tint = subColor, modifier = Modifier.size(15.dp))
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (searchInputText.isEmpty()) {
+                                    Text(
+                                        text = "搜索帖子、通知、二课活动...",
+                                        color = subColor.copy(alpha = 0.72f),
+                                        fontSize = (12.5f * uiScale).sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchInputText,
+                                    onValueChange = { searchInputText = it },
+                                    singleLine = true,
+                                    cursorBrush = SolidColor(accent),
+                                    textStyle = TextStyle(
+                                        color = titleColor,
+                                        fontSize = (12.5f * uiScale).sp,
+                                    ),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            if (searchInputText.isNotEmpty()) {
+                                CloseGlyph(
+                                    tint = subColor,
+                                    modifier = Modifier
+                                        .size(15.dp)
+                                        .clickable { searchInputText = "" },
+                                )
+                            }
+                        }
+
+                        val activeFilters = queryState.activeFilterCount
+                        val filterActive = activeFilters > 0 || showFilterPopover
+                        Row(
+                            modifier = Modifier
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (filterActive) accent else cardBg)
+                                .border(
+                                    1.dp,
+                                    if (filterActive) accent else cardBorder,
+                                    RoundedCornerShape(14.dp),
+                                )
+                                .clickable { showFilterPopover = !showFilterPopover }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            FilterGlyph(
+                                tint = if (filterActive) Color.White else titleColor,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = if (activeFilters > 0) "筛选 $activeFilters" else "筛选",
+                                color = if (filterActive) Color.White else titleColor,
+                                fontSize = (12.5f * uiScale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+
+                // 筛选小型弹窗（不影响主布局，点击外层或任意处自动消失）
+                if (showFilterPopover) {
+                    Popup(
+                        alignment = Alignment.TopEnd,
+                        offset = IntOffset(
+                            x = with(density) { (-16).dp.roundToPx() },
+                            y = headerHeightPx,
+                        ),
+                        onDismissRequest = { showFilterPopover = false },
+                        properties = PopupProperties(focusable = true),
+                    ) {
+                        ExploreFilterPopover(
+                            queryState = queryState,
+                            uiScale = uiScale,
+                            cardBg = cardBg,
+                            cardBorder = cardBorder,
+                            titleColor = titleColor,
+                            subColor = subColor,
+                            accent = accent,
+                            onSelectCategory = { cat -> queryState = queryState.copy(category = cat) },
+                            onSelectSort = { sort -> queryState = queryState.copy(sort = sort) },
+                            onTogglePinned = { queryState = queryState.copy(onlyPinned = !queryState.onlyPinned) },
+                            onReset = {
+                                queryState = ExploreQueryState(searchQuery = searchInputText)
+                            },
+                            onDone = { showFilterPopover = false },
+                        )
+                    }
+                }
+
+                // 右下角圆形悬浮发帖按钮（无文字）
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 18.dp, bottom = 104.dp)
+                        .size(52.dp)
+                        .alpha(headerAlpha)
+                        .clip(CircleShape)
+                        .background(accent)
+                        .clickable { showComposerSheet = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PlusGlyph(tint = Color.White, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+
+        if (showComposerSheet) {
+            ExpandingComposerOverlay(
+                containerWidthPx = containerWidthPx,
+                containerHeightPx = containerHeightPx,
+                accent = accent,
+                targetBg = if (isNight) Color(0xFF101914) else Color(0xFFF4F7F5),
+                uiScale = uiScale,
+                isNight = isNight,
+                onDismiss = { showComposerSheet = false },
+                onPublished = {
+                    showComposerSheet = false
+                    reloadNonce++
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExpandingComposerOverlay(
+    containerWidthPx: Float,
+    containerHeightPx: Float,
+    accent: Color,
+    targetBg: Color,
+    uiScale: Float,
+    isNight: Boolean,
+    onDismiss: () -> Unit,
+    onPublished: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val expand = remember { Animatable(0f) }
+    var isClosing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        expand.animateTo(1f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
+    }
+
+    val closeWithShrink: (afterShrink: () -> Unit) -> Unit = { afterShrink ->
+        if (!isClosing) {
+            isClosing = true
+            scope.launch {
+                expand.animateTo(0f, tween(durationMillis = 260, easing = FastOutSlowInEasing))
+                afterShrink()
+            }
+        }
+    }
+
+    val p = expand.value
+    val fullW = containerWidthPx.coerceAtLeast(1f)
+    val fullH = containerHeightPx.coerceAtLeast(1f)
+    val startR = with(density) { 26.dp.toPx() }
+    val centerX = fullW - with(density) { 18.dp.toPx() } - startR
+    val centerY = fullH - with(density) { 104.dp.toPx() } - startR
+    val endR = hypot(centerX.toDouble(), centerY.toDouble()).toFloat() + 16f
+    val curR = startR + (endR - startR) * p
+
+    val curBg = lerp(accent, targetBg, ((p - 0.10f) / 0.50f).coerceIn(0f, 1f))
+    val contentAlpha = ((p - 0.28f) / 0.72f).coerceIn(0f, 1f)
+    val revealShape = GenericShape { _, _ ->
+        addOval(
+            Rect(
+                left = centerX - curR,
+                top = centerY - curR,
+                right = centerX + curR,
+                bottom = centerY + curR,
+            ),
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (p < 0.995f) Modifier.clip(revealShape) else Modifier)
+            .background(curBg),
+    ) {
+        if (contentAlpha > 0.02f) {
+            Box(modifier = Modifier.alpha(contentAlpha)) {
+                ExplorePostComposerSheet(
+                    uiScale = uiScale,
+                    isNight = isNight,
+                    onDismiss = { closeWithShrink(onDismiss) },
+                    onPublished = { closeWithShrink(onPublished) },
+                    bottomPaddingDp = 96,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExploreFilterPopover(
+    queryState: ExploreQueryState,
+    uiScale: Float,
+    cardBg: Color,
+    cardBorder: Color,
+    titleColor: Color,
+    subColor: Color,
+    accent: Color,
+    onSelectCategory: (ExploreCategory) -> Unit,
+    onSelectSort: (ExploreSortMode) -> Unit,
+    onTogglePinned: () -> Unit,
+    onReset: () -> Unit,
+    onDone: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = cardBg,
+        shadowElevation = 12.dp,
+        modifier = Modifier
+            .width(292.dp)
+            .border(1.dp, cardBorder, RoundedCornerShape(18.dp)),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "内容来源",
+                    color = subColor,
+                    fontSize = (11f * uiScale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ExploreCategory.entries.forEach { cat ->
-                        val active = cat == selectedCategory
+                        val active = cat == queryState.category
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(if (active) accent else cardBg)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (active) accent else cardBorder,
-                                    shape = CircleShape,
-                                )
-                                .clickable { selectedCategory = cat }
-                                .padding(horizontal = 13.dp, vertical = 6.dp),
+                                .background(if (active) accent else subColor.copy(alpha = 0.09f))
+                                .clickable { onSelectCategory(cat) }
+                                .padding(horizontal = 11.dp, vertical = 6.dp),
                         ) {
                             Text(
                                 text = cat.label,
-                                color = if (active) Color.White else subColor,
+                                color = if (active) Color.White else titleColor,
                                 fontSize = (12f * uiScale).sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
                     }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "排序与置顶",
+                    color = subColor,
+                    fontSize = (11f * uiScale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ExploreSortMode.entries.forEach { mode ->
+                        val active = mode == queryState.sort
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) accent.copy(alpha = 0.14f) else subColor.copy(alpha = 0.08f))
+                                .clickable { onSelectSort(mode) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = mode.label,
+                                color = if (active) accent else titleColor,
+                                fontSize = (11.5f * uiScale).sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (queryState.onlyPinned) accent.copy(alpha = 0.14f)
+                                else subColor.copy(alpha = 0.08f),
+                            )
+                            .clickable(onClick = onTogglePinned)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = "仅看置顶",
+                            color = if (queryState.onlyPinned) accent else titleColor,
+                            fontSize = (11.5f * uiScale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "重置",
+                    color = subColor,
+                    fontSize = (12f * uiScale).sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onReset)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(accent)
+                        .clickable(onClick = onDone)
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = "完成",
+                        color = Color.White,
+                        fontSize = (12f * uiScale).sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
@@ -579,6 +1122,39 @@ private fun MorphingExploreCard(
     }
 }
 
+private data class CategoryPalette(
+    val badgeBg: Color,
+    val badgeFg: Color,
+    val coverGradient: List<Color>,
+)
+
+private fun categoryPalette(
+    category: ExploreCategory,
+    isNight: Boolean,
+    accent: Color,
+): CategoryPalette = when (category) {
+    ExploreCategory.NOTICE -> CategoryPalette(
+        badgeBg = Color(0xFFFFF3E5),
+        badgeFg = if (isNight) Color(0xFFFB923C) else Color(0xFFC76A0B),
+        coverGradient = listOf(Color(0xFFE67E22), Color(0xFFF39C12)),
+    )
+    ExploreCategory.POST -> CategoryPalette(
+        badgeBg = Color(0xFFEAF2FF),
+        badgeFg = if (isNight) Color(0xFF60A5FA) else Color(0xFF2463EB),
+        coverGradient = listOf(Color(0xFF2563EB), Color(0xFF38BDF8)),
+    )
+    ExploreCategory.ACTIVITY -> CategoryPalette(
+        badgeBg = Color(0xFFF3E8FF),
+        badgeFg = if (isNight) Color(0xFFA78BFA) else Color(0xFF7C3AED),
+        coverGradient = listOf(Color(0xFF7C3AED), Color(0xFFA855F7)),
+    )
+    ExploreCategory.SECOND_CLASS, ExploreCategory.ALL -> CategoryPalette(
+        badgeBg = accent.copy(alpha = 0.14f),
+        badgeFg = accent,
+        coverGradient = listOf(accent, Color(0xFF34A87B)),
+    )
+}
+
 @Composable
 private fun ExploreCardContent(
     item: ExploreCardItem,
@@ -589,18 +1165,9 @@ private fun ExploreCardContent(
     subColor: Color,
     accent: Color,
 ) {
-    val badgeBg = when (item.category) {
-        ExploreCategory.NOTICE -> Color(0xFFFFF3E5)
-        ExploreCategory.POST -> Color(0xFFEAF2FF)
-        ExploreCategory.SECOND_CLASS -> accent.copy(alpha = 0.14f)
-        ExploreCategory.ALL -> accent.copy(alpha = 0.14f)
-    }
-    val badgeFg = when (item.category) {
-        ExploreCategory.NOTICE -> Color(0xFFC76A0B)
-        ExploreCategory.POST -> Color(0xFF2463EB)
-        ExploreCategory.SECOND_CLASS -> accent
-        ExploreCategory.ALL -> accent
-    }
+    val palette = categoryPalette(item.category, isNight, accent)
+    val badgeBg = palette.badgeBg
+    val badgeFg = palette.badgeFg
 
     Column(
         modifier = Modifier
@@ -615,15 +1182,7 @@ private fun ExploreCardContent(
                     .fillMaxWidth()
                     .height(if (item.category == ExploreCategory.NOTICE) 48.dp else 66.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        Brush.linearGradient(
-                            if (item.category == ExploreCategory.NOTICE) {
-                                listOf(Color(0xFFE67E22), Color(0xFFF39C12))
-                            } else {
-                                listOf(accent, Color(0xFF34A87B))
-                            },
-                        ),
-                    )
+                    .background(Brush.linearGradient(palette.coverGradient))
                     .padding(8.dp),
                 contentAlignment = Alignment.BottomStart,
             ) {
@@ -689,6 +1248,94 @@ private fun ExploreCardContent(
                     fontSize = (10f * uiScale).sp,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun SearchGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val sw = size.minDimension * 0.13f
+        val r = size.minDimension * 0.30f
+        val center = Offset(size.width * 0.42f, size.height * 0.42f)
+        drawCircle(color = tint, radius = r, center = center, style = Stroke(width = sw))
+        drawLine(
+            color = tint,
+            start = Offset(center.x + r * 0.72f, center.y + r * 0.72f),
+            end = Offset(size.width * 0.88f, size.height * 0.88f),
+            strokeWidth = sw,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+private fun CloseGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val sw = size.minDimension * 0.14f
+        val pad = size.minDimension * 0.22f
+        drawLine(
+            color = tint,
+            start = Offset(pad, pad),
+            end = Offset(size.width - pad, size.height - pad),
+            strokeWidth = sw,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(size.width - pad, pad),
+            end = Offset(pad, size.height - pad),
+            strokeWidth = sw,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+private fun PlusGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val sw = size.minDimension * 0.15f
+        val pad = size.minDimension * 0.18f
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        drawLine(color = tint, start = Offset(cx, pad), end = Offset(cx, size.height - pad), strokeWidth = sw, cap = StrokeCap.Round)
+        drawLine(color = tint, start = Offset(pad, cy), end = Offset(size.width - pad, cy), strokeWidth = sw, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun FilterGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val sw = size.minDimension * 0.13f
+        val y1 = size.height * 0.28f
+        val y2 = size.height * 0.72f
+        drawLine(color = tint, start = Offset(size.width * 0.12f, y1), end = Offset(size.width * 0.88f, y1), strokeWidth = sw, cap = StrokeCap.Round)
+        drawLine(color = tint, start = Offset(size.width * 0.12f, y2), end = Offset(size.width * 0.88f, y2), strokeWidth = sw, cap = StrokeCap.Round)
+        drawCircle(color = tint, radius = size.minDimension * 0.11f, center = Offset(size.width * 0.66f, y1))
+        drawCircle(color = tint, radius = size.minDimension * 0.11f, center = Offset(size.width * 0.34f, y2))
+    }
+}
+
+@Composable
+private fun SettingsGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val sw = size.minDimension * 0.13f
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val outer = size.minDimension * 0.42f
+        val inner = size.minDimension * 0.24f
+        drawCircle(color = tint, radius = inner, center = Offset(cx, cy), style = Stroke(width = sw))
+        for (i in 0 until 6) {
+            val rad = Math.toRadians(i * 60.0)
+            val cosA = kotlin.math.cos(rad).toFloat()
+            val sinA = kotlin.math.sin(rad).toFloat()
+            drawLine(
+                color = tint,
+                start = Offset(cx + cosA * inner * 1.15f, cy + sinA * inner * 1.15f),
+                end = Offset(cx + cosA * outer, cy + sinA * outer),
+                strokeWidth = sw,
+                cap = StrokeCap.Round,
+            )
         }
     }
 }

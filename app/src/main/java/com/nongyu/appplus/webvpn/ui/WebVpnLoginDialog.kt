@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -89,8 +90,10 @@ fun WebVpnLoginDialog(
     var ticketFound by remember(request.nonce) { mutableStateOf(false) }
 
     // 凭据来源：主登录页临时记忆优先；否则读弹窗里保存过的加密凭据。
+    val settingsStore = remember { com.nongyu.appplus.settings.data.SettingsStore(context.applicationContext) }
+    val saveCredPref = remember(request.nonce) { settingsStore.read().saveWebVpnCredentials }
     val snapshot = remember(request.nonce) { PendingCampusCredential.take() }
-    val stored = remember(request.nonce) { credentialStore.read() }
+    val stored = remember(request.nonce) { if (saveCredPref) credentialStore.read() else null }
     val byPhone = snapshot?.method == LoginMethod.CAMPUS_PHONE ||
         (snapshot == null && stored != null && stored.password.isEmpty())
     val prefillAccount = when {
@@ -103,7 +106,7 @@ fun WebVpnLoginDialog(
         stored != null && !byPhone -> stored.password
         else -> ""
     }
-    var remember by remember(request.nonce) { mutableStateOf(stored != null) }
+    var remember by remember(request.nonce) { mutableStateOf(saveCredPref) }
     var capturedAccount by remember(request.nonce) { mutableStateOf(if (byPhone) "" else prefillAccount) }
     var capturedPassword by remember(request.nonce) { mutableStateOf(prefillPassword) }
     var capturedPhone by remember(request.nonce) { mutableStateOf(if (byPhone) prefillAccount else "") }
@@ -201,6 +204,7 @@ fun WebVpnLoginDialog(
                     .fillMaxWidth()
                     .padding(horizontal = s(14.dp), vertical = s(10.dp)),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(s(8.dp)),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -215,6 +219,27 @@ fun WebVpnLoginDialog(
                         fontSize = (10f * uiScale).sp,
                     )
                 }
+                Text(
+                    text = "不再弹出",
+                    color = colors.surface.colorTextSecondary,
+                    fontSize = (11f * uiScale).sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(s(12.dp)))
+                        .background(colors.surface.colorTextSecondary.copy(alpha = 0.12f))
+                        .clickable {
+                            val store = com.nongyu.appplus.settings.data.SettingsStore(context)
+                            store.write(
+                                com.nongyu.appplus.settings.logic.SettingsLinkage.setDisableWebVpn(
+                                    store.read(),
+                                    disabled = true,
+                                ),
+                            )
+                            com.nongyu.appplus.webvpn.data.WebVpnConsentStore.setDisabledBySettings(true)
+                            WebVpnDialogScheduler.decline()
+                        }
+                        .padding(horizontal = s(10.dp), vertical = s(5.dp)),
+                )
                 CloseCrossButton(uiScale = uiScale) { WebVpnDialogScheduler.dismiss() }
             }
 
@@ -346,7 +371,17 @@ fun WebVpnLoginDialog(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { remember = !remember }
+                    .clickable {
+                        val next = !remember
+                        remember = next
+                        settingsStore.write(
+                            com.nongyu.appplus.settings.logic.SettingsLinkage.setSaveWebVpnCredentials(
+                                settingsStore.read(),
+                                next,
+                            ),
+                        )
+                        if (!next) credentialStore.clear()
+                    }
                     .padding(horizontal = s(14.dp), vertical = s(4.dp)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

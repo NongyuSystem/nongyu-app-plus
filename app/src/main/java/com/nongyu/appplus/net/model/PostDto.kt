@@ -50,6 +50,11 @@ data class PostDto(
     val likedByMe: Boolean? = null,
     /** 仅详情有值。 */
     val favoritedByMe: Boolean? = null,
+    /** 互动计数（2026-12-10 后端 ranking 补全，不透出内部 hotScore）。 */
+    val clickCount: Int = 0,
+    val likeCount: Int = 0,
+    val favoriteCount: Int = 0,
+    val replyCount: Int = 0,
     /**
      * 结构化字段（评价贴的 teacherName / courseName / rating）。
      *
@@ -189,4 +194,36 @@ data class PostReplyEnvelopeDto(
 data class UploadAttachmentDto(
     val id: String? = null,
     val url: String? = null,
+)
+
+/**
+ * `GET /posts/type-rules` 单字段规则（后端 `post.DetailRule`）。
+ */
+@Serializable
+data class PostDetailRuleDto(
+    val field: String,
+    val valueType: String,
+    val required: Boolean = false,
+    val minLen: Int = 0,
+    val maxLen: Int = 0,
+    val minValue: Double? = null,
+    val maxValue: Double? = null,
+    val label: String = "",
+)
+
+/**
+ * `GET /posts/type-rules` 单个帖子类型配置（后端 `post.TypeRule`）。
+ */
+@Serializable
+data class PostTypeRuleDto(
+    val code: String,
+    val name: String = "",
+    val sortOrder: Int = 0,
+    val fields: List<PostDetailRuleDto> = emptyList(),
+)
+
+/** `GET /posts/type-rules` 响应：`{"items":[...]}`。 */
+@Serializable
+data class PostTypeRulesResponseDto(
+    val items: List<PostTypeRuleDto> = emptyList(),
 )

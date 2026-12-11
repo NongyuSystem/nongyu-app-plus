@@ -70,17 +70,20 @@ class MainActivity : ComponentActivity() {
         // 同一 SessionStore 实例由 NetHolder 持有，供 token 来源 / 失效分流 / 校验复用。
         LoginSessionHolder.initialize(NetHolder.sessionStore(applicationContext))
 
+        val settingsSnapshot = com.nongyu.appplus.settings.data.SettingsStore(applicationContext).read()
+        // 统一「完全禁止 WebVPN」设置与弹窗自动调度闸门（冷启动首帧前同步）
+        com.nongyu.appplus.webvpn.data.WebVpnConsentStore.setDisabledBySettings(settingsSnapshot.disableWebVpn)
+
         // 开学日期：首帧前从设置持久化灌入课表 SSOT（只读本地，不碰网络）。
         // 否则首帧周次会先按默认锚点算一遍再跳变（用户看到周次闪一下）。
         com.nongyu.appplus.timetable.data.TermStartHolder.initialize(
-            com.nongyu.appplus.settings.data.SettingsStore(applicationContext)
-                .read().termStartEpochDay.let { epoch ->
-                    if (epoch == 0L) {
-                        com.nongyu.appplus.timetable.data.DEFAULT_TERM_START
-                    } else {
-                        java.time.LocalDate.ofEpochDay(epoch)
-                    }
-                },
+            settingsSnapshot.termStartEpochDay.let { epoch ->
+                if (epoch == 0L) {
+                    com.nongyu.appplus.timetable.data.DEFAULT_TERM_START
+                } else {
+                    java.time.LocalDate.ofEpochDay(epoch)
+                }
+            },
         )
 
         // WebVPN：后端票缺失/失效（409/401）时驱动顶层登录弹窗。

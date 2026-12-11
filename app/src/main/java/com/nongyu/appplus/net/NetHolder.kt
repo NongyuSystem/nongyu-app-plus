@@ -323,6 +323,16 @@ object NetHolder {
     }
 
     /**
+     * 统一内容流接口（后端 `internal/content/feed/`）。需 Bearer。
+     */
+    fun feed(context: Context): com.nongyu.appplus.net.api.FeedApi {
+        val r = retrofitRef ?: synchronized(this) {
+            retrofitRef ?: buildRetrofit(context.applicationContext).also { retrofitRef = it }
+        }
+        return r.create(com.nongyu.appplus.net.api.FeedApi::class.java)
+    }
+
+    /**
      * UI 侧「网关票失效/缺失」回调注入点（WebVPN 登录弹窗）。
      *
      * 与 [setOnSessionInvalidUi] 同构：**UI → net 注入**，net 层不 import webvpn。
