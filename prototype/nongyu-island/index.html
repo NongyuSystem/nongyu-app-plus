@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>农屿 · 双态箱庭星球原型（动物森友会 × 星布谷地风）</title>
+<style>
+  :root {
+    --emerald: #1E6B4B;
+    --emerald-light: #3AA675;
+    --mint-bg: #E8F6EE;
+    --gold: #F2C14E;
+    --cream: #FFFDF7;
+    --ink: #1C3126;
+    --glass: rgba(255, 253, 247, 0.84);
+    --glass-border: rgba(30, 107, 75, 0.16);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: linear-gradient(180deg, #BEE9F7 0%, #DFF5EC 55%, #F8F6E8 100%);
+    color: var(--ink);
+  }
+  #canvas-wrap { position: fixed; inset: 0; z-index: 1; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* HUD Layer */
+  .hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+  .pointer { pointer-events: auto; }
+
+  /* Top Bar */
+  .top-bar {
+    position: absolute; top: 18px; left: 20px; right: 20px;
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  }
+  .status-pill {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--glass); backdrop-filter: blur(14px);
+    border: 1.5px solid var(--glass-border);
+    border-radius: 20px; padding: 10px 16px;
+    box-shadow: 0 8px 24px rgba(24, 68, 44, 0.10);
+  }
+  .brand-dot {
+    width: 38px; height: 38px; border-radius: 12px;
+    background: linear-gradient(135deg, #143A29, #1E6B4B);
+    color: var(--gold); font-weight: 800; font-size: 18px;
+    display: grid; place-items: center;
+    box-shadow: inset 0 0 0 1.5px rgba(242, 193, 78, 0.55);
+  }
+  .status-text h1 { font-size: 15px; font-weight: 700; color: var(--ink); }
+  .status-text p { font-size: 12px; color: #4A6B5A; margin-top: 2px; }
+
+  .top-actions { display: flex; gap: 10px; align-items: center; }
+  .mode-badge {
+    background: var(--glass); backdrop-filter: blur(12px);
+    border: 1.5px solid var(--glass-border);
+    border-radius: 999px; padding: 8px 14px;
+    font-size: 12px; font-weight: 600; color: var(--emerald);
+    box-shadow: 0 6px 18px rgba(24, 68, 44, 0.08);
+  }
+  .btn-primary {
+    border: none; cursor: pointer;
+    background: linear-gradient(135deg, #1E6B4B, #2E9B6B);
+    color: #fff; font-weight: 700; font-size: 14px;
+    padding: 11px 20px; border-radius: 999px;
+    box-shadow: 0 10px 24px rgba(30, 107, 75, 0.30);
+    transition: transform .18s ease, box-shadow .18s ease;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 14px 28px rgba(30, 107, 75, 0.36); }
+  .btn-primary:active { transform: scale(0.97); }
+  .btn-secondary {
+    border: 1.5px solid var(--glass-border); cursor: pointer;
+    background: var(--glass); backdrop-filter: blur(12px);
+    color: var(--ink); font-weight: 700; font-size: 13px;
+    padding: 10px 16px; border-radius: 999px;
+    box-shadow: 0 6px 18px rgba(24, 68, 44, 0.10);
+  }
+
+  /* 3D Landmark Pins (State 1) */
+  #pins-layer { position: fixed; inset: 0; z-index: 8; pointer-events: none; transition: opacity .35s ease; }
+  .pin {
+    position: absolute; transform: translate(-50%, -100%);
+    pointer-events: auto; cursor: pointer;
+    background: var(--cream); border: 2px solid #fff;
+    border-radius: 999px; padding: 6px 12px 6px 8px;
+    display: flex; align-items: center; gap: 6px;
+    box-shadow: 0 8px 20px rgba(24, 68, 44, 0.18);
+    transition: transform .15s ease, opacity .2s ease;
+    white-space: nowrap;
+  }
+  .pin:hover { transform: translate(-50%, -108%) scale(1.06); }
+  .pin .ico {
+    width: 24px; height: 24px; border-radius: 50%;
+    background: var(--mint-bg); display: grid; place-items: center; font-size: 13px;
+  }
+  .pin span { font-size: 12px; font-weight: 700; color: var(--ink); }
+
+  /* God-View Bottom Dock & Quick Card (State 1) */
+  .god-dock {
+    position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 10px;
+    background: var(--glass); backdrop-filter: blur(16px);
+    border: 1.5px solid var(--glass-border);
+    border-radius: 26px; padding: 8px 12px;
+    box-shadow: 0 12px 32px rgba(24, 68, 44, 0.14);
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  .dock-btn {
+    border: none; background: transparent; cursor: pointer;
+    padding: 8px 14px; border-radius: 18px;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    color: #466655; font-size: 11px; font-weight: 600;
+    transition: background .15s ease, color .15s ease;
+  }
+  .dock-btn .d-ico { font-size: 18px; }
+  .dock-btn.active, .dock-btn:hover { background: rgba(30, 107, 75, 0.12); color: var(--emerald); }
+
+  /* Feature Detail Sheet */
+  .feature-card {
+    position: absolute; right: 20px; bottom: 96px; width: 310px;
+    background: var(--glass); backdrop-filter: blur(16px);
+    border: 1.5px solid var(--glass-border);
+    border-radius: 22px; padding: 16px 18px;
+    box-shadow: 0 14px 36px rgba(24, 68, 44, 0.15);
+    transition: opacity .25s ease, transform .25s ease;
+  }
+  .feature-card.hidden { opacity: 0; pointer-events: none; transform: translateY(10px); }
+  .feature-card h3 { font-size: 15px; display: flex; align-items: center; justify-content: space-between; }
+  .feature-card .close-x { cursor: pointer; font-size: 16px; color: #6B8577; border: none; background: none; }
+  .feature-card .sub { font-size: 12px; color: #547262; margin: 6px 0 10px; line-height: 1.5; }
+  .mini-list { display: flex; flex-direction: column; gap: 8px; }
+  .mini-item {
+    background: rgba(255,255,255,0.75); border-radius: 12px; padding: 8px 10px;
+    font-size: 12px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .tag { background: #DFF3E8; color: var(--emerald); padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 11px; }
+
+  /* State 2 Third-Person HUD */
+  .tps-hud {
+    position: absolute; inset: 0; pointer-events: none;
+    opacity: 0; transition: opacity .35s ease;
+  }
+  .tps-hud.active { opacity: 1; }
+  .tps-controls-hint {
+    position: absolute; bottom: 22px; left: 22px;
+    background: var(--glass); backdrop-filter: blur(12px);
+    border: 1.5px solid var(--glass-border); border-radius: 18px;
+    padding: 10px 14px; font-size: 12px; color: var(--ink);
+    box-shadow: 0 8px 20px rgba(24, 68, 44, 0.12);
+  }
+  .joystick-wrap {
+    position: absolute; bottom: 24px; right: 24px;
+    width: 116px; height: 116px; border-radius: 50%;
+    background: rgba(255, 253, 247, 0.55); backdrop-filter: blur(8px);
+    border: 2px solid rgba(30, 107, 75, 0.25);
+    pointer-events: auto; touch-action: none;
+    display: grid; place-items: center;
+  }
+  .joystick-knob {
+    width: 46px; height: 46px; border-radius: 50%;
+    background: linear-gradient(135deg, #1E6B4B, #3AA675);
+    box-shadow: 0 6px 14px rgba(30, 107, 75, 0.35);
+    transform: translate(0px, 0px);
+  }
+  .interact-prompt {
+    position: absolute; bottom: 105px; left: 50%; transform: translateX(-50%);
+    background: var(--cream); border: 2px solid var(--gold);
+    border-radius: 999px; padding: 9px 18px;
+    font-size: 13px; font-weight: 700; color: var(--ink);
+    box-shadow: 0 10px 26px rgba(24, 68, 44, 0.22);
+    pointer-events: auto; cursor: pointer;
+    display: none; align-items: center; gap: 8px;
+  }
+  .interact-prompt.show { display: flex; }
+
+  .hidden-state { opacity: 0 !important; pointer-events: none !important; }
+
+  @media (max-width: 640px) {
+    .top-bar { top: 10px; left: 10px; right: 10px; flex-direction: column; gap: 8px; }
+    .status-pill { padding: 7px 11px; border-radius: 16px; width: 100%; }
+    .brand-dot { width: 30px; height: 30px; font-size: 15px; border-radius: 9px; }
+    .status-text h1 { font-size: 13px; }
+    .status-text p { font-size: 10px; }
+    .top-actions { width: 100%; justify-content: space-between; }
+    .mode-badge { font-size: 11px; padding: 6px 10px; }
+    .btn-primary { font-size: 12px; padding: 8px 14px; }
+    .feature-card { left: 10px; right: 10px; width: auto; bottom: 78px; padding: 12px 14px; }
+    .god-dock { bottom: 10px; padding: 6px 8px; gap: 4px; border-radius: 20px; }
+    .dock-btn { padding: 6px 10px; font-size: 10px; }
+    .pin { padding: 3px 7px 3px 4px; gap: 4px; }
+    .pin .ico { width: 18px; height: 18px; font-size: 11px; }
+    .pin span { font-size: 10px; }
+    .tps-controls-hint { left: 10px; right: 148px; bottom: 16px; font-size: 10px; padding: 8px 10px; }
+    .joystick-wrap { right: 14px; bottom: 16px; width: 96px; height: 96px; }
+    .joystick-knob { width: 38px; height: 38px; }
+  }
+</style>
+</head>
+<body>
+<div id="canvas-wrap"></div>
+
+<div class="hud">
+  <div class="top-bar">
+    <div class="status-pill pointer">
+      <div class="brand-dot">N</div>
+      <div class="status-text">
+        <h1>农屿 · 迷你生态星球</h1>
+        <p id="status-sub">雅安校区 · 晴 18°C ｜ 下节：植物生理学 14:00 (10教-204)</p>
+      </div>
+    </div>
+
+    <div class="top-actions pointer">
+      <div class="mode-badge" id="mode-label">状态 1 · 外部上帝视角</div>
+      <button class="btn-primary" id="toggle-mode-btn">
+        <span id="toggle-icon">🚀</span>
+        <span id="toggle-text">直接上岛（第三人称）</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- State 1 Pins -->
+  <div id="pins-layer"></div>
+
+  <!-- State 1 Feature Card -->
+  <div class="feature-card pointer" id="feature-card">
+    <h3>
+      <span id="card-title">🌾 今日课表 · 麦田风车</span>
+      <button class="close-x" id="card-close">✕</button>
+    </h3>
+    <p class="sub" id="card-desc">在外部上帝视角即可直接浏览核心校园服务；点击上方「直接上岛」可切换第三人称漫游。</p>
+    <div class="mini-list" id="card-list">
+      <div class="mini-item"><span>08:30 高等数学 A</span><span class="tag">已上</span></div>
+      <div class="mini-item"><span>14:00 植物生理学 · 10教-204</span><span class="tag">下一节</span></div>
+      <div class="mini-item"><span>19:00 农业生态学讲座</span><span class="tag">二课 +2</span></div>
+    </div>
+  </div>
+
+  <!-- State 1 Bottom Dock -->
+  <div class="god-dock pointer" id="god-dock">
+    <button class="dock-btn active" data-poi="wheat"><span class="d-ico">🌾</span><span>课表</span></button>
+    <button class="dock-btn" data-poi="plaza"><span class="d-ico">🪵</span><span>探索</span></button>
+    <button class="dock-btn" data-poi="ginkgo"><span class="d-ico">🌳</span><span>校园</span></button>
+    <button class="dock-btn" data-poi="hall"><span class="d-ico">🏛️</span><span>二课</span></button>
+    <button class="dock-btn" data-poi="cottage"><span class="d-ico">🏡</span><span>我的</span></button>
+  </div>
+
+  <!-- State 2 Third-Person HUD -->
+  <div class="tps-hud" id="tps-hud">
+    <div class="tps-controls-hint pointer">
+      <b>第三人称星球漫游</b> · <code>W A S D</code> / 方向键移动 ｜ 拖拽旋转视角 ｜ <code>E</code> 互动
+    </div>
+    <button class="interact-prompt" id="interact-btn">✨ 按 E 互动</button>
+    <div class="joystick-wrap" id="joystick">
+      <div class="joystick-knob" id="joystick-knob"></div>
+    </div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ── 1. Scene, Camera, Renderer (Stylized Cel-Shaded Mini-Planet) ──
+const wrap = document.getElementById('canvas-wrap');
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0xD8F3EC, 0.011);
+
+const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 220);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+wrap.appendChild(renderer.domElement);
+
+// 4-band Toon Gradient Map (Crisp Animal Crossing / Petit Planet Cel Shading)
+function makeToonGradient() {
+  const data = new Uint8Array([
+    105, 105, 105, 255,
+    165, 165, 165, 255,
+    220, 220, 220, 255,
+    255, 255, 255, 255,
+  ]);
+  const tex = new THREE.DataTexture(data, 4, 1, THREE.RGBAFormat);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+const gradMap = makeToonGradient();
+
+function toonMat(color, opts = {}) {
+  return new THREE.MeshToonMaterial({
+    color,
+    gradientMap: gradMap,
+    ...opts,
+  });
+}
+
+function addOutline(mesh, thickness = 1.045, color = 0x243B2E) {
+  const out = new THREE.Mesh(
+    mesh.geometry,
+    new THREE.MeshBasicMaterial({ color, side: THREE.BackSide })
+  );
+  out.scale.setScalar(thickness);
+  mesh.add(out);
+  return mesh;
+}
+
+// Warm Stylized Lighting
+const hemi = new THREE.HemisphereLight(0xFFFBE6, 0x4A8C6A, 1.15);
+scene.add(hemi);
+
+const sun = new THREE.DirectionalLight(0xFFF3D1, 1.55);
+sun.position.set(18, 26, 16);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.near = 2;
+sun.shadow.camera.far = 70;
+const d = 16;
+sun.shadow.camera.left = -d; sun.shadow.camera.right = d;
+sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+const rimLight = new THREE.DirectionalLight(0x98F5D2, 0.55);
+rimLight.position.set(-16, 8, -14);
+scene.add(rimLight);
+
+// ── 2. Morphable World: Floating Island (morph=0) <-> Mini-Planet (morph=1) ──
+const PLANET_R = 8.0;
+const planetGroup = new THREE.Group();
+scene.add(planetGroup);
+
+// Shared terrain geometry that smoothly morphs between inverted-triangle floating island and spherical planet
+const terrainGeo = new THREE.SphereGeometry(1, 56, 40);
+const posAttr = terrainGeo.attributes.position;
+const vCount = posAttr.count;
+const planetPosArr = new Float32Array(vCount * 3);
+const islandPosArr = new Float32Array(vCount * 3);
+const planetColArr = new Float32Array(vCount * 3);
+const islandColArr = new Float32Array(vCount * 3);
+
+const cGrassTop = new THREE.Color(0x5EC263);
+const cGrassRim = new THREE.Color(0x469E4E);
+const cGrassLow = new THREE.Color(0x52A868);
+const cWaterPond = new THREE.Color(0x42B5DF);
+const cWaterFall = new THREE.Color(0x6DE0F7);
+const cRockTop = new THREE.Color(0x5B7485);
+const cRockTip = new THREE.Color(0x364B59);
+const tmpCol = new THREE.Color();
+
+function evalIslandPoint(ux, uy, uz) {
+  const horiz = Math.hypot(ux, uz);
+  const phi = Math.atan2(uz, ux);
+  // 4-corner chunky stylized silhouette like the reference floating island
+  const squareShape = 0.88 + 0.14 * Math.cos(4 * phi);
+  const inFrontPond = uz > 0.35 && ux > -0.32 && ux < 0.42;
+
+  if (uy >= 0.08) {
+    // Flat-top chunky grass plateau
+    const r = horiz * 7.8 * squareShape;
+    const y = inFrontPond && uy < 0.55 ? 0.42 : 0.72 + 0.38 * Math.pow(uy, 0.85);
+    return {
+      x: (horiz > 1e-5 ? ux / horiz : 0) * r,
+      y,
+      z: (horiz > 1e-5 ? uz / horiz : 0) * r,
+      col: inFrontPond && uy < 0.55 ? cWaterPond : cGrassTop,
+    };
+  } else if (uy >= -0.04) {
+    // Chunky overhanging grass lip (or waterfall edge in front-center!)
+    const r = horiz * 8.05 * squareShape;
+    const y = 0.35 + uy * 2.2;
+    return {
+      x: (horiz > 1e-5 ? ux / horiz : 0) * r,
+      y,
+      z: (horiz > 1e-5 ? uz / horiz : 0) * r,
+      col: inFrontPond ? cWaterFall : cGrassRim,
+    };
+  } else {
+    // Natural stepped, chunky craggy rock underside (blunt, irregular floating island base — not a sharp cone!)
+    const t = (-uy - 0.04) / 0.96;
+    const strata = 1.0 + 0.14 * Math.sin(4 * phi + t * 2.4) + 0.10 * Math.cos(7 * phi - t * 2.8) + 0.07 * Math.sin(t * Math.PI * 3.0);
+    const r = Math.max(0.0, (1.0 - Math.pow(t, 1.45) * 0.90) * 7.8 * squareShape * strata);
+    const y = 0.18 - Math.pow(t, 0.72) * 6.4 + 0.42 * Math.sin(3 * phi) * t * (1.0 - t * 0.4);
+    if (inFrontPond && t < 0.72) {
+      tmpCol.copy(cWaterFall).lerp(cWaterPond, t);
+    } else {
+      tmpCol.copy(cRockTop).lerp(cRockTip, t);
+    }
+    return {
+      x: (horiz > 1e-5 ? ux / horiz : 0) * r,
+      y,
+      z: (horiz > 1e-5 ? uz / horiz : 0) * r,
+      col: tmpCol,
+    };
+  }
+}
+
+for (let i = 0; i < vCount; i++) {
+  const ux = posAttr.getX(i);
+  const uy = posAttr.getY(i);
+  const uz = posAttr.getZ(i);
+
+  // Planet vertex
+  planetPosArr[i * 3] = ux * PLANET_R;
+  planetPosArr[i * 3 + 1] = uy * PLANET_R;
+  planetPosArr[i * 3 + 2] = uz * PLANET_R;
+  const pCol = uy >= -0.15 ? cGrassTop : cGrassLow;
+  planetColArr[i * 3] = pCol.r;
+  planetColArr[i * 3 + 1] = pCol.g;
+  planetColArr[i * 3 + 2] = pCol.b;
+
+  // Floating Island vertex
+  const isl = evalIslandPoint(ux, uy, uz);
+  islandPosArr[i * 3] = isl.x;
+  islandPosArr[i * 3 + 1] = isl.y;
+  islandPosArr[i * 3 + 2] = isl.z;
+  islandColArr[i * 3] = isl.col.r;
+  islandColArr[i * 3 + 1] = isl.col.g;
+  islandColArr[i * 3 + 2] = isl.col.b;
+}
+
+terrainGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(islandColArr), 3));
+const terrainMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradMap });
+const planetMesh = new THREE.Mesh(terrainGeo, terrainMat);
+planetMesh.receiveShadow = true;
+planetGroup.add(planetMesh);
+
+// Floating rock chunks + chunky underside rock pillars + front pond lily-pad + tiny wooden boat
+const floatRocksGroup = new THREE.Group();
+const rockSpecs = [
+  [-2.8, -5.6, 1.9, 0.72],
+  [3.0, -5.2, -1.7, 0.65],
+  [0.2, -7.2, 0.3, 0.85],
+  [-1.6, -6.5, -2.5, 0.55],
+  [1.9, -6.2, 2.2, 0.58],
+];
+rockSpecs.forEach(([rx, ry, rz, rs], idx) => {
+  const rk = addOutline(new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 0), toonMat(idx % 2 === 0 ? 0x5B7485 : 0x3D5261)));
+  rk.position.set(rx, ry, rz);
+  rk.scale.set(1.15, 0.78, 1.1);
+  rk.rotation.set(idx, idx * 0.7, 0);
+  floatRocksGroup.add(rk);
+});
+
+// Lily-pad islet in front pond & tiny wooden boat beside the island
+const lilyPad = addOutline(new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.9, 0.14, 14), toonMat(0x6AD472)));
+lilyPad.position.set(0.35, 0.58, 5.2);
+floatRocksGroup.add(lilyPad);
+
+const boat = new THREE.Group();
+const hull = addOutline(new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.25, 1.5, 8), toonMat(0x8C5A38)));
+hull.rotation.z = Math.PI / 2;
+hull.scale.set(0.7, 1, 1.15);
+boat.add(hull);
+const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 6), toonMat(0x6E472C));
+mast.position.set(0, 0.6, 0);
+boat.add(mast);
+boat.position.set(8.6, -2.4, 2.2);
+boat.rotation.y = -0.45;
+floatRocksGroup.add(boat);
+
+planetGroup.add(floatRocksGroup);
+
+// Glowing translucent ocean ring around spherical planet (blooms in State 2)
+const waterRingMat = new THREE.MeshToonMaterial({ color: 0x5CC8E8, gradientMap: gradMap, transparent: true, opacity: 0.0 });
+const waterRing = new THREE.Mesh(
+  new THREE.TorusGeometry(PLANET_R + 0.65, 0.55, 14, 64),
+  waterRingMat
+);
+waterRing.rotation.x = Math.PI * 0.52;
+waterRing.position.y = -1.1;
+waterRing.scale.setScalar(0.01);
+planetGroup.add(waterRing);
+
+// Helper: surface coordinates for both Planet and Floating Island
+function surfacePos(latDeg, lonDeg, heightOffset = 0) {
+  const lat = THREE.MathUtils.degToRad(latDeg);
+  const lon = THREE.MathUtils.degToRad(lonDeg);
+  const r = PLANET_R + heightOffset;
+  return new THREE.Vector3(
+    r * Math.cos(lat) * Math.sin(lon),
+    r * Math.sin(lat),
+    r * Math.cos(lat) * Math.cos(lon)
+  );
+}
+
+function islandSurfacePos(latDeg, lonDeg, heightOffset = 0) {
+  const lat = THREE.MathUtils.degToRad(latDeg);
+  const lon = THREE.MathUtils.degToRad(lonDeg);
+  const ux = Math.cos(lat) * Math.sin(lon);
+  const uy = Math.sin(lat);
+  const uz = Math.cos(lat) * Math.cos(lon);
+  const p = evalIslandPoint(ux, uy, uz);
+  return new THREE.Vector3(p.x, p.y + heightOffset, p.z);
+}
+
+const placeables = [];
+function placeOnPlanet(obj, latDeg, lonDeg, heightOffset = 0, yawDeg = 0) {
+  const pPos = surfacePos(latDeg, lonDeg, heightOffset);
+  const pUp = pPos.clone().normalize();
+  const pQ = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), pUp);
+  const pYaw = new THREE.Quaternion().setFromAxisAngle(pUp, THREE.MathUtils.degToRad(yawDeg));
+  const planetQuat = pYaw.multiply(pQ);
+
+  const iPos = islandSurfacePos(latDeg, lonDeg, heightOffset);
+  const iUp = new THREE.Vector3(iPos.x * 0.03, 1.0, iPos.z * 0.03).normalize();
+  const iQ = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), iUp);
+  const iYaw = new THREE.Quaternion().setFromAxisAngle(iUp, THREE.MathUtils.degToRad(yawDeg));
+  const islandQuat = iYaw.multiply(iQ);
+
+  obj.position.copy(iPos);
+  obj.quaternion.copy(islandQuat);
+  planetGroup.add(obj);
+  placeables.push({ obj, iPos, pPos, islandQuat, planetQuat, latDeg, lonDeg, heightOffset });
+  return obj;
+}
+
+function applyMorph(t) {
+  const pos = terrainGeo.attributes.position.array;
+  const col = terrainGeo.attributes.color.array;
+  for (let i = 0; i < pos.length; i++) {
+    pos[i] = islandPosArr[i] + (planetPosArr[i] - islandPosArr[i]) * t;
+    col[i] = islandColArr[i] + (planetColArr[i] - islandColArr[i]) * t;
+  }
+  terrainGeo.attributes.position.needsUpdate = true;
+  terrainGeo.attributes.color.needsUpdate = true;
+  terrainGeo.computeVertexNormals();
+
+  for (const pl of placeables) {
+    pl.obj.position.lerpVectors(pl.iPos, pl.pPos, t);
+    pl.obj.quaternion.slerpQuaternions(pl.islandQuat, pl.planetQuat, t);
+  }
+
+  // Update POI pin anchor positions so pins track landmarks accurately
+  for (const poi of POIS) {
+    const ip = islandSurfacePos(poi.lat, poi.lon, 2.0);
+    const pp = surfacePos(poi.lat, poi.lon, 2.0);
+    poi.pos.lerpVectors(ip, pp, t);
+  }
+
+  floatRocksGroup.scale.setScalar(Math.max(0.001, 1.0 - t));
+  floatRocksGroup.visible = t < 0.98;
+  waterRing.scale.setScalar(0.01 + 0.99 * t);
+  waterRingMat.opacity = 0.78 * t;
+  waterRing.visible = t > 0.02;
+}
+
+// Cream cobblestone stepping path curving across the top hemisphere
+for (let i = -5; i <= 5; i++) {
+  const stone = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.48, 0.14, 10),
+    toonMat(i % 2 === 0 ? 0xF5EBD6 : 0xEADAC0)
+  );
+  stone.receiveShadow = true;
+  placeOnPlanet(stone, 58 - Math.abs(i) * 4, i * 11, -0.02, i * 18);
+}
+
+// ── 3. Landmarks (POIs) ──
+const POIS = [];
+let windmillBlades = null;
+
+// POI 1: Wheat Field & Windmill (课表)
+{
+  const g = new THREE.Group();
+  const base = addOutline(new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.05, 2.1, 10), toonMat(0xFFF6E3)));
+  base.position.y = 1.0; base.castShadow = true; g.add(base);
+  const roof = addOutline(new THREE.Mesh(new THREE.ConeGeometry(0.98, 0.95, 10), toonMat(0xD96B43)));
+  roof.position.y = 2.45; roof.castShadow = true; g.add(roof);
+
+  windmillBlades = new THREE.Group();
+  windmillBlades.position.set(0, 1.75, 0.85);
+  for (let i = 0; i < 4; i++) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.25, 0.06), toonMat(0xF2C14E));
+    b.position.y = 0.65;
+    const arm = new THREE.Group();
+    arm.rotation.z = (i * Math.PI) / 2;
+    arm.add(b);
+    windmillBlades.add(arm);
+  }
+  g.add(windmillBlades);
+
+  // Golden wheat stalks patch
+  for (let w = 0; w < 10; w++) {
+    const stalk = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.48, 4, 6), toonMat(0xF2C14E));
+    stalk.position.set(Math.cos(w * 0.7) * 1.5, 0.28, Math.sin(w * 0.7) * 1.5);
+    stalk.castShadow = true;
+    g.add(stalk);
+  }
+  placeOnPlanet(g, 58, -32, -0.1, 20);
+  POIS.push({
+    id: 'wheat', icon: '🌾', label: '课表', fullLabel: '麦田风车 · 课表',
+    lat: 58, lon: -32, pos: surfacePos(58, -32, 2.2),
+    title: '🌾 今日课表 · 麦田风车',
+    desc: '风车随校园时间缓缓转动，查看今日课程、教室导航与作业提醒。',
+    items: [
+      ['08:30 高等数学 A', '已上'],
+      ['14:00 植物生理学 · 10教-204', '下一节'],
+      ['19:00 农业生态学讲座', '二课 +2']
+    ]
+  });
+}
+
+// POI 2: Ya'an Study Hall (二课/教务)
+{
+  const g = new THREE.Group();
+  const body = addOutline(new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.35, 1.55), toonMat(0xD86A54)));
+  body.position.y = 0.68; body.castShadow = true; g.add(body);
+  const roof = addOutline(new THREE.Mesh(new THREE.ConeGeometry(1.75, 0.9, 4), toonMat(0x234D3A)));
+  roof.rotation.y = Math.PI / 4; roof.position.y = 1.75; roof.castShadow = true; g.add(roof);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.85, 0.1), toonMat(0xF6EAD4));
+  door.position.set(0, 0.44, 0.76); g.add(door);
+  placeOnPlanet(g, 64, 24, -0.1, -18);
+  POIS.push({
+    id: 'hall', icon: '🏛️', label: '二课', fullLabel: '教学亭 · 二课教务',
+    lat: 64, lon: 24, pos: surfacePos(64, 24, 2.1),
+    title: '🏛️ 教务 & 二课学分 · 教学亭',
+    desc: '致敬雅安校区第一行政楼，快速查询成绩、第二课堂学分与考试安排。',
+    items: [
+      ['第二课堂总学分', '14.5 / 16'],
+      ['本周可报名活动', '3 场'],
+      ['教务通知', '选课通道已开启']
+    ]
+  });
+}
+
+// POI 3: Golden Ginkgo Grove (校园地图)
+{
+  const g = new THREE.Group();
+  for (let t = 0; t < 2; t++) {
+    const tg = new THREE.Group();
+    const trunk = addOutline(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 1.2, 8), toonMat(0x8C5E3C)));
+    trunk.position.y = 0.6; trunk.castShadow = true; tg.add(trunk);
+    const crown1 = addOutline(new THREE.Mesh(new THREE.DodecahedronGeometry(0.85, 1), toonMat(0xF6C744)));
+    crown1.position.y = 1.55; crown1.castShadow = true; tg.add(crown1);
+    const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 1), toonMat(0xFFE074));
+    crown2.position.set(0.45, 1.35, 0.25); tg.add(crown2);
+    tg.position.set(t === 0 ? -0.55 : 0.65, 0, t === 0 ? 0.2 : -0.35);
+    tg.scale.setScalar(t === 0 ? 1.0 : 0.82);
+    g.add(tg);
+  }
+  placeOnPlanet(g, 35, 52, -0.1, 0);
+  POIS.push({
+    id: 'ginkgo', icon: '🌳', label: '地图', fullLabel: '银杏林 · 校园地图',
+    lat: 35, lon: 52, pos: surfacePos(35, 52, 2.1),
+    title: '🌳 校园导航 · 金秋银杏林',
+    desc: '覆盖雅安、成都温江、都江堰三校区建筑坐标与实时校区天气识别。',
+    items: [
+      ['当前所在校区', '雅安校区'],
+      ['最近食堂', '杏园餐厅 180m'],
+      ['校车下一班', '14:15 发车']
+    ]
+  });
+}
+
+// POI 4: Plaza Bulletin Board & Campfire (探索广场)
+{
+  const g = new THREE.Group();
+  const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.3, 6), toonMat(0x7A5234));
+  postL.position.set(-0.55, 0.65, 0); g.add(postL);
+  const postR = postL.clone(); postR.position.x = 0.55; g.add(postR);
+  const board = addOutline(new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.85, 0.14), toonMat(0xFFF3D6)));
+  board.position.set(0, 0.95, 0); board.castShadow = true; g.add(board);
+  const fire = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.65, 7), toonMat(0xFF7B3B));
+  fire.position.set(0.95, 0.32, 0.55); g.add(fire);
+  placeOnPlanet(g, 36, -50, -0.08, 35);
+  POIS.push({
+    id: 'plaza', icon: '🪵', label: '探索', fullLabel: '广场营火 · 探索',
+    lat: 36, lon: -50, pos: surfacePos(36, -50, 1.8),
+    title: '🪵 农屿探索广场 · 公告栏',
+    desc: '校园动态、失物招领、社团活动与未来多人在线碰面营火区。',
+    items: [
+      ['校园热议', '十教旁银杏全黄啦！'],
+      ['失物招领', '一卡通 2 条新动态'],
+      ['在线校友', '12 人正在岛上漫游']
+    ]
+  });
+}
+
+// POI 5: Nongyu Cottage (个人主页/皮肤)
+{
+  const g = new THREE.Group();
+  const wall = addOutline(new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.0, 1.15, 12), toonMat(0xFFFDF5)));
+  wall.position.y = 0.58; wall.castShadow = true; g.add(wall);
+  const roof = addOutline(new THREE.Mesh(new THREE.ConeGeometry(1.22, 0.88, 12), toonMat(0x3AA675)));
+  roof.position.y = 1.48; roof.castShadow = true; g.add(roof);
+  const win = new THREE.Mesh(new THREE.CircleGeometry(0.24, 12), toonMat(0xFFE484));
+  win.position.set(0, 0.68, 0.98); g.add(win);
+  placeOnPlanet(g, 24, 2, -0.08, 0);
+  POIS.push({
+    id: 'cottage', icon: '🏡', label: '我的', fullLabel: '农屿小屋 · 我的',
+    lat: 24, lon: 2, pos: surfacePos(24, 2, 1.9),
+    title: '🏡 个人主页 & 皮肤 · 农屿小屋',
+    desc: '查看学号画像、生长茎与果实数据、切换主题皮肤与 AI 助手设置。',
+    items: [
+      ['当前主题皮肤', '川农生态绿'],
+      ['农屿成长值', 'Lv.6 抽穗期'],
+      ['AI 助手', '随时长按唤醒']
+    ]
+  });
+}
+
+// Extra decorative stylized mint trees & bushes around planet
+const treeCoords = [[12, -85], [15, 88], [48, 85], [45, -92], [-15, 30], [-18, -35], [78, 120]];
+treeCoords.forEach(([la, lo], idx) => {
+  const tg = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 0.9, 7), toonMat(0x8C5E3C));
+  trunk.position.y = 0.45; tg.add(trunk);
+  const top = addOutline(new THREE.Mesh(new THREE.SphereGeometry(0.65, 10, 8), toonMat(idx % 2 === 0 ? 0x3D9E67 : 0x7ED9A3)));
+  top.position.y = 1.15; top.castShadow = true; tg.add(top);
+  placeOnPlanet(tg, la, lo, -0.06, idx * 45);
+});
+
+// Orbiting fluffy clouds
+const cloudsGroup = new THREE.Group();
+scene.add(cloudsGroup);
+for (let c = 0; c < 7; c++) {
+  const cg = new THREE.Group();
+  for (let p = 0; p < 3; p++) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.65 - Math.abs(p - 1) * 0.16, 12, 10), toonMat(0xFFFFFF));
+    puff.position.x = (p - 1) * 0.58;
+    puff.position.y = p === 1 ? 0.15 : 0;
+    cg.add(puff);
+  }
+  const ang = (c / 7) * Math.PI * 2;
+  const dist = 12.2 + (c % 2) * 1.4;
+  cg.position.set(Math.cos(ang) * dist, 2.0 + (c % 3) * 1.5, Math.sin(ang) * dist);
+  cloudsGroup.add(cg);
+}
+
+// ── 4. 3D Cel-Shaded Nongyu Cow Mascot Character ──
+const mascot = new THREE.Group();
+const mBody = new THREE.Group();
+mascot.add(mBody);
+
+// Navy Chinese tunic torso
+const torsoMesh = addOutline(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.62, 12), toonMat(0x24344D)));
+torsoMesh.position.y = 0.72; torsoMesh.castShadow = true; mBody.add(torsoMesh);
+
+// SICAU green badge on right chest
+const badgeMesh = new THREE.Mesh(new THREE.CircleGeometry(0.075, 12), toonMat(0x3AA675));
+badgeMesh.position.set(-0.14, 0.85, 0.28); mBody.add(badgeMesh);
+
+// Khaki crossbody satchel bag
+const bagMesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.24), toonMat(0x9E8C6C));
+bagMesh.position.set(-0.32, 0.55, -0.02); mBody.add(bagMesh);
+
+// White shorts
+const shortsMesh = addOutline(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.35, 0.26, 12), toonMat(0xF8F8F4)));
+shortsMesh.position.y = 0.36; mBody.add(shortsMesh);
+
+// Head group
+const headGroup = new THREE.Group();
+headGroup.position.y = 1.32;
+mBody.add(headGroup);
+
+const headSkin = addOutline(new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 14), toonMat(0xFFE5D4)));
+headSkin.castShadow = true; headGroup.add(headSkin);
+
+// White hair cap + pale mint tips
+const hairCap = addOutline(new THREE.Mesh(new THREE.SphereGeometry(0.41, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), toonMat(0xF6FAF8)));
+hairCap.rotation.x = -0.18; hairCap.position.y = 0.03; headGroup.add(hairCap);
+const mintTipL = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.34, 8), toonMat(0xBCEAD5));
+mintTipL.position.set(-0.34, -0.08, 0.05); mintTipL.rotation.z = 0.45; headGroup.add(mintTipL);
+const mintTipR = mintTipL.clone(); mintTipR.position.x = 0.34; mintTipR.rotation.z = -0.45; headGroup.add(mintTipR);
+
+// Ahoge
+const ahoge = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.26, 6), toonMat(0xF6FAF8));
+ahoge.position.set(0, 0.50, 0); ahoge.rotation.z = -0.25; headGroup.add(ahoge);
+
+// Cow horns + pale green ears + wheat hairpin
+const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.24, 8), toonMat(0x4F4843));
+hornL.position.set(-0.24, 0.36, 0.02); hornL.rotation.z = 0.48; headGroup.add(hornL);
+const hornR = hornL.clone(); hornR.position.x = 0.24; hornR.rotation.z = -0.48; headGroup.add(hornR);
+
+const earL = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 8), toonMat(0xC8EDD9));
+earL.position.set(-0.44, 0.14, 0); earL.rotation.z = 1.35; headGroup.add(earL);
+const earR = earL.clone(); earR.position.x = 0.44; earR.rotation.z = -1.35; headGroup.add(earR);
+
+const hairpin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.05), toonMat(0xF2C14E));
+hairpin.position.set(0.18, 0.22, 0.34); hairpin.rotation.z = -0.35; headGroup.add(hairpin);
+
+// Amber eyes
+const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), toonMat(0x9C6828));
+eyeL.position.set(-0.13, -0.02, 0.35); headGroup.add(eyeL);
+const eyeR = eyeL.clone(); eyeR.position.x = 0.13; headGroup.add(eyeR);
+
+// Limbs for walking animation
+const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.32, 4, 8), toonMat(0x24344D));
+armL.position.set(-0.36, 0.70, 0); mBody.add(armL);
+const armR = armL.clone(); armR.position.x = 0.36; mBody.add(armR);
+
+const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.28, 4, 8), toonMat(0x737D8C));
+legL.position.set(-0.14, 0.18, 0); mBody.add(legL);
+const legR = legL.clone(); legR.position.x = 0.14; mBody.add(legR);
+
+scene.add(mascot);
+
+// Mascot spherical state (normal vector + forward vector on sphere)
+let mascotUp = surfacePos(52, 0, 0).normalize();
+let mascotFwd = new THREE.Vector3(0, 0, 1).projectOnPlane(mascotUp).normalize();
+let tpsCamFwd = mascotFwd.clone();
+
+function updateMascotTransform(walkPhase, isMoving) {
+  const pos = mascotUp.clone().multiplyScalar(PLANET_R);
+  mascot.position.copy(pos);
+  const right = new THREE.Vector3().crossVectors(mascotUp, mascotFwd).normalize();
+  const orthoFwd = new THREE.Vector3().crossVectors(right, mascotUp).normalize();
+  const rotMat = new THREE.Matrix4().makeBasis(right, mascotUp, orthoFwd);
+  mascot.quaternion.setFromRotationMatrix(rotMat);
+
+  // Cute walk / idle animation
+  const amp = isMoving ? 0.55 : 0.05;
+  legL.rotation.x = Math.sin(walkPhase) * amp;
+  legR.rotation.x = -Math.sin(walkPhase) * amp;
+  armL.rotation.x = -Math.sin(walkPhase) * amp * 0.85;
+  armR.rotation.x = Math.sin(walkPhase) * amp * 0.85;
+  mBody.position.y = isMoving ? Math.abs(Math.cos(walkPhase)) * 0.09 : Math.sin(walkPhase * 0.4) * 0.02;
+  ahoge.rotation.x = isMoving ? -0.25 + Math.sin(walkPhase * 2) * 0.12 : 0;
+}
+
+// ── 5. Two-State Camera & Controls ──
+let mode = 'god'; // 'god' | 'tps'
+let morphT = 0.0; // 0 = Floating Inverted-Triangle Island, 1 = Spherical Mini-Planet
+let lastMorphT = -1;
+let godYaw = 0.42; // oblique side angle showing entire inverted-triangle floating island
+let godPitch = 0.24;
+let tpsYawOffset = 0.0;
+let isDragging = false, lastX = 0, lastY = 0;
+
+const camPosCurrent = new THREE.Vector3(11, 7.5, 22);
+const camLookCurrent = new THREE.Vector3(0, -1.6, 0);
+const camUpCurrent = new THREE.Vector3(0, 1, 0);
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
+mascot.visible = false;
+
+// Input state
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyE' && mode === 'tps' && activeNearbyPoi) {
+    openFeatureCard(activeNearbyPoi);
+  }
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+renderer.domElement.addEventListener('pointerdown', e => {
+  isDragging = true; lastX = e.clientX; lastY = e.clientY;
+});
+window.addEventListener('pointermove', e => {
+  if (!isDragging) return;
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  if (mode === 'god') {
+    // Only allow horizontal circular rotation; keep the reference oblique pitch fixed
+    godYaw -= dx * 0.005;
+  } else {
+    tpsCamFwd.applyAxisAngle(mascotUp, -dx * 0.006).projectOnPlane(mascotUp).normalize();
+  }
+});
+window.addEventListener('pointerup', () => { isDragging = false; });
+
+// Virtual Joystick
+const joyEl = document.getElementById('joystick');
+const joyKnob = document.getElementById('joystick-knob');
+let joyVec = { x: 0, y: 0 }, joyActive = false;
+joyEl.addEventListener('pointerdown', e => { joyActive = true; e.stopPropagation(); updateJoy(e); });
+window.addEventListener('pointermove', e => { if (joyActive) updateJoy(e); });
+window.addEventListener('pointerup', () => {
+  joyActive = false; joyVec = { x: 0, y: 0 };
+  joyKnob.style.transform = 'translate(0px, 0px)';
+});
+function updateJoy(e) {
+  const r = joyEl.getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  let dx = e.clientX - cx, dy = e.clientY - cy;
+  const maxR = 36;
+  const d = Math.hypot(dx, dy);
+  if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+  joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  joyVec = { x: dx / maxR, y: dy / maxR };
+}
+
+// ── 6. UI Pins & Mode Switching ──
+const pinsLayer = document.getElementById('pins-layer');
+const pinEls = POIS.map(poi => {
+  const el = document.createElement('div');
+  el.className = 'pin';
+  el.innerHTML = `<div class="ico">${poi.icon}</div><span>${poi.label}</span>`;
+  el.addEventListener('click', () => openFeatureCard(poi));
+  pinsLayer.appendChild(el);
+  return { poi, el };
+});
+
+const cardEl = document.getElementById('feature-card');
+const cardTitle = document.getElementById('card-title');
+const cardDesc = document.getElementById('card-desc');
+const cardList = document.getElementById('card-list');
+
+function openFeatureCard(poi) {
+  cardTitle.textContent = poi.title;
+  cardDesc.textContent = poi.desc;
+  cardList.innerHTML = poi.items.map(([k, v]) =>
+    `<div class="mini-item"><span>${k}</span><span class="tag">${v}</span></div>`
+  ).join('');
+  cardEl.classList.remove('hidden');
+  document.querySelectorAll('.dock-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.poi === poi.id);
+  });
+}
+document.getElementById('card-close').addEventListener('click', () => cardEl.classList.add('hidden'));
+document.querySelectorAll('.dock-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const poi = POIS.find(p => p.id === btn.dataset.poi);
+    if (poi) openFeatureCard(poi);
+  });
+});
+
+const toggleBtn = document.getElementById('toggle-mode-btn');
+const modeLabel = document.getElementById('mode-label');
+const toggleText = document.getElementById('toggle-text');
+const toggleIcon = document.getElementById('toggle-icon');
+const godDock = document.getElementById('god-dock');
+const tpsHud = document.getElementById('tps-hud');
+const interactBtn = document.getElementById('interact-btn');
+
+function setMode(next) {
+  mode = next;
+  if (mode === 'tps') {
+    modeLabel.textContent = '状态 2 · 岛内第三人称漫游';
+    toggleIcon.textContent = '🛰️';
+    toggleText.textContent = '回到外部上帝视角';
+    pinsLayer.classList.add('hidden-state');
+    godDock.classList.add('hidden-state');
+    cardEl.classList.add('hidden');
+    tpsHud.classList.add('active');
+    tpsCamFwd.copy(mascotFwd).projectOnPlane(mascotUp).normalize();
+    mascot.visible = true;
+  } else {
+    modeLabel.textContent = '状态 1 · 外部浮岛上帝视角';
+    toggleIcon.textContent = '🚀';
+    toggleText.textContent = '直接上岛（第三人称）';
+    pinsLayer.classList.remove('hidden-state');
+    godDock.classList.remove('hidden-state');
+    tpsHud.classList.remove('active');
+    mascot.visible = false;
+  }
+}
+toggleBtn.addEventListener('click', () => setMode(mode === 'god' ? 'tps' : 'god'));
+interactBtn.addEventListener('click', () => { if (activeNearbyPoi) openFeatureCard(activeNearbyPoi); });
+
+// Expose hook for automated testing if needed
+window.__nongyuSetMode = setMode;
+
+// ── 7. Main Animation Loop ──
+let activeNearbyPoi = null;
+let walkPhase = 0;
+const clock = new THREE.Clock();
+
+function getGodDist() {
+  const vFovRad = THREE.MathUtils.degToRad(camera.fov);
+  const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * camera.aspect);
+  const fitHalf = 10.6;
+  const distV = fitHalf / Math.tan(vFovRad / 2);
+  const distH = fitHalf / Math.tan(hFovRad / 2);
+  return Math.max(distV, distH) * 1.08;
+}
+
+if (window.innerWidth <= 640) {
+  cardEl.classList.add('hidden');
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  if (windmillBlades) windmillBlades.rotation.z += dt * 0.9;
+  cloudsGroup.rotation.y += dt * 0.04;
+  floatRocksGroup.position.y = Math.sin(t * 1.4) * 0.18;
+
+  // Smoothly morph between Floating Island (0) and Spherical Mini-Planet (1)
+  const targetMorph = mode === 'tps' ? 1.0 : 0.0;
+  morphT = THREE.MathUtils.lerp(morphT, targetMorph, 1 - Math.exp(-dt * 3.8));
+  if (Math.abs(morphT - targetMorph) < 0.001) morphT = targetMorph;
+  if (Math.abs(morphT - lastMorphT) > 0.0005) {
+    applyMorph(morphT);
+    lastMorphT = morphT;
+  }
+
+  // Mascot movement in State 2 (Spherical Tangent Movement)
+  let moveFwd = 0, moveRight = 0;
+  if (mode === 'tps') {
+    if (keys['KeyW'] || keys['ArrowUp']) moveFwd += 1;
+    if (keys['KeyS'] || keys['ArrowDown']) moveFwd -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) moveRight += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) moveRight -= 1;
+    if (Math.abs(joyVec.x) > 0.08 || Math.abs(joyVec.y) > 0.08) {
+      moveRight += joyVec.x;
+      moveFwd -= joyVec.y;
+    }
+  }
+  const len = Math.hypot(moveFwd, moveRight);
+  const isMoving = len > 0.05;
+  if (isMoving) {
+    moveFwd /= len; moveRight /= len;
+    const camFwd = tpsCamFwd.clone().projectOnPlane(mascotUp).normalize();
+    const camRight = new THREE.Vector3().crossVectors(camFwd, mascotUp).normalize();
+    const moveDir = camFwd.clone().multiplyScalar(moveFwd).addScaledVector(camRight, moveRight).normalize();
+
+    // Rotate mascotUp AND parallel-transport tpsCamFwd so camera never cuts overhead while moving
+    const axis = new THREE.Vector3().crossVectors(mascotUp, moveDir).normalize();
+    const ang = dt * 0.55;
+    const qStep = new THREE.Quaternion().setFromAxisAngle(axis, ang);
+    mascotUp.applyQuaternion(qStep).normalize();
+    tpsCamFwd.applyQuaternion(qStep).projectOnPlane(mascotUp).normalize();
+
+    // Character turns smoothly to face moveDir while camera stays steady behind view
+    mascotFwd.lerp(moveDir, 1 - Math.exp(-dt * 14.0)).projectOnPlane(mascotUp).normalize();
+    walkPhase += dt * 11.0;
+  } else {
+    walkPhase += dt * 3.0;
+  }
+  updateMascotTransform(walkPhase, isMoving);
+
+  // Proximity check in State 2
+  if (mode === 'tps') {
+    const mPos = mascotUp.clone().multiplyScalar(PLANET_R);
+    let best = null, bestD = 3.2;
+    for (const poi of POIS) {
+      const pSurf = poi.pos.clone().normalize().multiplyScalar(PLANET_R);
+      const dist = mPos.distanceTo(pSurf);
+      if (dist < bestD) { bestD = dist; best = poi; }
+    }
+    activeNearbyPoi = best;
+    if (best) {
+      interactBtn.textContent = `${best.icon} 按 E 查看：${best.fullLabel || best.label}`;
+      interactBtn.classList.add('show');
+    } else {
+      interactBtn.classList.remove('show');
+    }
+  }
+
+  // Camera Target & Smooth Transition (Zero Gimbal Flip & Zero Planet Clipping)
+  const targetPos = new THREE.Vector3();
+  const targetLook = new THREE.Vector3();
+  const targetUp = new THREE.Vector3();
+  if (mode === 'god') {
+    const dist = getGodDist();
+    targetPos.set(
+      Math.sin(godYaw) * Math.cos(godPitch) * dist,
+      Math.sin(godPitch) * dist - 1.5,
+      Math.cos(godYaw) * Math.cos(godPitch) * dist
+    );
+    targetLook.set(0, -2.0, 0);
+    targetUp.copy(WORLD_UP);
+  } else {
+    const mPos = mascotUp.clone().multiplyScalar(PLANET_R);
+    const camFwd = tpsCamFwd.clone().projectOnPlane(mascotUp).normalize();
+    targetPos.copy(mPos)
+      .addScaledVector(mascotUp, 2.55)
+      .addScaledVector(camFwd, -5.8);
+    targetLook.copy(mPos).addScaledVector(mascotUp, 1.3).addScaledVector(camFwd, 1.5);
+    targetUp.copy(mascotUp);
+  }
+
+  const camLerp = 1 - Math.exp(-dt * (mode === 'tps' && morphT > 0.92 ? 12.0 : 5.2));
+  camPosCurrent.lerp(targetPos, camLerp);
+  // Prevent camera from ever clipping inside the spherical planet during transitions or fast turns
+  if (morphT > 0.35 && camPosCurrent.length() < PLANET_R + 2.0) {
+    camPosCurrent.setLength(PLANET_R + 2.0);
+  }
+  camLookCurrent.lerp(targetLook, 1 - Math.exp(-dt * 6.0));
+  camUpCurrent.lerp(targetUp, camLerp).normalize();
+
+  camera.up.copy(camUpCurrent);
+  camera.position.copy(camPosCurrent);
+  camera.lookAt(camLookCurrent);
+
+  // Project 3D Pins in State 1
+  if (mode === 'god') {
+    for (const { poi, el } of pinEls) {
+      const v = poi.pos.clone().project(camera);
+      const visible = v.z < 1 && poi.pos.clone().normalize().dot(camera.position.clone().normalize()) > -0.1;
+      el.style.opacity = visible ? '1' : '0';
+      el.style.left = `${(v.x * 0.5 + 0.5) * window.innerWidth}px`;
+      el.style.top = `${(-v.y * 0.5 + 0.5) * window.innerHeight}px`;
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
