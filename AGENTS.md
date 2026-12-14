@@ -94,15 +94,16 @@ Windows 下用 `gradlew.bat`。详细版本约束与踩坑见 `README.md`（尤�
 具体约束：
 
 1. **唯一位置**：任何演示原型、概念稿、交互验证页（HTML/JS/Canvas/SVG/图片素材等）
-   一律放进 `prototype/`。按原型分子目录，例如 `prototype/nongyu_self/`、`prototype/explore-radar/`。
+   一律放进 `prototype/`，**文件直接平铺**在 `prototype/` 下，命名为 `xxx.html`
+   （如 `prototype/explore-me.html`），**不额外套子文件夹**。
 2. **不进生产源码树**：`app/src/main/` 下不得放原型或演示页；原型不是产品代码，
    不会被打包进 APK，也不受契约纪律里「main 不许 mock」的约束（它本来就不在 main）。
-3. **一个原型一个目录**：一个原型涉及的 html/js/css/素材/构建脚本集中放在同一个子目录，
-   不要和其他原型混放，也不要把辅助脚本丢到仓库根目录。
-4. **原型可独立预览**：原型目录内要能自洽（相对路径引用素材），用
+3. **命名即身份**：原型名直接体现在文件名上，不要靠目录层级区分。
+   一个原型若真有多个配套文件（js/素材），才允许建同名目录；单文件原型一律平铺。
+4. **原型可独立预览**：原型内要能自洽（相对路径引用素材），用
    `python -m http.server` 在仓库根目录起服务即可打开；不要用 `file://`（ES module 跨域会失败）。
-5. **新增原型先想清楚归属**：提交前确认文件落在 `prototype/<原型名>/`，
-   评审时按「是否只增不删、是否全在 prototype 下」检查。
+5. **新增原型先想清楚归属**：提交前确认文件落在 `prototype/xxx.html`，
+   评审时按「是否只增不删、是否全在 prototype 下、有没有多余子目录」检查。
 
 > 背景：PR #134 一次引入三个原型（个人页演示 `prototype/nongyu_self/`、探索雷达
 > `prototype/explore-radar-prototype.html`、既有的 AI 球概念 `prototype/ai-orb-concept.html`）。
