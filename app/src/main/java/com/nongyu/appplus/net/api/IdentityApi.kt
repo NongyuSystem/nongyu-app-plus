@@ -10,10 +10,13 @@ import com.nongyu.appplus.net.model.LogoutAckDto
 import com.nongyu.appplus.net.model.LogoutAllAckDto
 import com.nongyu.appplus.net.model.MailCodeAckDto
 import com.nongyu.appplus.net.model.ProfileDto
+import com.nongyu.appplus.net.model.PublicFieldsDto
 import com.nongyu.appplus.net.model.RevokeDevicesAckDto
+import com.nongyu.appplus.net.model.SearchableDto
 import com.nongyu.appplus.net.model.SendBindEmailCodeRequest
 import com.nongyu.appplus.net.model.SimpleStatusAckDto
 import com.nongyu.appplus.net.model.StatusDto
+import com.nongyu.appplus.net.model.UnfreezeAccountRequest
 import com.nongyu.appplus.net.model.UserDto
 import okhttp3.RequestBody
 import retrofit2.Response
@@ -22,6 +25,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 
 /**
@@ -102,13 +106,21 @@ interface IdentityApi {
     @POST("identity/logout/all")
     suspend fun logoutAll(): Response<LogoutAllAckDto>
 
-    /** `GET /identity/me` —— 需 Bearer；现行契约 §2.1「查自己画像」。 */
+    /** `GET /identity/me` —— 需 Bearer；已收窄为仅学校档案字段。 */
     @GET("identity/me")
     suspend fun me(): Response<ProfileDto>
 
-    /** `PATCH /identity/me/profile` —— 需 Bearer；补充扩展字段（昵称等，不被学校数据覆盖）。 */
+    /** `GET /identity/me/school` —— 需 Bearer；学校档案视图。 */
+    @GET("identity/me/school")
+    suspend fun meSchool(): Response<ProfileDto>
+
+    /** `GET /identity/me/nongyu` —— 需 Bearer；农屿社区公开身份视图（userId/nickname/coverUrl/badge/avatarUrl/publicTags）。 */
+    @GET("identity/me/nongyu")
+    suspend fun meNongyu(): Response<com.nongyu.appplus.net.model.NongyuMeDto>
+
+    /** `PATCH /identity/me/profile` —— 需 Bearer；修改农屿社区身份字段，返回更新后的农屿视图。 */
     @PATCH("identity/me/profile")
-    suspend fun updateProfile(@Body body: RequestBody): Response<ProfileDto>
+    suspend fun updateProfile(@Body body: RequestBody): Response<com.nongyu.appplus.net.model.NongyuMeDto>
 
     /**
      * `GET /identity/users/{studentNo}` —— 需 Bearer；管理员按学号查公开画像
@@ -143,13 +155,22 @@ interface IdentityApi {
     @POST("identity/password/change")
     suspend fun changePassword(@Body body: ChangePasswordRequest): Response<SimpleStatusAckDto>
 
+    /** `PUT /identity/me/searchable` —— 需 Bearer；设置自己是否可被搜索。 */
+    @PUT("identity/me/searchable")
+    suspend fun setSearchable(@Body body: SearchableDto): Response<SearchableDto>
+
+    /** `PUT /identity/me/public-fields` —— 需 Bearer；设置自己允许公开的字段。 */
+    @PUT("identity/me/public-fields")
+    suspend fun setPublicFields(@Body body: PublicFieldsDto): Response<PublicFieldsDto>
+
     /** `POST /identity/freeze` —— 冻结当前账号，需 Bearer。 */
     @POST("identity/freeze")
     suspend fun freezeAccount(): Response<SimpleStatusAckDto>
 
-    /** `POST /identity/unfreeze` —— 解冻当前账号，需 Bearer。 */
+    /** `POST /identity/unfreeze` —— 公开端点；凭学号与密码解冻账号。 */
+    @PublicEndpoint
     @POST("identity/unfreeze")
-    suspend fun unfreezeAccount(): Response<SimpleStatusAckDto>
+    suspend fun unfreezeAccount(@Body body: UnfreezeAccountRequest): Response<SimpleStatusAckDto>
 
     /** `DELETE /identity/me` —— 注销当前账号，需 Bearer。 */
     @DELETE("identity/me")

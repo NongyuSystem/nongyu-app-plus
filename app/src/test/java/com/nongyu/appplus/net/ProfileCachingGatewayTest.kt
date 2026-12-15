@@ -75,7 +75,7 @@ class ProfileCachingGatewayTest {
     fun `me 成功时顺手把画像写入缓存，只打一次 me`() = runTest {
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
-                """{"name":"张三","avatarUrl":"url","qq":"123"}""",
+                """{"studentNo":"20260001","name":"张三","college":"信息工程学院","major":"计算机"}""",
             ),
         )
         val store = FakeStore()
@@ -84,9 +84,10 @@ class ProfileCachingGatewayTest {
 
         assertTrue(outcome is ApiCall.Outcome.Success)
         assertEquals(1, store.writes.size)
+        assertEquals("20260001", store.writes[0].studentNo)
         assertEquals("张三", store.writes[0].name)
-        assertEquals("url", store.writes[0].avatarUrl)
-        assertEquals("123", store.writes[0].qq)
+        assertEquals("信息工程学院", store.writes[0].college)
+        assertEquals("计算机", store.writes[0].major)
         assertTrue(store.writes[0].hasMeResponse)
         assertEquals("/identity/me", server.takeRequest().path)
     }

@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -39,6 +41,9 @@ import com.nongyu.appplus.R
 import com.nongyu.appplus.design.NongyuTheme
 import com.nongyu.appplus.design.showTextToast
 import com.nongyu.appplus.net.AppUpdateChecker
+import com.nongyu.appplus.update.model.UpdatePhase
+import com.nongyu.appplus.update.model.UpdateState
+import com.nongyu.appplus.update.service.UpdateDownloadService
 import kotlinx.coroutines.launch
 
 /**
@@ -66,6 +71,13 @@ fun AppUpdateDialogHost() {
     val accent = colors.brand.colorBrand
     val checking = AppUpdateChecker.isChecking.value
     val remoteVersionLabel = latest?.versionName?.takeIf { it.isNotBlank() } ?: latest?.versionCode?.toString().orEmpty()
+
+    // 应用内下载状态（前台服务写、这里读）
+    val downloadState by UpdateDownloadService.state.collectAsState()
+    val downloading = downloadState.phase == UpdatePhase.DOWNLOADING ||
+        downloadState.phase == UpdatePhase.VERIFYING
+    val downloadReady = downloadState.phase == UpdatePhase.READY_TO_INSTALL ||
+        downloadState.phase == UpdatePhase.INSTALLING
 
     val currentNotes = remember(latest, AppUpdateChecker.currentVersionNotes.value) {
         when {
@@ -253,6 +265,16 @@ fun AppUpdateDialogHost() {
 
                 Spacer(Modifier.height(2.dp))
 
+                // 应用内下载进度：只在下载/校验/就绪阶段出现
+                if (downloading || downloadReady) {
+                    DownloadProgressBlock(
+                        state = downloadState,
+                        accent = accent,
+                        subColor = colors.surface.colorTextSecondary,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -285,12 +307,16 @@ fun AppUpdateDialogHost() {
                             .background(if (checking) accent.copy(alpha = 0.6f) else accent)
                             .clickable(enabled = !checking) {
                                 if (isUpdateAction) {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(
-                                                Intent.ACTION_VIEW,
-                                                Uri.parse("https://github.com/NongyuSystem/nongyu-app-plus/releases"),
-                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    // 应用内下载：前台服务 + 常驻通知 + 下完自动拉起安装器
+                                    val dto = latest
+                                    if (dto?.versionCode == null) {
+                                        showTextToast(context, "版本信息缺失，请重新检测更新")
+                                    } else {
+                                        UpdateDownloadService.start(
+                                            context = context,
+                                            versionCode = dto.versionCode,
+                                            sha256 = dto.sha256.orEmpty(),
+                                            size = dto.size ?: 0L,
                                         )
                                     }
                                 } else {
@@ -328,6 +354,8 @@ fun AppUpdateDialogHost() {
                         Text(
                             text = when {
                                 checking -> "检测中…"
+                                downloading -> "下载中…"
+                                downloadReady -> "安装中…"
                                 isUpdateAction -> "立即更新"
                                 else -> "检测更新"
                             },
@@ -341,3 +369,57 @@ fun AppUpdateDialogHost() {
         }
     }
 }
+
+/**
+ * 下载进度块：进度条 + 百分比 + 阶段说明。
+ *
+ * 只在 DOWNLOADING / VERIFYING / READY_TO_INSTALL 时展示；
+ * 状态来自 [UpdateDownloadService.state]，与状态栏常驻通知同源。
+ */
+@Composable
+private fun DownloadProgressBlock(
+    state: UpdateState,
+    accent: Color,
+    subColor: Color,
+) {
+    val percent = state.percent
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = when (state.phase) {
+                UpdatePhase.VERIFYING -> "正在校验安装包…"
+                UpdatePhase.READY_TO_INSTALL -> state.message ?: "下载完成，准备安装"
+                UpdatePhase.INSTALLING -> state.message ?: "正在拉起安装器…"
+                else -> if (percent >= 0) {
+                    "正在下载 $percent%（${fmtMb(state.bytesDownloaded)} / ${fmtMb(state.totalBytes)}）"
+                } else {
+                    "正在下载 ${fmtMb(state.bytesDownloaded)}"
+                }
+            },
+            color = subColor,
+            fontSize = 12.sp,
+        )
+        // 进度条：总长未知时用不确定态
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(subColor.copy(alpha = 0.18f)),
+        ) {
+            val fraction = if (percent >= 0) percent / 100f else 0f
+            if (fraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(accent),
+                )
+            }
+        }
+    }
+}
+
+/** 字节数转 MB 文案。 */
+private fun fmtMb(bytes: Long): String =
+    if (bytes <= 0L) "0 MB" else String.format("%.1f MB", bytes / 1024.0 / 1024.0)

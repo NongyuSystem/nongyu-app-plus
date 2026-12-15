@@ -42,6 +42,16 @@ object AppPageId {
 
     // Tab 2：探索页
     const val EXPLORE = "explore"
+    const val EXPLORE_COMPOSE = "explore:compose"
+    const val EXPLORE_ME = "explore:me"
+    const val EXPLORE_ME_FRIENDS = "explore:me:friends"
+    const val EXPLORE_ME_NEW_FRIENDS = "explore:me:friends:new"
+    const val EXPLORE_ME_QR = "explore:me:qr"
+    const val EXPLORE_ME_SCAN = "explore:me:scan"
+    const val EXPLORE_ME_CREATE_GROUP = "explore:me:create-group"
+    const val EXPLORE_ME_MESSAGES = "explore:me:messages"
+    const val EXPLORE_USER = "explore:user"
+    const val EXPLORE_SETTINGS = "explore:settings"
 
     // Tab 3：个人页
     const val PROFILE = "profile"
@@ -156,6 +166,8 @@ object AppPageId {
         val profileFieldKey: String? = null,
         /** 个人页当前二级/三级子页（结构化，来自 ProfileHome）。 */
         val profileSubpage: Page? = null,
+        /** 探索页当前子页（结构化，来自 ExploreHome）。 */
+        val exploreSubpage: Page? = null,
     )
 
     /**
@@ -184,6 +196,12 @@ object AppPageId {
                 input.courseDetailOpen -> Page.TimetableSub.CourseDetail.Root
                 else -> Page.Timetable
             }
+        }
+        if (input.selectedTab == TAB_EXPLORE) {
+            input.exploreSubpage?.let { sub ->
+                if (sub is Page.ExploreSub) return sub
+            }
+            return Page.Explore
         }
         if (input.selectedTab == TAB_PROFILE) {
             input.profileSubpage?.let { sub ->
@@ -232,7 +250,7 @@ object AppPageId {
 
     /** 设置分区名 → 结构化设置页。 */
     fun settingPageOf(sectionName: String?): Page? {
-        val name = sectionName?.trim().orEmpty()
+        val name = sectionName?.trim()?.lowercase().orEmpty()
         if (name.isEmpty()) return null
         return when (name) {
             "timetable" -> Page.ProfileSub.SettingTimetable

@@ -15,6 +15,7 @@ data class PageNavigationRequest(
 sealed interface ParsedPageTarget {
     data class Tab(val tabIndex: Int) : ParsedPageTarget
     data class TimetableSettings(val sectionName: String = "timetable") : ParsedPageTarget
+    data class ExplorePage(val fullPageId: String) : ParsedPageTarget
     data class ProfilePage(val fullPageId: String) : ParsedPageTarget
     data class GlobalDialog(val dialogId: String) : ParsedPageTarget
 }
@@ -41,6 +42,8 @@ object PageNavigationParser {
             trimmed == AppPageId.TIMETABLE -> ParsedPageTarget.Tab(1)
             trimmed == AppPageId.TIMETABLE_SETTING -> ParsedPageTarget.TimetableSettings("timetable")
             trimmed == AppPageId.EXPLORE -> ParsedPageTarget.Tab(2)
+            trimmed.startsWith("explore:") ->
+                ParsedPageTarget.ExplorePage(trimmed)
             trimmed == AppPageId.PROFILE || trimmed.startsWith("profile:") ->
                 ParsedPageTarget.ProfilePage(trimmed)
             else -> null

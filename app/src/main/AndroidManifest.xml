@@ -17,12 +17,18 @@
 
     <!-- 课程提醒通知、震动与精确定时闹钟。 -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <!-- 课表同步到系统日历（设置页「同步到系统日历」与权限检测使用）。 -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <!-- 应用内更新：下载后拉起系统安装器（普通应用无法静默安装，必须弹系统确认框） -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 应用内更新：下载期间的前台服务，保证切后台不被系统暂停 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <!-- Android 11+（targetSdk 30 起）的包可见性限制：不声明 <queries> 时
          PackageManager.getLaunchIntentForPackage("com.tencent.mm") 直接返回 null，
@@ -118,6 +124,23 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <!-- 安装包下载：前台服务带常驻进度通知（见 update/service/UpdateDownloadService） -->
+        <service
+            android:name=".update.service.UpdateDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- 安装包通过 FileProvider 授权给系统安装器；只暴露 filesDir/update/ -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"

@@ -111,6 +111,24 @@ class NongyuGateWay internal constructor(
         return outcome
     }
 
+    /** `GET /identity/me/nongyu` —— 农屿社区公开身份视图，顺手合并落盘。 */
+    suspend fun meNongyu(): ApiCall.Outcome<com.nongyu.appplus.net.model.NongyuMeDto> {
+        val outcome = call("GET", "/identity/me/nongyu") { identity.meNongyu() }
+        if (outcome is ApiCall.Outcome.Success) {
+            cacheProfileQuietly { profileStore?.write(ProfileAdapters.fromNongyuMe(outcome.value)) }
+        }
+        return outcome
+    }
+
+    /** `PATCH /identity/me/profile` —— 更新农屿社区身份字段并刷新本地画像缓存。 */
+    suspend fun updateNongyuProfile(body: RequestBody): ApiCall.Outcome<com.nongyu.appplus.net.model.NongyuMeDto> {
+        val outcome = call("PATCH", "/identity/me/profile") { identity.updateProfile(body) }
+        if (outcome is ApiCall.Outcome.Success) {
+            cacheProfileQuietly { profileStore?.write(ProfileAdapters.fromNongyuMe(outcome.value)) }
+        }
+        return outcome
+    }
+
     /**
      * 画像落盘的隔离层：**任何失败都被吞掉**，不改变门面方法的返回值。
      * 这是 ADR-0011 / US24 的硬约束——缓存写失败绝不能把正常登录判成会话过期。

@@ -62,6 +62,14 @@ interface PostApi {
         @Query("mine") mine: Boolean? = null,
     ): Response<PostListDto>
 
+    /** `GET /users/:id/posts` —— 查看指定用户已发布且非匿名的公开帖子。需 Bearer。 */
+    @GET("users/{id}/posts")
+    suspend fun listPublicByAuthor(
+        @Path("id") userId: Long,
+        @Query("cursor") cursor: String? = null,
+        @Query("limit") limit: Int? = null,
+    ): Response<PostListDto>
+
     /** `GET /posts/type-rules` —— 获取全部已启用发帖类型与字段规则（含中文映射）。需 Bearer。 */
     @GET("posts/type-rules")
     suspend fun typeRules(): Response<PostTypeRulesResponseDto>

@@ -144,19 +144,50 @@ data class LogoutAllAckDto(
  * 2. **`idCardSuffix4` 是死字段**：声明了但三个 handler 无一填充。保留（后端可能补），
  *    但**不要在任何逻辑里依赖它**。
  */
+/**
+ * `GET /identity/me` 与 `GET /identity/me/school` 的响应（学校档案视图）。
+ */
 @Serializable
 data class ProfileDto(
     val studentNo: String? = null,
     val name: String? = null,
-    val nickname: String? = null,
     val college: String? = null,
     val major: String? = null,
     val className: String? = null,
     val grade: String? = null,
+    val gender: String? = null,
+    val nation: String? = null,
+    val politicalStatus: String? = null,
+    val educationLevel: String? = null,
+    val enrollmentStatus: String? = null,
+)
+
+/**
+ * `GET /identity/me/nongyu` 与 `PATCH /identity/me/profile` 的响应（2026-12-11 拆分后）：
+ * 仅含社区公开身份字段，不含姓名/学院/学号/QQ 等学校档案隐私。
+ */
+@Serializable
+data class NongyuMeDto(
+    val userId: Long = 0L,
+    val nickname: String = "",
+    val coverUrl: String = "",
+    val badge: String = "",
+    val avatarUrl: String = "",
+    val publicTags: List<String> = emptyList(),
+)
+
+/**
+ * `PATCH /identity/me/profile` 请求体：
+ * `null` 表示保持原值；传 `""` / `emptyList()` 表示主动清空。
+ */
+@Serializable
+data class PatchNongyuProfileRequest(
+    val nickname: String? = null,
+    val coverUrl: String? = null,
+    val badge: String? = null,
     val qq: String? = null,
     val avatarUrl: String? = null,
-    /** ⚠️ 死字段：后端无产出点。保留但不依赖。 */
-    val idCardSuffix4: String? = null,
+    val publicTags: List<String>? = null,
 )
 
 /**
@@ -230,8 +261,23 @@ data class BindEmailRequest(
 @Serializable
 data class ChangePasswordRequest(
     val oldPassword: String? = null,
-    val currentPassword: String? = null,
     val newPassword: String,
+)
+
+@Serializable
+data class UnfreezeAccountRequest(
+    val studentNo: String,
+    val password: String,
+)
+
+@Serializable
+data class SearchableDto(
+    val searchable: Boolean = true,
+)
+
+@Serializable
+data class PublicFieldsDto(
+    val fields: List<String> = emptyList(),
 )
 
 @Serializable
@@ -246,4 +292,9 @@ data class SimpleStatusAckDto(
     val ok: Boolean? = null,
     val status: String? = null,
     val message: String? = null,
+    val revoked: Int? = null,
+    val email: String? = null,
+    val firstSet: Boolean? = null,
+    val revokedOtherSessions: Int? = null,
+    val signedOut: Boolean? = null,
 )

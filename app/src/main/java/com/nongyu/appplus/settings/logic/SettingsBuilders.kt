@@ -409,6 +409,13 @@ object UserSettings {
         val PostManage = SettingsEntryKey("user.postManage")
         val MessageManage = SettingsEntryKey("user.messageManage")
 
+        val GroupJump = SettingsEntryKey("user.group.jump")
+        val GoProfileMe = SettingsEntryKey("user.goProfileMe")
+        val GoExploreMe = SettingsEntryKey("user.goExploreMe")
+        val GoExploreFriends = SettingsEntryKey("user.goExploreFriends")
+        val GoExploreMessages = SettingsEntryKey("user.goExploreMessages")
+        val GoExploreQr = SettingsEntryKey("user.goExploreQr")
+
         val GroupSecurity = SettingsEntryKey("user.group.security")
         val Logout = SettingsEntryKey("user.logout")
         val FreezeAccount = SettingsEntryKey("user.freezeAccount")
@@ -470,6 +477,33 @@ object UserSettings {
                 key = Keys.MessageManage,
                 title = "信息管理",
                 subtitle = "查看校内通知与系统消息",
+            ),
+
+            SettingsGroupHeader(Keys.GroupJump, "快捷跳转"),
+            SettingsActionEntry(
+                key = Keys.GoProfileMe,
+                title = "个人中心（我）",
+                subtitle = "查看学校档案、农屿信息与公开资料配置",
+            ),
+            SettingsActionEntry(
+                key = Keys.GoExploreMe,
+                title = "探索 · 我的主页",
+                subtitle = "查看发帖、点赞、收藏与浏览记录",
+            ),
+            SettingsActionEntry(
+                key = Keys.GoExploreFriends,
+                title = "朋友与群聊",
+                subtitle = "搜索好友、管理新朋友申请与群聊",
+            ),
+            SettingsActionEntry(
+                key = Keys.GoExploreMessages,
+                title = "社交信息",
+                subtitle = "查看农屿社区互动与系统通知",
+            ),
+            SettingsActionEntry(
+                key = Keys.GoExploreQr,
+                title = "我的二维码",
+                subtitle = "展示或刷新加好友二维码",
             ),
         )
 

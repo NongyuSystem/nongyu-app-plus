@@ -1,6 +1,7 @@
 package com.nongyu.appplus.shell
 
 import com.nongyu.appplus.explore.ui.ExploreHome
+import com.nongyu.appplus.explore.ui.ExploreUserDetailSheet
 import com.nongyu.appplus.shell.state.TIMETABLE_TAB
 import com.nongyu.appplus.shell.state.AutoDismissPlaceholderHint
 import com.nongyu.appplus.shell.state.rememberTimetableIconFill
@@ -29,9 +30,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nongyu.appplus.design.LocalAvatarBitmapLoader
+import com.nongyu.appplus.design.LocalUserDetailOpener
 import com.nongyu.appplus.design.NongyuAppPlusTheme
 import com.nongyu.appplus.design.NongyuTheme
 import com.nongyu.appplus.design.uiScaleFor
+import com.nongyu.appplus.profile.data.AvatarImageLoader
 import com.nongyu.appplus.profile.model.ProfileFieldItem
 import com.nongyu.appplus.profile.ui.ProfileHome
 import com.nongyu.appplus.settings.model.SettingsSectionKey
@@ -98,8 +102,11 @@ fun MainShell() {
     // 详见 docs/specs/界面层.md §8.5：课程详情与画像字段详情状态提升到 Shell（共用底栏 BarMode.Detail）
     var detailCourse by remember { mutableStateOf<CourseEntry?>(null) }
     var detailProfileField by remember { mutableStateOf<ProfileFieldItem?>(null) }
+    var activeUserDetail by remember { mutableStateOf<Pair<Long, String?>?>(null) }
     var profileSubpage by remember { mutableStateOf<String?>(null) }
     var pendingProfileNavigation by remember { mutableStateOf<PageNavigationRequest?>(null) }
+    var exploreSubpage by remember { mutableStateOf<String?>(null) }
+    var pendingExploreNavigation by remember { mutableStateOf<PageNavigationRequest?>(null) }
 
     // 切换 Tab 时关闭另一页残留的详情卡
     LaunchedEffect(selectedTab) {
@@ -140,6 +147,7 @@ fun MainShell() {
             profileFieldDetailOpen = detailProfileField != null,
             profileFieldKey = detailProfileField?.key?.name,
             profileSubpage = profileSubpage?.let { PageCodec.parse(it) },
+            exploreSubpage = exploreSubpage?.let { PageCodec.parse(it) },
         ),
     )
     LaunchedEffect(resolvedShellPage) {
@@ -154,7 +162,12 @@ fun MainShell() {
                 selectedTab = parsed.tabIndex
                 settingsState.open = false
                 pendingProfileNavigation = null
-                PageNavigator.consumePending(nav.id)
+                if (parsed.tabIndex == AppPageId.TAB_EXPLORE) {
+                    pendingExploreNavigation = nav
+                } else {
+                    pendingExploreNavigation = null
+                    PageNavigator.consumePending(nav.id)
+                }
             }
             is ParsedPageTarget.TimetableSettings -> {
                 selectedTab = TIMETABLE_TAB
@@ -162,11 +175,19 @@ fun MainShell() {
                 settingsState.gearCenterPx = null
                 settingsState.open = true
                 pendingProfileNavigation = null
+                pendingExploreNavigation = null
                 PageNavigator.consumePending(nav.id)
+            }
+            is ParsedPageTarget.ExplorePage -> {
+                selectedTab = AppPageId.TAB_EXPLORE
+                settingsState.open = false
+                pendingProfileNavigation = null
+                pendingExploreNavigation = nav
             }
             is ParsedPageTarget.ProfilePage -> {
                 selectedTab = com.nongyu.appplus.shell.state.PROFILE_TAB
                 settingsState.open = false
+                pendingExploreNavigation = null
                 pendingProfileNavigation = nav
             }
             else -> PageNavigator.consumePending(nav.id)
@@ -195,7 +216,11 @@ fun MainShell() {
         val uiScale = uiScaleFor(maxWidth.value)
         val density = LocalDensity.current
         // 浮层（设置面板 / 时间条 / 底栏）直接读它换算 dp，不必层层传 s()
-        CompositionLocalProvider(LocalUiScale provides uiScale) {
+        CompositionLocalProvider(
+        LocalUiScale provides uiScale,
+        LocalAvatarBitmapLoader provides { ctx, url -> AvatarImageLoader.load(ctx, url) },
+        LocalUserDetailOpener provides { uid, avatarUrl -> activeUserDetail = uid to avatarUrl },
+    ) {
 
         // 详情卡三档高度：简介 146 / 详情 380 / 详情+删除 424（留足底部安全边距）。
         val barMetrics = BarMetrics(
@@ -295,6 +320,12 @@ fun MainShell() {
                 ExploreHome(
                     uiScale = uiScale,
                     isNight = settingsState.profileNightMode,
+                    pendingNavigation = pendingExploreNavigation,
+                    onConsumeNavigation = { navId ->
+                        pendingExploreNavigation = null
+                        PageNavigator.consumePending(navId)
+                    },
+                    onSubpageChange = { exploreSubpage = it },
                 )
             },
             profile = {
@@ -347,8 +378,11 @@ fun MainShell() {
             )
         }
 
-        ShellBottomBar(
-            barMode = barMode,
+        val hideBottomBar = selectedTab == AppPageId.TAB_EXPLORE &&
+            exploreSubpage == AppPageId.EXPLORE_ME_SCAN
+        if (!hideBottomBar) {
+            ShellBottomBar(
+                barMode = barMode,
             barMorph = barMorph,
             detailCourse = detailCourse,
             detailProfileField = detailProfileField,
@@ -382,7 +416,8 @@ fun MainShell() {
             onWeekEdit = { dialogToggles.weekEdit = true },
             onLocationEdit = { dialogToggles.locationEdit = true },
             onLocationNav = { dialogToggles.locationNav = true },
-        )
+            )
+        }
 
         placeholderHint?.let { hint ->
             PlaceholderHint(
@@ -392,14 +427,16 @@ fun MainShell() {
             )
         }
 
-        // 星云球宿主：层级 dim -> 雷达波 -> 球体 由 OrbHost 内部保证，不能调换。
-        OrbNebula(
-            state = orbState,
-            orbSize = scaledDp(78.dp, uiScale),
-            mode = mode,
-            barMode = barMode,
-            onModeChange = { mode = it },
-        )
+        if (!hideBottomBar) {
+            // 星云球宿主：层级 dim -> 雷达波 -> 球体 由 OrbHost 内部保证，不能调换。
+            OrbNebula(
+                state = orbState,
+                orbSize = scaledDp(78.dp, uiScale),
+                mode = mode,
+                barMode = barMode,
+                onModeChange = { mode = it },
+            )
+        }
 
         // 拖时间条时的遮罩：必须在星云球之后（维护者要求遮板遮住星云球）。
         RulerScrim(visible = rulerState.dragging)
@@ -428,6 +465,16 @@ fun MainShell() {
             onDismissWeekEdit = { dialogToggles.weekEdit = false },
             onDismissLocationNav = { dialogToggles.locationNav = false },
             )
+
+        activeUserDetail?.let { (uid, avatarUrl) ->
+            ExploreUserDetailSheet(
+                userId = uid,
+                initialAvatarUrl = avatarUrl,
+                uiScale = uiScale,
+                isNight = colors.surface.colorCard.red < 0.5f,
+                onDismiss = { activeUserDetail = null },
+            )
+        }
         }
     }
 }

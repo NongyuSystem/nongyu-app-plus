@@ -865,7 +865,6 @@ fun SettingsSubpageBody(
                                                 NetHolder.identity(context).changePassword(
                                                     ChangePasswordRequest(
                                                         oldPassword = oldTrimmed,
-                                                        currentPassword = oldTrimmed,
                                                         newPassword = newPwd,
                                                     )
                                                 )

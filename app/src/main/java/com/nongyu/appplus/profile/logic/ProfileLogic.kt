@@ -52,6 +52,7 @@ object ProfileLogic {
      * 纯函数，Android 侧 DataStore 适配只负责调用它。
      */
     fun mergeForStorage(old: ProfileSnapshot, patch: ProfileSnapshot): ProfileSnapshot = old.copy(
+        userId = patch.userId ?: old.userId,
         studentNo = prefer(patch.studentNo, old.studentNo),
         name = prefer(patch.name, old.name),
         nickname = prefer(patch.nickname, old.nickname),
@@ -60,6 +61,9 @@ object ProfileLogic {
         className = prefer(patch.className, old.className),
         grade = prefer(patch.grade, old.grade),
         avatarUrl = prefer(patch.avatarUrl, old.avatarUrl),
+        coverUrl = patch.coverUrl ?: old.coverUrl,
+        badge = patch.badge ?: old.badge,
+        publicTags = if (patch.publicTags.isNotEmpty() || patch.hasMeResponse) patch.publicTags else old.publicTags,
         qq = prefer(patch.qq, old.qq),
         expiresAtUnixSeconds = patch.expiresAtUnixSeconds ?: old.expiresAtUnixSeconds,
         hasMeResponse = old.hasMeResponse || patch.hasMeResponse,

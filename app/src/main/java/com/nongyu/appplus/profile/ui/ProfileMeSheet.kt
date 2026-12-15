@@ -122,8 +122,17 @@ fun ProfileMeSheet(
     var boxHeightPx by remember { mutableStateOf(0) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var flippedToNongyu by remember { mutableStateOf(false) }
+    val schoolScrollState = rememberScrollState()
     LaunchedEffect(visible) {
-        if (!visible) flippedToNongyu = false
+        if (!visible) {
+            flippedToNongyu = false
+            collapse = 0f
+            schoolScrollState.scrollTo(0)
+        }
+    }
+    LaunchedEffect(flippedToNongyu) {
+        collapse = 0f
+        schoolScrollState.scrollTo(0)
     }
     val flipRotation by animateFloatAsState(
         targetValue = if (flippedToNongyu) 180f else 0f,
@@ -219,8 +228,7 @@ fun ProfileMeSheet(
                     .onSizeChanged {
                         boxWidthPx = it.width
                         boxHeightPx = it.height
-                    }
-                    .nestedScroll(nestedScrollConnection),
+                    },
             ) {
                 if (showBackFace) {
                     Box(
@@ -257,6 +265,7 @@ fun ProfileMeSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .nestedScroll(nestedScrollConnection)
                         .clip(RoundedCornerShape(20.dp))
                         .background(cardBg)
                         .border(1.dp, cardBorder, RoundedCornerShape(20.dp)),
@@ -282,7 +291,7 @@ fun ProfileMeSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(schoolScrollState)
                             .padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -622,50 +631,51 @@ fun ProfileMeSheet(
                         ),
                 )
 
-                // ── 左上角反转按钮 ──────────────────────────────
-                ProfileFlipPillButton(
-                    iconRes = R.drawable.ic_profile_school,
-                    label = "学校",
-                    highlighted = false,
-                    accent = colors.brand.colorBrand,
-                    cardBg = cardBg,
-                    cardBorder = cardBorder,
-                    titleColor = titleColor,
-                    uiScale = uiScale,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(top = 12.dp, start = 12.dp),
-                    onClick = { flippedToNongyu = true },
-                )
-
-                // ── 右上角关闭按钮 ──────────────────────────────
-                Box(
+                // ── 右上角：关闭按钮 + 学校/农屿切换键（切换键在关闭键左侧）──
+                Row(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 12.dp, end = 12.dp)
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(cardBg.copy(alpha = 0.88f))
-                        .border(1.dp, cardBorder, CircleShape)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center,
+                        .padding(top = 12.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    androidx.compose.foundation.Canvas(modifier = Modifier.size(13.dp)) {
-                        val strokeW = 1.8.dp.toPx()
-                        drawLine(
-                            color = titleColor,
-                            start = androidx.compose.ui.geometry.Offset(0f, 0f),
-                            end = androidx.compose.ui.geometry.Offset(size.width, size.height),
-                            strokeWidth = strokeW,
-                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                        )
-                        drawLine(
-                            color = titleColor,
-                            start = androidx.compose.ui.geometry.Offset(size.width, 0f),
-                            end = androidx.compose.ui.geometry.Offset(0f, size.height),
-                            strokeWidth = strokeW,
-                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                        )
+                    ProfileFlipPillButton(
+                        iconRes = R.drawable.ic_profile_school,
+                        label = "学校",
+                        highlighted = false,
+                        accent = colors.brand.colorBrand,
+                        cardBg = cardBg,
+                        cardBorder = cardBorder,
+                        titleColor = titleColor,
+                        uiScale = uiScale,
+                        onClick = { flippedToNongyu = true },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(cardBg.copy(alpha = 0.88f))
+                            .border(1.dp, cardBorder, CircleShape)
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.foundation.Canvas(modifier = Modifier.size(13.dp)) {
+                            val strokeW = 1.8.dp.toPx()
+                            drawLine(
+                                color = titleColor,
+                                start = androidx.compose.ui.geometry.Offset(0f, 0f),
+                                end = androidx.compose.ui.geometry.Offset(size.width, size.height),
+                                strokeWidth = strokeW,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            )
+                            drawLine(
+                                color = titleColor,
+                                start = androidx.compose.ui.geometry.Offset(size.width, 0f),
+                                end = androidx.compose.ui.geometry.Offset(0f, size.height),
+                                strokeWidth = strokeW,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            )
+                        }
                     }
                 }
                 }

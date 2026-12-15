@@ -53,6 +53,10 @@ data class ExploreCardItem(
     /** 默认地图轮廓上的归一化锚点 [0f..1f]（异步排版尚未就绪时作为雷达落点）。 */
     val fallbackMapX: Float = 0.5f,
     val fallbackMapY: Float = 0.45f,
+    /** 帖子审核状态（仅「我的帖子」有值）：pending 待审 / rejected 驳回 / published 正常。 */
+    val reviewStatus: String? = null,
+    /** 驳回原因（后端 moderationReason，可空）。 */
+    val moderationReason: String? = null,
 )
 
 /**

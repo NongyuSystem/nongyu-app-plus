@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用内更新：只把 filesDir/update/ 暴露给系统安装器。
+  不暴露整个 filesDir —— FileProvider 的作用域越小越安全。
+  对应 update/data/ApkDownloader.kt 的落盘目录与 ApkInstaller 的 authorities。
+-->
+<paths>
+    <files-path
+        name="update"
+        path="update/" />
+</paths>

@@ -1,6 +1,7 @@
 package com.nongyu.appplus.net.api
 
 import com.nongyu.appplus.net.model.FeedActivityDetailRequest
+import com.nongyu.appplus.net.model.FeedAffinityListDto
 import com.nongyu.appplus.net.model.FeedItemDto
 import com.nongyu.appplus.net.model.FeedItemRefRequest
 import com.nongyu.appplus.net.model.FeedListDto
@@ -48,6 +49,14 @@ interface FeedApi {
     /** `POST /feed/affinity/engage` —— 记录内容流条目的互动信号。 */
     @POST("feed/affinity/engage")
     suspend fun recordEngage(@Body body: FeedItemRefRequest): Response<StatusOkDto>
+
+    /** `GET /feed/affinity` —— 读取当前用户兴趣亲和度列表。 */
+    @GET("feed/affinity")
+    suspend fun getAffinity(): Response<FeedAffinityListDto>
+
+    /** `POST /feed/affinity/recompute` —— 触发重算当前用户兴趣亲和度。 */
+    @POST("feed/affinity/recompute")
+    suspend fun recomputeAffinity(): Response<FeedAffinityListDto>
 
     /** `POST /feed/secondclass/activities` —— 回灌二课活动列表（需携带 `ingestToken`）。 */
     @POST("feed/secondclass/activities")

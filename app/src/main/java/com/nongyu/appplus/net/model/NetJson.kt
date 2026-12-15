@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody
 import retrofit2.Converter
+import retrofit2.Response
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.io.IOException
 
@@ -62,4 +63,13 @@ object NetJson {
                 com.nongyu.appplus.net.core.ApiCall.ParsedEnvelope(it.code, it.message)
             }
         }
+
+    /**
+     * 读取非 2xx 响应中后端返回的 `message`；不兜底错误码或客户端自定义提示。
+     * 注意：`errorBody()` 只允许消费一次，调用方应在确定 `!response.isSuccessful` 后再调用本方法。
+     */
+    fun backendErrorMessage(response: Response<*>?): String? {
+        if (response == null) return null
+        return parseErrorEnvelope(response.errorBody())?.message?.takeIf { it.isNotBlank() }
+    }
 }

@@ -123,6 +123,9 @@ private enum class ExplorePhase {
 fun ExploreHome(
     uiScale: Float,
     isNight: Boolean = false,
+    pendingNavigation: com.nongyu.appplus.shell.model.PageNavigationRequest? = null,
+    onConsumeNavigation: (Long) -> Unit = {},
+    onSubpageChange: (String?) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -133,6 +136,7 @@ fun ExploreHome(
     val subColor = if (isNight) Color(0xFFA7B5AC) else colors.surface.colorTextSecondary
     val cardBg = if (isNight) Color(0xFF1E2420) else colors.surface.colorCard
     val cardBorder = if (isNight) Color(0xFF2E3831) else colors.surface.colorOutline
+    val userDetailOpener = com.nongyu.appplus.design.LocalUserDetailOpener.current
 
     var snapshot by remember { mutableStateOf(ExploreFeedSnapshot(isLoading = true)) }
     var loadedCampusMap by remember { mutableStateOf<LoadedCampusMap?>(null) }
@@ -145,6 +149,143 @@ fun ExploreHome(
     var searchInputText by remember { mutableStateOf("") }
     var showFilterPopover by remember { mutableStateOf(false) }
     var showComposerSheet by remember { mutableStateOf(false) }
+    var showMeSheet by remember { mutableStateOf(false) }
+    var showMeFriendsSheet by remember { mutableStateOf(false) }
+    var showMeNewFriendsDialog by remember { mutableStateOf(false) }
+    var showMeQrDialog by remember { mutableStateOf(false) }
+    var showMeScanSheet by remember { mutableStateOf(false) }
+    var showMeCreateGroupDialog by remember { mutableStateOf(false) }
+    var showMeMessagesSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(
+        showComposerSheet,
+        showMeSheet,
+        showMeFriendsSheet,
+        showMeNewFriendsDialog,
+        showMeQrDialog,
+        showMeScanSheet,
+        showMeCreateGroupDialog,
+        showMeMessagesSheet,
+    ) {
+        onSubpageChange(
+            when {
+                showComposerSheet -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_COMPOSE
+                showMeSheet && showMeFriendsSheet && showMeScanSheet ->
+                    com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_SCAN
+                showMeSheet && showMeFriendsSheet && showMeQrDialog ->
+                    com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_QR
+                showMeSheet && showMeFriendsSheet && showMeCreateGroupDialog ->
+                    com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_CREATE_GROUP
+                showMeSheet && showMeFriendsSheet && showMeNewFriendsDialog ->
+                    com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_NEW_FRIENDS
+                showMeSheet && showMeFriendsSheet -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_FRIENDS
+                showMeSheet && showMeMessagesSheet -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_MESSAGES
+                showMeSheet -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME
+                else -> null
+            },
+        )
+    }
+
+    LaunchedEffect(pendingNavigation?.id) {
+        val nav = pendingNavigation ?: return@LaunchedEffect
+        when (nav.targetPage) {
+            com.nongyu.appplus.shell.model.AppPageId.EXPLORE -> {
+                showComposerSheet = false
+                showMeNewFriendsDialog = false
+                showMeQrDialog = false
+                showMeScanSheet = false
+                showMeCreateGroupDialog = false
+                showMeFriendsSheet = false
+                showMeMessagesSheet = false
+                showMeSheet = false
+            }
+            com.nongyu.appplus.shell.model.AppPageId.EXPLORE_COMPOSE -> {
+                showMeNewFriendsDialog = false
+                showMeQrDialog = false
+                showMeScanSheet = false
+                showMeCreateGroupDialog = false
+                showMeFriendsSheet = false
+                showMeMessagesSheet = false
+                showMeSheet = false
+                showComposerSheet = true
+            }
+            com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME -> {
+                showComposerSheet = false
+                showMeNewFriendsDialog = false
+                showMeQrDialog = false
+                showMeScanSheet = false
+                showMeCreateGroupDialog = false
+                showMeFriendsSheet = false
+                showMeMessagesSheet = false
+                showMeSheet = true
+            }
+            com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_FRIENDS -> {
+                showComposerSheet = false
+                showMeMessagesSheet = false
+                showMeNewFriendsDialog = false
+                showMeQrDialog = false
+                showMeScanSheet = false
+                showMeCreateGroupDialog = false
+                showMeSheet = true
+                showMeFriendsSheet = true
+            }
+            com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_NEW_FRIENDS -> {
+                showComposerSheet = false
+                showMeMessagesSheet = false
+                showMeQrDialog = false
+                showMeScanSheet = false
+                showMeCreateGroupDialog = false
+                showMeSheet = true
+                showMeFriendsSheet = true
+                showMeNewFriendsDialog = true
+            }
+            com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_QR -> {
+                showComposerSheet = false
+                showMeMessagesSheet = false
+                showMeNewFriendsDialog = false
+                showMeScanSheet = false
+                showMeCreateGroupDialog = false
+                showMeSheet = true
+                showMeFriendsSheet = true
+                showMeQrDialog = true
+            }
+            com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_SCAN -> {
+                showComposerSheet = false
+                showMeMessagesSheet = false
+                showMeNewFriendsDialog = false
+                showMeQrDialog = false
+                showMeCreateGroupDialog = false
+                showMeSheet = true
+                showMeFriendsSheet = true
+                showMeScanSheet = true
+            }
+            com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_CREATE_GROUP -> {
+                showComposerSheet = false
+                showMeMessagesSheet = false
+                showMeNewFriendsDialog = false
+                showMeQrDialog = false
+                showMeScanSheet = false
+                showMeSheet = true
+                showMeFriendsSheet = true
+                showMeCreateGroupDialog = true
+            }
+            com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_MESSAGES -> {
+                showComposerSheet = false
+                showMeNewFriendsDialog = false
+                showMeQrDialog = false
+                showMeScanSheet = false
+                showMeCreateGroupDialog = false
+                showMeFriendsSheet = false
+                showMeSheet = true
+                showMeMessagesSheet = true
+            }
+            com.nongyu.appplus.shell.model.AppPageId.EXPLORE_USER -> {
+                val targetUid = nav.targetPage.substringAfter("?id=", "").toLongOrNull() ?: 570L
+                userDetailOpener?.invoke(targetUid, null)
+            }
+        }
+        onConsumeNavigation(nav.id)
+    }
 
     var phase by remember { mutableStateOf(ExplorePhase.MAP_FADE_IN) }
     var reloadNonce by remember { mutableIntStateOf(0) }
@@ -214,24 +355,18 @@ fun ExploreHome(
         withContext(Dispatchers.IO) {
             val detected = CampusLocationProvider.detectCampus(context)
             campusLabel = CampusLocatorLogic.weatherQueryCampus(detected).label
+            NetHolder.api(context).meNongyu()
             val cachedProfile = NetHolder.profileStore(context).read()
-            val name = cachedProfile?.name?.trim().orEmpty()
-                .ifEmpty { cachedProfile?.nickname?.trim().orEmpty() }
-            if (name.isNotEmpty()) {
-                userInitial = name.take(1)
+            val display = cachedProfile?.nickname?.trim().orEmpty()
+                .ifEmpty { cachedProfile?.name?.trim().orEmpty() }
+            if (display.isNotEmpty()) {
+                userInitial = display.take(1)
             }
             val avatarUrl = cachedProfile?.avatarUrl?.trim().orEmpty()
             if (avatarUrl.isNotEmpty() && userAvatarBitmap == null) {
-                runCatching {
-                    val req = Request.Builder().url(avatarUrl).build()
-                    NetHolder.sharedOkHttpClient(context).newCall(req).execute().use { resp ->
-                        if (resp.isSuccessful) {
-                            resp.body?.byteStream()?.let { stream ->
-                                BitmapFactory.decodeStream(stream)?.asImageBitmap()
-                            }
-                        } else null
-                    }
-                }.getOrNull()?.let { bmp -> userAvatarBitmap = bmp }
+                com.nongyu.appplus.profile.data.AvatarImageLoader.load(context, avatarUrl)
+                    ?.asImageBitmap()
+                    ?.let { bmp -> userAvatarBitmap = bmp }
             }
         }
         if (loadedCampusMap == null) {
@@ -664,33 +799,23 @@ fun ExploreHome(
                                 SettingsGlyph(tint = subColor, modifier = Modifier.size(14.dp))
                             }
 
-                            // 头像「我」入口（放在最右侧）
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(accent)
-                                    .border(1.5.dp, accent, CircleShape)
-                                    .clickable { showTextToast(context, "我的探索中心（下一步接入）") },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                val avatarBmp = userAvatarBitmap
-                                if (avatarBmp != null) {
-                                    Image(
-                                        bitmap = avatarBmp,
-                                        contentDescription = "我的探索",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
+                            // 头像「我」入口（放在最右侧，复用通用 UserAvatar 组件）
+                            com.nongyu.appplus.design.UserAvatar(
+                                avatarUrl = null,
+                                userId = null,
+                                clickAble = true,
+                                size = 34.dp,
+                                borderColor = accent,
+                                borderWidth = 1.5.dp,
+                                containerColor = accent,
+                                contentColor = Color.White,
+                                preloadedBitmap = userAvatarBitmap,
+                                onClick = {
+                                    com.nongyu.appplus.shell.state.PageNavigator.navigateTo(
+                                        com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME,
                                     )
-                                } else {
-                                    Text(
-                                        text = userInitial,
-                                        color = Color.White,
-                                        fontSize = (13f * uiScale).sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
+                                },
+                            )
                         }
                     }
 
@@ -817,12 +942,77 @@ fun ExploreHome(
                         .alpha(headerAlpha)
                         .clip(CircleShape)
                         .background(accent)
-                        .clickable { showComposerSheet = true },
+                        .clickable {
+                            com.nongyu.appplus.shell.state.PageNavigator.navigateTo(
+                                com.nongyu.appplus.shell.model.AppPageId.EXPLORE_COMPOSE,
+                            )
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     PlusGlyph(tint = Color.White, modifier = Modifier.size(22.dp))
                 }
             }
+        }
+
+        if (showMeSheet) {
+            ExploreMeSheet(
+                uiScale = uiScale,
+                isNight = isNight,
+                campusLabel = campusLabel,
+                initialAvatar = userAvatarBitmap,
+                showFriendsSheet = showMeFriendsSheet,
+                onOpenFriends = {
+                    com.nongyu.appplus.shell.state.PageNavigator.navigateTo(
+                        com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_FRIENDS,
+                    )
+                },
+                onCloseFriends = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
+                showNewFriendsDialog = showMeNewFriendsDialog,
+                onOpenNewFriends = {
+                    com.nongyu.appplus.shell.state.PageNavigator.navigateTo(
+                        com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_NEW_FRIENDS,
+                    )
+                },
+                onCloseNewFriends = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
+                showQrDialog = showMeQrDialog,
+                onOpenQr = {
+                    com.nongyu.appplus.shell.state.PageNavigator.navigateTo(
+                        com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_QR,
+                    )
+                },
+                onCloseQr = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
+                showScanSheet = showMeScanSheet,
+                onOpenScan = {
+                    com.nongyu.appplus.shell.state.PageNavigator.navigateTo(
+                        com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_SCAN,
+                    )
+                },
+                onCloseScan = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
+                showCreateGroupDialog = showMeCreateGroupDialog,
+                onOpenCreateGroup = {
+                    com.nongyu.appplus.shell.state.PageNavigator.navigateTo(
+                        com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_CREATE_GROUP,
+                    )
+                },
+                onCloseCreateGroup = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
+                showMessagesSheet = showMeMessagesSheet,
+                onOpenMessages = {
+                    com.nongyu.appplus.shell.state.PageNavigator.navigateTo(
+                        com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_MESSAGES,
+                    )
+                },
+                onCloseMessages = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
+                onDismiss = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
+            )
+        }
+
+        if (showMeScanSheet) {
+            ExploreMeScanSheet(
+                uiScale = uiScale,
+                isNight = isNight,
+                onCompleted = { reloadNonce++ },
+                onDismiss = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
+            )
         }
 
         if (showComposerSheet) {
@@ -833,10 +1023,10 @@ fun ExploreHome(
                 targetBg = if (isNight) Color(0xFF101914) else Color(0xFFF4F7F5),
                 uiScale = uiScale,
                 isNight = isNight,
-                onDismiss = { showComposerSheet = false },
+                onDismiss = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
                 onPublished = {
-                    showComposerSheet = false
                     reloadNonce++
+                    com.nongyu.appplus.shell.state.PageNavigator.goBack()
                 },
             )
         }
@@ -1156,7 +1346,7 @@ private fun categoryPalette(
 }
 
 @Composable
-private fun ExploreCardContent(
+internal fun ExploreCardContent(
     item: ExploreCardItem,
     uiScale: Float,
     isNight: Boolean,
@@ -1207,6 +1397,47 @@ private fun ExploreCardContent(
                 fontSize = (10f * uiScale).sp,
                 fontWeight = FontWeight.Bold,
             )
+        }
+
+        // 审核状态徽标：仅 pending / rejected 显示；published 或空一律不显示
+        val reviewLabel = when (item.reviewStatus) {
+            "pending" -> "待审"
+            "rejected" -> "驳回"
+            else -> null
+        }
+        if (reviewLabel != null) {
+            val reviewColor = if (item.reviewStatus == "rejected") {
+                Color(0xFFC94A4A)
+            } else {
+                Color(0xFFE0A030)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(reviewColor.copy(alpha = if (isNight) 0.22f else 0.12f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = reviewLabel,
+                        color = reviewColor,
+                        fontSize = (10f * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                if (item.reviewStatus == "rejected" && !item.moderationReason.isNullOrBlank()) {
+                    Text(
+                        text = item.moderationReason.orEmpty(),
+                        color = subColor,
+                        fontSize = (9.5f * uiScale).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
 
         Text(

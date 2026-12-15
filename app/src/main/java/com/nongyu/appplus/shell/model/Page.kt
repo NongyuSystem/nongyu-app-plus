@@ -41,6 +41,24 @@ sealed interface Page {
 
     data object Explore : Page { override val path = "explore" }
 
+    // ── 探索页子页 ──────────────────────────────────────────
+
+    sealed interface ExploreSub : Page {
+        val childPath: String
+        override val path: String get() = "${Explore.path}:$childPath"
+
+        data object Compose : ExploreSub { override val childPath = "compose" }
+        data object Me : ExploreSub { override val childPath = "me" }
+        data object MeFriends : ExploreSub { override val childPath = "me:friends" }
+        data object MeNewFriends : ExploreSub { override val childPath = "me:friends:new" }
+        data object MeQr : ExploreSub { override val childPath = "me:qr" }
+        data object MeScan : ExploreSub { override val childPath = "me:scan" }
+        data object MeCreateGroup : ExploreSub { override val childPath = "me:create-group" }
+        data object MeMessages : ExploreSub { override val childPath = "me:messages" }
+        data object UserDetail : ExploreSub { override val childPath = "user" }
+        data object Settings : ExploreSub { override val childPath = "settings" }
+    }
+
     data object Profile : Page { override val path = "profile" }
 
     // ── 课程表子页 ──────────────────────────────────────────

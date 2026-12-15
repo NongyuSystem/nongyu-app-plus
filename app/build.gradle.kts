@@ -158,6 +158,13 @@ dependencies {
     implementation(libs.filament.utils.android)
     implementation(libs.gltfio.android)
 
+    // 二维码生成/识别 + CameraX 实时扫码
+    implementation(libs.zxing.core)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+
     testImplementation(libs.junit)
     // MockWebServer：假服务端，纯 JVM 可跑（不编译 Android 运行时）。
     // testImplementation 不进 runtime classpath，R8 看不到，不会污染 release。

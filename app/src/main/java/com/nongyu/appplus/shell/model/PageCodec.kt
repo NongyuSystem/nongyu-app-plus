@@ -36,6 +36,20 @@ object PageCodec {
         )
         addAll(
             listOf(
+                Page.ExploreSub.Compose,
+                Page.ExploreSub.Me,
+                Page.ExploreSub.MeFriends,
+                Page.ExploreSub.MeNewFriends,
+                Page.ExploreSub.MeQr,
+                Page.ExploreSub.MeScan,
+                Page.ExploreSub.MeCreateGroup,
+                Page.ExploreSub.MeMessages,
+                Page.ExploreSub.UserDetail,
+                Page.ExploreSub.Settings,
+            ),
+        )
+        addAll(
+            listOf(
                 Page.ProfileSub.Roots, Page.ProfileSub.Inbox, Page.ProfileSub.Me,
                 Page.ProfileSub.Score, Page.ProfileSub.SecondClass,
                 Page.ProfileSub.SchoolSite, Page.ProfileSub.SchoolSiteChild.Settings,
@@ -78,6 +92,11 @@ object PageCodec {
         // 课程表
         if (path.startsWith("${Page.Timetable.path}:")) {
             return ALL.firstOrNull { it is Page.TimetableSub && it.path == path }
+        }
+
+        // 探索页
+        if (path.startsWith("${Page.Explore.path}:")) {
+            return ALL.firstOrNull { it is Page.ExploreSub && it.path == path }
         }
 
         if (!path.startsWith("${Page.Profile.path}:")) return null

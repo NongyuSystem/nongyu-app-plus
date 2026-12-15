@@ -87,6 +87,7 @@ import com.nongyu.appplus.explore.logic.PostTypeSpec
 import com.nongyu.appplus.explore.model.ExplorePostBoard
 import com.nongyu.appplus.net.NetHolder
 import com.nongyu.appplus.net.model.CreatePostRequest
+import com.nongyu.appplus.net.model.NetJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -830,17 +831,21 @@ internal fun ExplorePostComposerSheet(
                                     attachments = uploadedIds.takeIf { it.isNotEmpty() },
                                     detail = ExplorePostLogic.buildDetailMapFromValues(activeTypeSpec, detailValues),
                                 )
-                                val ok = withContext(Dispatchers.IO) {
-                                    runCatching { NetHolder.posts(context).create(req).isSuccessful }
-                                        .getOrDefault(false)
+                                val (ok, errMsg) = withContext(Dispatchers.IO) {
+                                    val resp = runCatching { NetHolder.posts(context).create(req) }.getOrNull()
+                                    if (resp?.isSuccessful == true) {
+                                        true to null
+                                    } else {
+                                        false to NetJson.backendErrorMessage(resp)
+                                    }
                                 }
                                 isSubmitting = false
                                 if (ok) {
                                     ExplorePostDraftStore.clear(context)
                                     showTextToast(context, "发布成功", uiScale = uiScale)
                                     onPublished()
-                                } else {
-                                    showTextToast(context, "发布失败，请检查内容或网络", uiScale = uiScale)
+                                } else if (errMsg != null) {
+                                    showTextToast(context, errMsg, uiScale = uiScale)
                                 }
                             }
                         },

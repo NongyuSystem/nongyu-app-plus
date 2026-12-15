@@ -11,7 +11,7 @@ import retrofit2.http.GET
 import retrofit2.http.POST
 
 /**
- * i川农（PU）token 托管接口（客户端契约；后端端点待维护者安排实现）。
+ * i川农（PU）token 托管接口（与后端 `internal/school/secondclass/putoken.go` 对齐）。
  *
  * ## 与 [WebVpnApi] 完全同构的三条路由
  * | 路由 | 用途 |

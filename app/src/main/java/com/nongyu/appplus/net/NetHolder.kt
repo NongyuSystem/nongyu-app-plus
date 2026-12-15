@@ -332,6 +332,22 @@ object NetHolder {
         return r.create(com.nongyu.appplus.net.api.FeedApi::class.java)
     }
 
+    /** `GET /messages` 等站内信端点（需 Bearer）。 */
+    fun messages(context: Context): com.nongyu.appplus.net.api.MessageApi {
+        val r = retrofitRef ?: synchronized(this) {
+            retrofitRef ?: buildRetrofit(context.applicationContext).also { retrofitRef = it }
+        }
+        return r.create(com.nongyu.appplus.net.api.MessageApi::class.java)
+    }
+
+    /** `GET /friends`、`GET /chat/conversations` 等社交与群聊端点（需 Bearer）。 */
+    fun social(context: Context): com.nongyu.appplus.net.api.SocialApi {
+        val r = retrofitRef ?: synchronized(this) {
+            retrofitRef ?: buildRetrofit(context.applicationContext).also { retrofitRef = it }
+        }
+        return r.create(com.nongyu.appplus.net.api.SocialApi::class.java)
+    }
+
     /**
      * UI 侧「网关票失效/缺失」回调注入点（WebVPN 登录弹窗）。
      *

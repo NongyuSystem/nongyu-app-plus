@@ -12,22 +12,20 @@ import com.nongyu.appplus.profile.model.ProfileSnapshot
  */
 object ProfileAdapters {
 
-    /** `/identity/me` 成功响应 → 画像 patch（头像与 QQ 只在这里有）。 */
+    /** `/identity/me` 与 `/identity/me/school` 成功响应 → 画像 patch（学校档案字段）。 */
     fun fromMe(dto: ProfileDto): ProfileSnapshot = ProfileSnapshot(
         studentNo = dto.studentNo,
         name = dto.name,
-        nickname = dto.nickname,
         college = dto.college,
         major = dto.major,
         className = dto.className,
         grade = dto.grade,
-        avatarUrl = dto.avatarUrl,
-        qq = dto.qq,
         hasMeResponse = true,
     )
 
-    /** 登录成功响应 → 画像 patch（学号与过期时间只在这里有）。 */
+    /** 登录成功响应 → 画像 patch（学号、userId 与过期时间只在这里有）。 */
     fun fromLogin(dto: LoginDto): ProfileSnapshot = ProfileSnapshot(
+        userId = dto.user?.id,
         studentNo = dto.user?.studentNo,
         name = dto.user?.name,
         nickname = dto.user?.nickname,
@@ -38,5 +36,16 @@ object ProfileAdapters {
         avatarUrl = dto.user?.avatarUrl,
         expiresAtUnixSeconds = dto.expiresAt,
         hasMeResponse = false,
+    )
+
+    /** `GET /identity/me/nongyu` 或 `PATCH /identity/me/profile` → 画像 patch。 */
+    fun fromNongyuMe(dto: com.nongyu.appplus.net.model.NongyuMeDto): ProfileSnapshot = ProfileSnapshot(
+        userId = dto.userId.takeIf { it > 0L },
+        nickname = dto.nickname.ifBlank { null },
+        coverUrl = dto.coverUrl,
+        badge = dto.badge,
+        avatarUrl = dto.avatarUrl.ifBlank { null },
+        publicTags = dto.publicTags,
+        hasMeResponse = true,
     )
 }

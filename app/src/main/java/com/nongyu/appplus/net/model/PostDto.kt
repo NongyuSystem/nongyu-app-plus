@@ -39,6 +39,7 @@ data class PostDto(
     val body: String? = null,
     /** `omitempty`：无附件时字段不出现。 */
     val attachments: List<String>? = null,
+    val anonymous: Boolean = false,
     /** `omitempty`：无附件时字段不出现。 */
     val attachmentUrls: List<String>? = null,
     /** RFC3339 字符串。 */
@@ -46,6 +47,8 @@ data class PostDto(
     /** 未编辑为 `null`。 */
     val editedAt: String? = null,
     val isMine: Boolean? = null,
+    val status: String? = null,
+    val moderationReason: String? = null,
     /** 仅详情有值。 */
     val likedByMe: Boolean? = null,
     /** 仅详情有值。 */
@@ -148,6 +151,7 @@ data class CreatePostRequest(
     val title: String? = null,
     val body: String? = null,
     val attachments: List<String>? = null,
+    val anonymous: Boolean = false,
     /**
      * 结构化字段（评价贴必填）。
      *
@@ -167,6 +171,7 @@ data class UpdatePostRequest(
     val title: String? = null,
     val body: String? = null,
     val attachments: List<String>? = null,
+    val detail: Map<String, JsonElement>? = null,
 )
 
 /** `POST /posts/:id/replies` 的请求体。 */

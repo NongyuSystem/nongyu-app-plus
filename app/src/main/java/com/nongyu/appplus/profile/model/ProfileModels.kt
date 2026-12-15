@@ -20,6 +20,7 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class ProfileSnapshot(
+    val userId: Long? = null,
     val studentNo: String? = null,
     val name: String? = null,
     val nickname: String? = null,
@@ -28,6 +29,9 @@ data class ProfileSnapshot(
     val className: String? = null,
     val grade: String? = null,
     val avatarUrl: String? = null,
+    val coverUrl: String? = null,
+    val badge: String? = null,
+    val publicTags: List<String> = emptyList(),
     val qq: String? = null,
     val expiresAtUnixSeconds: Long? = null,
     val hasMeResponse: Boolean = false,

@@ -94,3 +94,15 @@ data class FeedActivityDetailRequest(
 data class FeedItemRefRequest(
     val itemId: Long,
 )
+
+@Serializable
+data class FeedAffinityItemDto(
+    val category: String = "",
+    val score: Double = 0.0,
+    val updatedAt: String = "",
+)
+
+@Serializable
+data class FeedAffinityListDto(
+    val items: List<FeedAffinityItemDto> = emptyList(),
+)

@@ -142,6 +142,7 @@ fun rememberUnifiedSettingsController(
     var safetyDialog by remember { mutableStateOf<AccountSafetyDialog?>(null) }
     var activeSubpage by remember { mutableStateOf<SettingsSubpage?>(null) }
     var showTermStartDateDialog by remember { mutableStateOf(false) }
+    var showMyQrDialog by remember { mutableStateOf(false) }
 
     fun performCalendarSync() {
         scope.launch {
@@ -255,27 +256,11 @@ fun rememberUnifiedSettingsController(
                         TextButton(
                             enabled = !safetyBusy,
                             onClick = {
-                                safetyBusy = true
-                                scope.launch {
-                                    val resp = withContext(Dispatchers.IO) {
-                                        runCatching { NetHolder.identity(context).unfreezeAccount() }.getOrNull()
-                                    }
-                                    safetyBusy = false
-                                    if (resp != null && resp.isSuccessful) {
-                                        safetyDialog = null
-                                        showTextToast(context, "账号已解冻", uiScale = uiScale)
-                                    } else {
-                                        val code = resp?.code()
-                                        showTextToast(
-                                            context,
-                                            if (code != null) "解冻失败（HTTP $code）" else "网络异常，解冻失败",
-                                            uiScale = uiScale,
-                                        )
-                                    }
-                                }
+                                safetyDialog = null
+                                showTextToast(context, "解冻需在未登录状态凭学号与密码发起", uiScale = uiScale)
                             },
                         ) {
-                            Text("解冻账号")
+                            Text("解冻说明")
                         }
                     }
                     TextButton(
@@ -384,6 +369,14 @@ fun rememberUnifiedSettingsController(
         lastSyncSummary = lastSyncSummary,
         termStartSummary = settingsState.termStart.toString(),
     )
+
+    if (showMyQrDialog) {
+        com.nongyu.appplus.explore.ui.ExploreMeQrDialog(
+            uiScale = uiScale,
+            isNight = NongyuTheme.colors.surface.colorCard.red < 0.5f,
+            onDismiss = { showMyQrDialog = false },
+        )
+    }
 
     return UnifiedSettingsController(
         content = content,
@@ -643,8 +636,26 @@ fun rememberUnifiedSettingsController(
                 UserSettings.Keys.PostManage -> {
                     activeSubpage = SettingsSubpage.UserPostManage
                 }
-                UserSettings.Keys.MessageManage -> {
-                    PageNavigator.navigateTo(AppPageId.PROFILE_INBOX)
+                UserSettings.Keys.MessageManage,
+                UserSettings.Keys.GoProfileMe,
+                UserSettings.Keys.GoExploreMe,
+                UserSettings.Keys.GoExploreFriends,
+                UserSettings.Keys.GoExploreMessages -> {
+                    val target = when (key) {
+                        UserSettings.Keys.MessageManage -> AppPageId.PROFILE_INBOX
+                        UserSettings.Keys.GoProfileMe -> AppPageId.PROFILE_ME
+                        UserSettings.Keys.GoExploreMe -> AppPageId.EXPLORE_ME
+                        UserSettings.Keys.GoExploreFriends -> AppPageId.EXPLORE_ME_FRIENDS
+                        else -> AppPageId.EXPLORE_ME_MESSAGES
+                    }
+                    val src = CurrentPageHolder.current.takeIf { it.startsWith(AppPageId.PROFILE_SETTING) }
+                        ?: AppPageId.PROFILE_SETTING_USER
+                    settingsState.open = false
+                    onDismissHost()
+                    PageNavigator.navigateTo(target, sourcePage = src)
+                }
+                UserSettings.Keys.GoExploreQr -> {
+                    showMyQrDialog = true
                 }
                 UserSettings.Keys.Logout -> {
                     safetyDialog = AccountSafetyDialog.LOGOUT
