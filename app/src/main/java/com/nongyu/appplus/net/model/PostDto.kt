@@ -232,3 +232,59 @@ data class PostTypeRuleDto(
 data class PostTypeRulesResponseDto(
     val items: List<PostTypeRuleDto> = emptyList(),
 )
+
+/** `GET /posts/me/received-summary` 关注者条目。 */
+@Serializable
+data class WatcherDto(
+    val anonymous: Boolean = false,
+    val userId: Long? = null,
+    val nickname: String = "",
+    val avatarUrl: String = "",
+    val interactionCount: Int = 0,
+    val lastInteractedAt: String = "",
+)
+
+/** `GET /posts/me/received-summary` 响应。 */
+@Serializable
+data class ReceivedSummaryDto(
+    val todayLikes: Int = 0,
+    val todayFavorites: Int = 0,
+    val totalLikes: Int = 0,
+    val totalFavorites: Int = 0,
+    val watchers: List<WatcherDto> = emptyList(),
+)
+
+/** `GET /posts/me/interactions` 互动发起方。 */
+@Serializable
+data class InteractionActorDto(
+    val userId: Long? = null,
+    val nickname: String = "",
+    val avatarUrl: String = "",
+)
+
+/** `GET /posts/me/interactions` 被互动作品摘要。 */
+@Serializable
+data class InteractionPostDto(
+    val id: Long = 0L,
+    val title: String = "",
+    val board: String = "",
+    val coverUrl: String = "",
+)
+
+/** `GET /posts/me/interactions` 单条明细。 */
+@Serializable
+data class ReceivedInteractionItemDto(
+    val id: Long = 0L,
+    val type: String = "",
+    val createdAt: String = "",
+    val anonymous: Boolean = false,
+    val actor: InteractionActorDto = InteractionActorDto(),
+    val post: InteractionPostDto = InteractionPostDto(),
+)
+
+/** `GET /posts/me/interactions` 响应：`{"items":[...],"next":"..."}`。 */
+@Serializable
+data class ReceivedInteractionsListDto(
+    val items: List<ReceivedInteractionItemDto> = emptyList(),
+    val next: String? = null,
+)

@@ -55,6 +55,9 @@ sealed interface Page {
         data object MeScan : ExploreSub { override val childPath = "me:scan" }
         data object MeCreateGroup : ExploreSub { override val childPath = "me:create-group" }
         data object MeMessages : ExploreSub { override val childPath = "me:messages" }
+        data object MeLikes : ExploreSub { override val childPath = "me:likes" }
+        data object MeFavorites : ExploreSub { override val childPath = "me:favorites" }
+        data object MeViews : ExploreSub { override val childPath = "me:views" }
         data object UserDetail : ExploreSub { override val childPath = "user" }
         data object Settings : ExploreSub { override val childPath = "settings" }
     }

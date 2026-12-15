@@ -208,56 +208,58 @@ fun ExploreUserDetailSheet(
                     }
 
                     val isFriend = p?.isFriend == true
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    isFriend || friendRequested -> pillBg
-                                    else -> accent
-                                },
-                            )
-                            .border(
-                                1.dp,
-                                if (isFriend || friendRequested) pillBorder else accent,
-                                CircleShape,
-                            )
-                            .clickable(enabled = !isFriend && !friendRequested && !isSendingFriend) {
-                                isSendingFriend = true
-                                scope.launch {
-                                    val (ok, msg) = withContext(Dispatchers.IO) {
-                                        val resp = runCatching {
-                                            NetHolder.social(context).sendFriendRequest(
-                                                SendFriendRequestBody(
-                                                    toUserId = userId,
-                                                    message = "你好，请求添加好友",
-                                                ),
-                                            )
-                                        }.getOrNull()
-                                        if (resp?.isSuccessful == true) {
-                                            true to "已发送好友申请"
-                                        } else {
-                                            false to NetJson.backendErrorMessage(resp)
+                    if (p?.anonymous != true) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        isFriend || friendRequested -> pillBg
+                                        else -> accent
+                                    },
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isFriend || friendRequested) pillBorder else accent,
+                                    CircleShape,
+                                )
+                                .clickable(enabled = !isFriend && !friendRequested && !isSendingFriend) {
+                                    isSendingFriend = true
+                                    scope.launch {
+                                        val (ok, msg) = withContext(Dispatchers.IO) {
+                                            val resp = runCatching {
+                                                NetHolder.social(context).sendFriendRequest(
+                                                    SendFriendRequestBody(
+                                                        toUserId = userId,
+                                                        message = "你好，请求添加好友",
+                                                    ),
+                                                )
+                                            }.getOrNull()
+                                            if (resp?.isSuccessful == true) {
+                                                true to "已发送好友申请"
+                                            } else {
+                                                false to NetJson.backendErrorMessage(resp)
+                                            }
                                         }
+                                        isSendingFriend = false
+                                        if (ok) friendRequested = true
+                                        msg?.let { showTextToast(context, it, uiScale = uiScale) }
                                     }
-                                    isSendingFriend = false
-                                    if (ok) friendRequested = true
-                                    msg?.let { showTextToast(context, it, uiScale = uiScale) }
                                 }
-                            }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = when {
-                                isFriend -> "已是好友"
-                                friendRequested -> "已申请"
-                                isSendingFriend -> "发送中..."
-                                else -> "添加好友"
-                            },
-                            color = if (isFriend || friendRequested) coverForeground else Color.White,
-                            fontSize = (11.5f * uiScale).sp,
-                            fontWeight = FontWeight.Bold,
-                        )
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = when {
+                                    isFriend -> "已是好友"
+                                    friendRequested -> "已申请"
+                                    isSendingFriend -> "发送中..."
+                                    else -> "添加好友"
+                                },
+                                color = if (isFriend || friendRequested) coverForeground else Color.White,
+                                fontSize = (11.5f * uiScale).sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
 
@@ -278,14 +280,17 @@ fun ExploreUserDetailSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        text = "ID $userId",
-                        color = coverSubForeground,
-                        fontSize = (10f * uiScale).sp,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        modifier = Modifier.padding(bottom = 2.dp),
-                    )
+                    if (p?.anonymous != true) {
+                        val displayId = p?.userId ?: userId
+                        Text(
+                            text = "ID $displayId",
+                            color = coverSubForeground,
+                            fontSize = (10f * uiScale).sp,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            modifier = Modifier.padding(bottom = 2.dp),
+                        )
+                    }
                 }
             }
 

@@ -156,6 +156,7 @@ fun ExploreHome(
     var showMeScanSheet by remember { mutableStateOf(false) }
     var showMeCreateGroupDialog by remember { mutableStateOf(false) }
     var showMeMessagesSheet by remember { mutableStateOf(false) }
+    var receivedStatsKind by remember { mutableStateOf<ReceivedStatsKind?>(null) }
 
     LaunchedEffect(
         showComposerSheet,
@@ -166,6 +167,7 @@ fun ExploreHome(
         showMeScanSheet,
         showMeCreateGroupDialog,
         showMeMessagesSheet,
+        receivedStatsKind,
     ) {
         onSubpageChange(
             when {
@@ -180,6 +182,12 @@ fun ExploreHome(
                     com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_NEW_FRIENDS
                 showMeSheet && showMeFriendsSheet -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_FRIENDS
                 showMeSheet && showMeMessagesSheet -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_MESSAGES
+                showMeSheet && receivedStatsKind == ReceivedStatsKind.LIKES ->
+                    com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_LIKES
+                showMeSheet && receivedStatsKind == ReceivedStatsKind.FAVORITES ->
+                    com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_FAVORITES
+                showMeSheet && receivedStatsKind == ReceivedStatsKind.VIEWS ->
+                    com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_VIEWS
                 showMeSheet -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME
                 else -> null
             },
@@ -188,6 +196,7 @@ fun ExploreHome(
 
     LaunchedEffect(pendingNavigation?.id) {
         val nav = pendingNavigation ?: return@LaunchedEffect
+        receivedStatsKind = null
         when (nav.targetPage) {
             com.nongyu.appplus.shell.model.AppPageId.EXPLORE -> {
                 showComposerSheet = false
@@ -278,6 +287,23 @@ fun ExploreHome(
                 showMeFriendsSheet = false
                 showMeSheet = true
                 showMeMessagesSheet = true
+            }
+            com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_LIKES,
+            com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_FAVORITES,
+            com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_VIEWS -> {
+                showComposerSheet = false
+                showMeNewFriendsDialog = false
+                showMeQrDialog = false
+                showMeScanSheet = false
+                showMeCreateGroupDialog = false
+                showMeFriendsSheet = false
+                showMeMessagesSheet = false
+                showMeSheet = true
+                receivedStatsKind = when (nav.targetPage) {
+                    com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_LIKES -> ReceivedStatsKind.LIKES
+                    com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_FAVORITES -> ReceivedStatsKind.FAVORITES
+                    else -> ReceivedStatsKind.VIEWS
+                }
             }
             com.nongyu.appplus.shell.model.AppPageId.EXPLORE_USER -> {
                 val targetUid = nav.targetPage.substringAfter("?id=", "").toLongOrNull() ?: 570L
@@ -1002,6 +1028,16 @@ fun ExploreHome(
                     )
                 },
                 onCloseMessages = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
+                receivedStatsKind = receivedStatsKind,
+                onOpenReceivedStats = { kind ->
+                    val target = when (kind) {
+                        ReceivedStatsKind.LIKES -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_LIKES
+                        ReceivedStatsKind.FAVORITES -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_FAVORITES
+                        ReceivedStatsKind.VIEWS -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_VIEWS
+                    }
+                    com.nongyu.appplus.shell.state.PageNavigator.navigateTo(target)
+                },
+                onCloseReceivedStats = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
                 onDismiss = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
             )
         }

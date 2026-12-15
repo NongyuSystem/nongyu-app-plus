@@ -214,6 +214,7 @@ fun ProfileHome(
                 val velocityTracker = VelocityTracker()
                 detectVerticalDragGestures(
                     onDragStart = {
+                        onFieldOutsideClick()
                         velocityTracker.resetTracking()
                     },
                     onVerticalDrag = { change, dragAmount ->

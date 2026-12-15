@@ -7,6 +7,8 @@ import com.nongyu.appplus.net.model.PostEnvelopeDto
 import com.nongyu.appplus.net.model.PostListDto
 import com.nongyu.appplus.net.model.PostReplyEnvelopeDto
 import com.nongyu.appplus.net.model.PostTypeRulesResponseDto
+import com.nongyu.appplus.net.model.ReceivedInteractionsListDto
+import com.nongyu.appplus.net.model.ReceivedSummaryDto
 import com.nongyu.appplus.net.model.ReviewListDto
 import com.nongyu.appplus.net.model.StatusOkDto
 import com.nongyu.appplus.net.model.UpdatePostRequest
@@ -73,6 +75,18 @@ interface PostApi {
     /** `GET /posts/type-rules` —— 获取全部已启用发帖类型与字段规则（含中文映射）。需 Bearer。 */
     @GET("posts/type-rules")
     suspend fun typeRules(): Response<PostTypeRulesResponseDto>
+
+    /** `GET /posts/me/received-summary` —— 今日/累计获赞与被收藏汇总及关注者列表。需 Bearer。 */
+    @GET("posts/me/received-summary")
+    suspend fun receivedSummary(): Response<ReceivedSummaryDto>
+
+    /** `GET /posts/me/interactions` —— 我收到的点赞/收藏明细分页列表。需 Bearer。 */
+    @GET("posts/me/interactions")
+    suspend fun receivedInteractions(
+        @Query("type") type: String? = null,
+        @Query("cursor") cursor: String? = null,
+        @Query("limit") limit: Int? = null,
+    ): Response<ReceivedInteractionsListDto>
 
     /** GET /posts/:id —— 详情，需 Bearer。回复在 replies，不在 data 里。 */
     @GET("posts/{id}")

@@ -34,17 +34,34 @@ class PageBackStack {
      * @param request 已经构造好的跳转请求（含 target / source / id）
      */
     fun push(request: PageNavigationRequest) {
+        val targetGroup = backGroupOf(request.targetPage)
+        val sourceGroup = backGroupOf(request.sourcePage)
+        if (targetGroup != null && targetGroup == sourceGroup) {
+            val last = stack.lastOrNull()
+            if (last != null && backGroupOf(last.targetPage) == targetGroup) {
+                stack.removeLast()
+                stack.addLast(last.copy(targetPage = request.targetPage, id = request.id))
+            }
+            return
+        }
         stack.addLast(request)
     }
 
     /**
      * 返回上一页：弹出栈顶，返回它的来源页。
      *
-     * @param current 当前页 path（仅用于诊断，不参与决策）
+     * 若栈顶来源与当前页属于同一子窗体组，会连同组内连续切换帧一并清除，
+     * 直接回到进入该子窗体组之前的外部来源页。
+     *
+     * @param current 当前页 path
      * @return 上一页 path；栈空或来源为空时返回 [FALLBACK_PAGE]
      */
     fun back(current: String? = null): String {
-        val top = stack.removeLastOrNull() ?: return FALLBACK_PAGE
+        val currentGroup = current?.let(::backGroupOf)
+        var top = stack.removeLastOrNull() ?: return FALLBACK_PAGE
+        while (currentGroup != null && backGroupOf(top.sourcePage) == currentGroup) {
+            top = stack.removeLastOrNull() ?: return FALLBACK_PAGE
+        }
         return top.sourcePage.takeIf { it.isNotBlank() } ?: FALLBACK_PAGE
     }
 
@@ -54,5 +71,24 @@ class PageBackStack {
     companion object {
         /** 没有历史时回退到的页面：个人页根。 */
         const val FALLBACK_PAGE: String = AppPageId.PROFILE
+
+        /**
+         * 同组子窗体归属：同一组内的兄弟页互切不增加返回层级。
+         */
+        fun backGroupOf(pageId: String): String? {
+            val path = pageId.substringBefore('@').substringBefore('?').trim()
+            return when {
+                path == AppPageId.EXPLORE_ME_LIKES ||
+                    path == AppPageId.EXPLORE_ME_FAVORITES ||
+                    path == AppPageId.EXPLORE_ME_VIEWS -> "explore:workbench"
+                path == AppPageId.EXPLORE_ME_FRIENDS ||
+                    path == AppPageId.EXPLORE_ME_MESSAGES -> "explore:social"
+                path == AppPageId.PROFILE_SETTING ||
+                    path.startsWith("${AppPageId.PROFILE_SETTING}:") -> "profile:setting"
+                path == AppPageId.PROFILE_ABOUT ||
+                    path.startsWith("${AppPageId.PROFILE_ABOUT}:") -> "profile:about"
+                else -> null
+            }
+        }
     }
 }

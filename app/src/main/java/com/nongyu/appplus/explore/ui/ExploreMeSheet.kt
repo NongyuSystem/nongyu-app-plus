@@ -110,6 +110,9 @@ internal fun ExploreMeSheet(
     showMessagesSheet: Boolean,
     onOpenMessages: () -> Unit,
     onCloseMessages: () -> Unit,
+    receivedStatsKind: ReceivedStatsKind? = null,
+    onOpenReceivedStats: (ReceivedStatsKind) -> Unit = {},
+    onCloseReceivedStats: () -> Unit = {},
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -705,7 +708,7 @@ internal fun ExploreMeSheet(
                     count = totalViews,
                     titleColor = titleColor,
                     uiScale = uiScale,
-                    onClick = { activeStatSource = StatSourceKind.VIEWS },
+                    onClick = {},
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -1014,6 +1017,30 @@ internal fun ExploreMeSheet(
                             }
                         }
                     }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(accent.copy(alpha = 0.12f))
+                            .clickable {
+                                val targetKind = if (sourceKind == StatSourceKind.FAVORITES) {
+                                    ReceivedStatsKind.FAVORITES
+                                } else {
+                                    ReceivedStatsKind.LIKES
+                                }
+                                activeStatSource = null
+                                onOpenReceivedStats(targetKind)
+                            }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "查看详情",
+                            color = accent,
+                            fontSize = (13f * uiScale).sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
         }
@@ -1046,6 +1073,20 @@ internal fun ExploreMeSheet(
                 onUnreadChanged = { unreadMessageCount = it },
                 onSwitchToFriends = onOpenFriends,
                 onDismiss = onCloseMessages,
+            )
+        }
+
+        if (receivedStatsKind != null) {
+            ExploreMeReceivedStatsSheet(
+                kind = receivedStatsKind,
+                posts = myPostDtos,
+                totalLikes = totalLikes,
+                totalFavorites = totalFavorites,
+                totalViews = totalViews,
+                uiScale = uiScale,
+                isNight = isNight,
+                onSelectKind = onOpenReceivedStats,
+                onDismiss = onCloseReceivedStats,
             )
         }
     }

@@ -737,11 +737,29 @@ private fun PublicFieldsConfigCard(
     var searchable by remember {
         mutableStateOf(prefs.getBoolean("searchable", true))
     }
+    var anonymousMode by remember {
+        mutableStateOf(prefs.getBoolean("anonymous_mode", false))
+    }
     var selectedFields by remember {
         mutableStateOf(prefs.getStringSet("public_fields", emptySet()).orEmpty().toSet())
     }
     var isSavingFields by remember { mutableStateOf(false) }
     var isSavingSearchable by remember { mutableStateOf(false) }
+    var isSavingAnonymous by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val me = withContext(Dispatchers.IO) {
+            runCatching { NetHolder.identity(context).meNongyu().body() }.getOrNull()
+        }
+        if (me != null) {
+            searchable = me.searchable
+            anonymousMode = me.anonymousMode
+            prefs.edit()
+                .putBoolean("searchable", me.searchable)
+                .putBoolean("anonymous_mode", me.anonymousMode)
+                .apply()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -820,6 +838,78 @@ private fun PublicFieldsConfigCard(
                 Text(
                     text = if (searchable) "已开启" else "已关闭",
                     color = if (searchable) Color.White else subColor,
+                    fontSize = (11f * uiScale).sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(cardSoftBg)
+                .clickable(enabled = !isSavingAnonymous) {
+                    val next = !anonymousMode
+                    isSavingAnonymous = true
+                    scope.launch {
+                        val (res, err) = withContext(Dispatchers.IO) {
+                            val resp = runCatching {
+                                NetHolder.identity(context).setAnonymousMode(
+                                    com.nongyu.appplus.net.model.AnonymousModeRequest(next),
+                                )
+                            }.getOrNull()
+                            if (resp?.isSuccessful == true) {
+                                resp.body() to null
+                            } else {
+                                null to NetJson.backendErrorMessage(resp)
+                            }
+                        }
+                        isSavingAnonymous = false
+                        if (res != null) {
+                            anonymousMode = res.anonymous
+                            searchable = res.searchable
+                            prefs.edit()
+                                .putBoolean("anonymous_mode", res.anonymous)
+                                .putBoolean("searchable", res.searchable)
+                                .apply()
+                            showTextToast(
+                                context,
+                                if (res.anonymous) "已开启完全匿名模式" else "已关闭完全匿名模式",
+                                uiScale = uiScale,
+                            )
+                        } else if (err != null) {
+                            showTextToast(context, err, uiScale = uiScale)
+                        }
+                    }
+                }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "完全匿名（隐身）",
+                    color = titleColor,
+                    fontSize = (13f * uiScale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "开启后他人无法搜索你，主页与互动仅显示匿名与头像",
+                    color = subColor,
+                    fontSize = (11f * uiScale).sp,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (anonymousMode) accent else cardBg)
+                    .border(1.dp, if (anonymousMode) accent else cardBorder, CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = if (anonymousMode) "已开启" else "已关闭",
+                    color = if (anonymousMode) Color.White else subColor,
                     fontSize = (11f * uiScale).sp,
                     fontWeight = FontWeight.Bold,
                 )

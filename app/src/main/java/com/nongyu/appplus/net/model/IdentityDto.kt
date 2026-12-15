@@ -174,6 +174,19 @@ data class NongyuMeDto(
     val badge: String = "",
     val avatarUrl: String = "",
     val publicTags: List<String> = emptyList(),
+    val searchable: Boolean = false,
+    val anonymousMode: Boolean = false,
+)
+
+@Serializable
+data class AnonymousModeRequest(
+    val anonymous: Boolean,
+)
+
+@Serializable
+data class AnonymousModeResponse(
+    val anonymous: Boolean = false,
+    val searchable: Boolean = false,
 )
 
 /**

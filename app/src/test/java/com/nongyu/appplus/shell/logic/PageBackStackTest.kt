@@ -61,4 +61,29 @@ class PageBackStackTest {
         assertEquals(0, s.size)
         assertEquals(PageBackStack.FALLBACK_PAGE, s.back())
     }
+
+    @Test
+    fun `同组子窗体来回切换后一次返回到进入前来源`() {
+        val s = PageBackStack()
+        s.push(req("explore:me:likes", "explore:me"))
+        s.push(req("explore:me:favorites", "explore:me:likes"))
+        s.push(req("explore:me:views", "explore:me:favorites"))
+        s.push(req("explore:me:likes", "explore:me:views"))
+        assertEquals(1, s.size)
+        assertEquals("explore:me", s.back("explore:me:likes"))
+        assertEquals(0, s.size)
+    }
+
+    @Test
+    fun `朋友与信息互切不叠栈且子弹窗仍逐级返回`() {
+        val s = PageBackStack()
+        s.push(req("explore:me:friends", "profile:setting:user"))
+        s.push(req("explore:me:messages", "explore:me:friends"))
+        s.push(req("explore:me:friends", "explore:me:messages"))
+        s.push(req("explore:me:qr", "explore:me:friends"))
+        assertEquals(2, s.size)
+        assertEquals("explore:me:friends", s.back("explore:me:qr"))
+        assertEquals("profile:setting:user", s.back("explore:me:friends"))
+        assertEquals(0, s.size)
+    }
 }

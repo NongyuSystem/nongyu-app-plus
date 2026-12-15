@@ -312,7 +312,8 @@ data class PublicStatsDto(
 /** `GET /users/:id/nongyu` 公开农屿资料响应。 */
 @Serializable
 data class PublicProfileDto(
-    val userId: Long = 0L,
+    val anonymous: Boolean = false,
+    val userId: Long? = null,
     val nickname: String = "",
     val coverUrl: String = "",
     val badge: String = "",

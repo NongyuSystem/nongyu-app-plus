@@ -1,6 +1,8 @@
 package com.nongyu.appplus.net.api
 
 import com.nongyu.appplus.net.api.http.PublicEndpoint
+import com.nongyu.appplus.net.model.AnonymousModeRequest
+import com.nongyu.appplus.net.model.AnonymousModeResponse
 import com.nongyu.appplus.net.model.BindEmailRequest
 import com.nongyu.appplus.net.model.ChangePasswordRequest
 import com.nongyu.appplus.net.model.DeviceListDto
@@ -158,6 +160,10 @@ interface IdentityApi {
     /** `PUT /identity/me/searchable` —— 需 Bearer；设置自己是否可被搜索。 */
     @PUT("identity/me/searchable")
     suspend fun setSearchable(@Body body: SearchableDto): Response<SearchableDto>
+
+    /** `PUT /identity/me/anonymous-mode` —— 需 Bearer；设置用户级完全匿名（隐身）模式。 */
+    @PUT("identity/me/anonymous-mode")
+    suspend fun setAnonymousMode(@Body body: AnonymousModeRequest): Response<AnonymousModeResponse>
 
     /** `PUT /identity/me/public-fields` —— 需 Bearer；设置自己允许公开的字段。 */
     @PUT("identity/me/public-fields")
