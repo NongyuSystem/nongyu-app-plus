@@ -95,6 +95,7 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 sealed interface SettingsSubpage {
     data object TimetableSchedules : SettingsSubpage
+    data object TimetableImportExams : SettingsSubpage
     data object TimetableCourses : SettingsSubpage
     data object TimetableBackground : SettingsSubpage
     data object TimetableReminder : SettingsSubpage
@@ -139,6 +140,7 @@ fun SettingsSubpageBody(
 
         val pageTitle = when (subpage) {
             SettingsSubpage.TimetableSchedules -> "全部自定义日程"
+            SettingsSubpage.TimetableImportExams -> "考试安排加入课程表"
             SettingsSubpage.TimetableCourses -> "本学期全部课程"
             SettingsSubpage.TimetableBackground -> "课程表背景图片"
             SettingsSubpage.TimetableReminder -> "课程提醒设置"
@@ -234,6 +236,197 @@ fun SettingsSubpageBody(
                                     titleColor = titleColor,
                                     subColor = subColor,
                                 )
+                            }
+                        }
+                    }
+
+                    SettingsSubpage.TimetableImportExams -> {
+                        val scope = rememberCoroutineScope()
+                        var isLoading by remember { mutableStateOf(false) }
+                        var errorMessage by remember { mutableStateOf<String?>(null) }
+                        var mappedExams by remember {
+                            mutableStateOf<List<com.nongyu.appplus.timetable.model.MappedExamSchedule>>(emptyList())
+                        }
+                        val termStart = remember(settingsState.snapshot.termStartEpochDay) {
+                            val epochDay = settingsState.snapshot.termStartEpochDay
+                            if (epochDay > 0L) {
+                                java.time.LocalDate.ofEpochDay(epochDay)
+                            } else {
+                                java.time.LocalDate.now()
+                            }
+                        }
+
+                        fun loadExams(forceRefresh: Boolean) {
+                            if (isLoading) return
+                            isLoading = true
+                            errorMessage = null
+                            scope.launch {
+                                val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    com.nongyu.appplus.timetable.data.ExamRepository(context)
+                                        .load(forceRefresh = forceRefresh)
+                                }
+                                isLoading = false
+                                res.onSuccess { items ->
+                                    val nowIso = java.time.Instant.now().toString()
+                                    mappedExams = items.mapNotNull { item ->
+                                        com.nongyu.appplus.timetable.logic.ExamScheduleMapper.map(
+                                            exam = item,
+                                            termStart = termStart,
+                                            nowIso = nowIso,
+                                        )
+                                    }
+                                    if (items.isNotEmpty() && mappedExams.isEmpty()) {
+                                        errorMessage = "获取到 ${items.size} 条考试记录，但未能识别日期或星期格式"
+                                    }
+                                }.onFailure { err ->
+                                    errorMessage = err.message ?: "获取考试安排失败"
+                                }
+                            }
+                        }
+
+                        LaunchedEffect(Unit) {
+                            loadExams(forceRefresh = false)
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(cardBg)
+                                    .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
+                                    .clickable(enabled = !isLoading) { loadExams(forceRefresh = true) }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (isLoading) "拉取中..." else "刷新考试安排",
+                                    color = titleColor,
+                                    fontSize = (13f * uiScale).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (mappedExams.isNotEmpty()) accent else cardBg)
+                                    .border(
+                                        1.dp,
+                                        if (mappedExams.isNotEmpty()) accent else cardBorder,
+                                        RoundedCornerShape(12.dp),
+                                    )
+                                    .clickable(enabled = mappedExams.isNotEmpty() && !isLoading) {
+                                        val count = CurrentSchedulesHolder.upsertAll(
+                                            mappedExams.map { it.entry },
+                                        )
+                                        com.nongyu.appplus.design.showTextToast(
+                                            context,
+                                            if (count > 0) "已将 $count 门考试加入课程表" else "所有考试已在课程表中",
+                                            uiScale = uiScale,
+                                        )
+                                    }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "一键全部加入",
+                                    color = if (mappedExams.isNotEmpty()) Color.White else subColor,
+                                    fontSize = (13f * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+
+                        if (errorMessage != null) {
+                            SubpageInfoCard(
+                                title = "加载提示",
+                                body = errorMessage.orEmpty(),
+                                titleColor = titleColor,
+                                subColor = subColor,
+                            )
+                        } else if (!isLoading && mappedExams.isEmpty()) {
+                            SubpageInfoCard(
+                                title = "暂无考试安排",
+                                body = "教务当前未返回考试安排记录，可点击上方「刷新考试安排」重试。",
+                                titleColor = titleColor,
+                                subColor = subColor,
+                            )
+                        } else {
+                            val existingIds = CurrentSchedulesHolder.schedules.map { it.id }.toSet()
+                            mappedExams.forEach { mapped ->
+                                val alreadyAdded = mapped.entry.id in existingIds
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(cardBg)
+                                        .border(1.dp, cardBorder, RoundedCornerShape(14.dp))
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = mapped.exam.courseName,
+                                            color = titleColor,
+                                            fontSize = (14f * uiScale).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    if (alreadyAdded) cardBg else accent.copy(alpha = 0.14f),
+                                                )
+                                                .border(
+                                                    1.dp,
+                                                    if (alreadyAdded) cardBorder else accent.copy(alpha = 0.3f),
+                                                    RoundedCornerShape(10.dp),
+                                                )
+                                                .clickable(enabled = !alreadyAdded) {
+                                                    CurrentSchedulesHolder.upsertAll(listOf(mapped.entry))
+                                                    com.nongyu.appplus.design.showTextToast(
+                                                        context,
+                                                        "已加入：${mapped.exam.courseName}",
+                                                        uiScale = uiScale,
+                                                    )
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        ) {
+                                            Text(
+                                                text = if (alreadyAdded) "已加入" else "加入课表",
+                                                color = if (alreadyAdded) subColor else accent,
+                                                fontSize = (11.5f * uiScale).sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "排课位置：${mapped.summaryLabel}" +
+                                            if (!mapped.hasExactPeriod) "（未含具体时段，默认第1-2节）" else "",
+                                        color = accent,
+                                        fontSize = (12f * uiScale).sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = mapped.entry.location.ifBlank { "地点待定" },
+                                        color = subColor,
+                                        fontSize = (12f * uiScale).sp,
+                                    )
+                                    Text(
+                                        text = mapped.exam.examTime,
+                                        color = subColor,
+                                        fontSize = (11.5f * uiScale).sp,
+                                    )
+                                }
                             }
                         }
                     }

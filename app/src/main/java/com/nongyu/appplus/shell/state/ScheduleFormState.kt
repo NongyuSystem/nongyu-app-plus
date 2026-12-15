@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.nongyu.appplus.timetable.data.ScheduleLocalStore
 import com.nongyu.appplus.timetable.model.ScheduleEntry
 
 /** 当前会话内用户创建的真实自定义日程快照（供设置子页读取，避免使用 mock 数据）。 */
@@ -14,8 +16,25 @@ object CurrentSchedulesHolder {
     var schedules: List<ScheduleEntry> by mutableStateOf(emptyList())
         private set
 
+    private var upsertHandler: ((List<ScheduleEntry>) -> Int)? = null
+    private var removeHandler: ((String) -> Unit)? = null
+
     internal fun sync(items: List<ScheduleEntry>) {
         schedules = items.toList()
+    }
+
+    internal fun bindUpsertHandler(handler: (List<ScheduleEntry>) -> Int) {
+        upsertHandler = handler
+    }
+
+    internal fun bindRemoveHandler(handler: (String) -> Unit) {
+        removeHandler = handler
+    }
+
+    fun upsertAll(entries: List<ScheduleEntry>): Int = upsertHandler?.invoke(entries) ?: 0
+
+    fun removeById(id: String) {
+        removeHandler?.invoke(id)
     }
 }
 
@@ -30,8 +49,14 @@ object CurrentSchedulesHolder {
  * - [addedSchedules] 点空白格添加的日程（#18 第 6 项）。本期内存态、不持久化。
  * - [dragDp] 表单横杠下拉累计位移（dp，正 = 向下），松手超阈值即关表单。
  */
-class ScheduleFormState {
-    val addedSchedules = mutableStateListOf<ScheduleEntry>()
+class ScheduleFormState(private val localStore: ScheduleLocalStore? = null) {
+    val addedSchedules = mutableStateListOf<ScheduleEntry>().apply {
+        localStore?.load()?.let { addAll(it) }
+    }
+
+    init {
+        CurrentSchedulesHolder.sync(addedSchedules)
+    }
 
     var dragDp by mutableFloatStateOf(0f)
 
@@ -64,6 +89,7 @@ class ScheduleFormState {
     fun save(entry: ScheduleEntry) {
         adding = null
         addedSchedules.add(entry)
+        localStore?.save(addedSchedules)
         CurrentSchedulesHolder.sync(addedSchedules)
     }
 
@@ -88,6 +114,39 @@ class ScheduleFormState {
         val idx = addedSchedules.indexOfFirst { it.id == updated.id }
         if (idx >= 0) {
             addedSchedules[idx] = updated
+            localStore?.save(addedSchedules)
+            CurrentSchedulesHolder.sync(addedSchedules)
+        }
+    }
+
+    /** 批量导入/更新日程（按 id 去重，返回新增或更新条数）。 */
+    fun upsertAll(entries: List<ScheduleEntry>): Int {
+        var changed = 0
+        for (entry in entries) {
+            val idx = addedSchedules.indexOfFirst { it.id == entry.id }
+            if (idx >= 0) {
+                if (addedSchedules[idx] != entry) {
+                    addedSchedules[idx] = entry
+                    changed++
+                }
+            } else {
+                addedSchedules.add(entry)
+                changed++
+            }
+        }
+        if (changed > 0) {
+            localStore?.save(addedSchedules)
+            CurrentSchedulesHolder.sync(addedSchedules)
+        }
+        return changed
+    }
+
+    /** 按 id 删除日程（如移除已导入的考试）。 */
+    fun removeById(id: String) {
+        val removed = addedSchedules.removeAll { it.id == id }
+        if (removed) {
+            if (detailId == id) detailId = null
+            localStore?.save(addedSchedules)
             CurrentSchedulesHolder.sync(addedSchedules)
         }
     }
@@ -98,6 +157,15 @@ class ScheduleFormState {
     }
 }
 
-/** [ScheduleFormState] 的 Compose 工厂（无副作用，仅需 `remember` 固定身份）。 */
+/** [ScheduleFormState] 的 Compose 工厂（绑定本地持久化存储）。 */
 @Composable
-fun rememberScheduleFormState(): ScheduleFormState = remember { ScheduleFormState() }
+fun rememberScheduleFormState(): ScheduleFormState {
+    val context = LocalContext.current
+    return remember {
+        val store = ScheduleLocalStore(context)
+        ScheduleFormState(localStore = store).also { state ->
+            CurrentSchedulesHolder.bindUpsertHandler(state::upsertAll)
+            CurrentSchedulesHolder.bindRemoveHandler(state::removeById)
+        }
+    }
+}

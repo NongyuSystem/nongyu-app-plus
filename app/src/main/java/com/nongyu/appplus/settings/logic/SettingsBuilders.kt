@@ -34,6 +34,7 @@ object TimetableSettings {
 
         val GroupData = SettingsEntryKey("timetable.group.data")
         val ViewSchedules = SettingsEntryKey("timetable.viewSchedules")
+        val ImportExams = SettingsEntryKey("timetable.importExams")
         val ViewCourses = SettingsEntryKey("timetable.viewCourses")
         val ViewOriginalWebTimetable = SettingsEntryKey("timetable.viewOriginalWeb")
         val TermStartDate = SettingsEntryKey("timetable.termStartDate")
@@ -115,6 +116,11 @@ object TimetableSettings {
                 key = Keys.ViewSchedules,
                 title = "查看日程",
                 subtitle = "查看并管理全部自定义日程",
+            ),
+            SettingsActionEntry(
+                key = Keys.ImportExams,
+                title = "考试安排加入课程表",
+                subtitle = "拉取教务考试安排并导入为课表日程",
             ),
             SettingsActionEntry(
                 key = Keys.ViewCourses,

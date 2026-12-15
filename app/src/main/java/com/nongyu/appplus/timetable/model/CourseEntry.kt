@@ -1,6 +1,7 @@
 package com.nongyu.appplus.timetable.model
 
 import com.nongyu.appplus.timetable.logic.WEEKDAY_LABELS
+import kotlinx.serialization.Serializable
 
 
 /**
@@ -100,6 +101,7 @@ data class CourseEntry(
  * @param weeksList 出现在哪些周；空列表视为全周（旧农屿语义）。
  * @param colorIndex 色板下标；`null` 表示走默认配色。本期不启用，留给日程自选颜色。
  */
+@Serializable
 data class ScheduleEntry(
     val id: String,
     val title: String,

@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>农屿 · 程序化生命之树（第1步：主干贝塞尔弧线）</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #e9e4d6; color: #2b2722;
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
+  .wrap { display: flex; gap: 20px; align-items: flex-start; justify-content: center;
+    padding: 16px; box-sizing: border-box; min-height: 100%; }
+  canvas { height: calc(100vh - 32px); aspect-ratio: 576 / 1024; background: #f8f4ea;
+    border-radius: 18px; box-shadow: 0 10px 30px rgba(60, 50, 30, .18); cursor: pointer; }
+  .panel { width: 276px; background: #fbf8f0; border-radius: 16px; padding: 16px 18px;
+    box-shadow: 0 6px 20px rgba(60, 50, 30, .12); font-size: 13px; }
+  .panel h2 { font-size: 16px; margin: 0 0 4px; }
+  .panel p { margin: 0 0 12px; color: #6b6458; line-height: 1.5; }
+  .row { margin: 10px 0; }
+  .row label { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 4px; }
+  .row input[type=range] { width: 100%; accent-color: #2b2722; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  button { border: 1.5px solid #2b2722; background: #fff; color: #2b2722; border-radius: 999px;
+    padding: 7px 14px; font-weight: 700; cursor: pointer; font-size: 12px; }
+  button.primary { background: #2b2722; color: #f8f4ea; }
+  .seed { font-family: Consolas, monospace; background: #efe9da; padding: 6px 10px; border-radius: 8px;
+    word-break: break-all; }
+  .stats { color: #6b6458; font-size: 12px; margin-top: 10px; line-height: 1.6; }
+  @media (max-width: 820px) {
+    .wrap { flex-direction: column; align-items: center; }
+    canvas { width: 100%; height: auto; }
+    .panel { width: 100%; box-sizing: border-box; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <canvas id="cv"></canvas>
+  <div class="panel">
+    <h2>第 1 步：原图主线拟合与延申</h2>
+    <p>从原图提取贯通底部的连续主线，拟合为三次贝塞尔 / Catmull-Rom 样条函数，并在此主线左右延申出逐层收窄的木纹线条。</p>
+    <div class="seed" id="seedText">seed</div>
+    <div class="btns">
+      <button class="primary" id="btnNew">随机扰动生成</button>
+      <button id="btnExact">还原原图主线</button>
+      <button id="btnFlip">镜像左/右旋</button>
+    </div>
+    <div class="row"><label><span><input id="onlySpine" type="checkbox"> 仅显示拟合主线（对比原图）</span></label></div>
+    <div class="row"><label>左右线条层数 <span id="v_count"></span></label><input id="count" type="range" min="2" max="5" step="1" value="3"></div>
+    <div class="row"><label>S弯折幅度 <span id="v_bend"></span></label><input id="bend" type="range" min="0.4" max="1.6" step="0.1" value="1.0"></div>
+    <div class="row"><label>中部线间距 <span id="v_merges"></span></label><input id="merges" type="range" min="0.7" max="1.5" step="0.1" value="1.0"></div>
+    <div class="row"><label>底部外扩度 <span id="v_splits"></span></label><input id="splits" type="range" min="0.7" max="1.6" step="0.1" value="1.1"></div>
+    <div class="stats" id="stats"></div>
+  </div>
+</div>
+
+<script>
+const W = 576, H = 1024;
+const G = Math.round(H * 0.59); // 地平线
+const INK = '#2b2722', PAPER = '#f8f4ea';
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+
+function setupDPR() {
+  const d = Math.min(window.devicePixelRatio || 1, 3);
+  cv.width = W * d; cv.height = H * d;
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+}
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+let R = Math.random;
+const rnd = (a, b) => a + (b - a) * R();
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smoothstep = t => {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+};
+
+const params = { count: 3, bend: 1.0, merges: 1.0, splits: 1.1, onlySpine: false };
+let seed = 0;
+let exactMode = true; // 默认先展示原图精确拟合主线
+let forceDir = 1; // +1=原图右弓型, -1=镜像左弓型
+
+// 三次贝塞尔求值
+function cubicBezier(p0, p1, p2, p3, t) {
+  const u = 1 - t;
+  return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+}
+
+// 绘制一条平滑贝塞尔采样折线（支持随 t 变化的线宽）
+function drawSmoothCurve(pts) {
+  if (pts.length < 2) return;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = INK;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    ctx.lineWidth = (a.w + b.w) * 0.5;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+}
+
+// Catmull-Rom 样条求值（让多弯角主线平滑过渡）
+function catmullRom(p0, p1, p2, p3, t) {
+  const t2 = t * t, t3 = t2 * t;
+  return 0.5 * (
+    (2 * p1) +
+    (-p0 + p2) * t +
+    (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+    (-p0 + 3 * p1 - 3 * p2 + p3) * t3
+  );
+}
+
+function generateTrunk() {
+  const dir = forceDir !== 0 ? forceDir : (R() < 0.5 ? -1 : 1); // +1 原图红线方向, -1 镜像方向
+  const baseY = G; // 605
+  const topY = exactMode ? 110 : lerp(105, 130, R());
+  const centerX = W * 0.5; // 288
+
+  // 1. 用户在原图上画出的红色主线实测坐标（y=602 -> 110, 13个等距采样点, Catmull-Rom 误差 < 0.5px）
+  const redSpineRaw = [
+    239.0, 245.0, 265.0, 301.0, 315.0, 317.0, 294.0,
+    256.0, 239.0, 244.0, 273.0, 308.0, 314.0,
+  ];
+  const shiftX = exactMode ? 0 : rnd(-14, 14);
+  const anchorsX = redSpineRaw.map((rx, idx) => {
+    const dx = rx - centerX;
+    const jitter = exactMode ? 0 : rnd(-7, 7) * Math.sin((idx / (redSpineRaw.length - 1)) * Math.PI);
+    return centerX + shiftX + dir * (dx * params.bend + jitter);
+  });
+
+  function mainSpine(t) {
+    const segs = anchorsX.length - 1;
+    const u = clamp(t, 0, 1) * segs;
+    const i = Math.min(segs - 1, Math.floor(u));
+    const localT = u - i;
+    const p0 = anchorsX[Math.max(0, i - 1)];
+    const p1 = anchorsX[i];
+    const p2 = anchorsX[i + 1];
+    const p3 = anchorsX[Math.min(segs, i + 2)];
+    return catmullRom(p0, p1, p2, p3, localT);
+  }
+
+  const STEPS = 100;
+  const curves = [];
+
+  // 主线本身：从底部一直贯通到最上部（仅主线模式下加粗并带起止锚点标记）
+  const spinePts = [];
+  for (let k = 0; k <= STEPS; k++) {
+    const t = k / STEPS;
+    spinePts.push({ x: mainSpine(t), y: lerp(baseY, topY, t), w: params.onlySpine ? 3.2 : lerp(2.6, 2.1, t) });
+  }
+  curves.push({ kind: 'spine', pts: spinePts });
+  if (params.onlySpine) {
+    return { dir, curves, mergeCnt: 0, growCnt: 0 };
+  }
+
+  // 2. 向主线左右两侧伸出线条：
+  //    - 底部不同起点（根部外扩）；
+  //    - 中部距离几乎相同（midGap 带极微弱差异）；
+  //    - 上部分层次合并（最外层先并入内一层，逐层向主线收窄），最上部只留主线！
+  const midGap = rnd(10.5, 13.0) * params.merges;
+  let mergeCnt = 0, sproutCnt = 0;
+
+  // 递归构建某侧每层的真实偏移函数 offset_k(t)，保证外层并入内层时完美贴合内层轨迹
+  for (const side of [-1, 1]) {
+    const layers = params.count; // 每侧层数（例如左右各 3 层 -> 共 7 条主线）
+    const layerFns = []; // layerFns[0] = 主线(偏移0)
+    layerFns[0] = () => 0;
+
+    // 预分配每层在底部的起点偏移 & 顶部逐层合并终点 tMerge（外层先合、内层后合）
+    const baseOffsets = [0];
+    let accBot = 0;
+    for (let k = 1; k <= layers; k++) {
+      accBot += midGap * rnd(1.15, 1.55) * params.splits;
+      baseOffsets[k] = accBot;
+    }
+
+    for (let k = 1; k <= layers; k++) {
+      const botOff = baseOffsets[k];
+      // 中部距离几乎相同：k * midGap（仅带 ±6% 细微自然差）
+      const midOff = k * midGap * rnd(0.94, 1.06);
+      // 上部分层次合并：最外层(k=layers)最早在 t≈0.48~0.58 合并，最内层(k=1)在 t≈0.84~0.94 合并进主线
+      const tMergeEnd = clamp(0.92 - (k - 1) * (0.38 / Math.max(1, layers - 1)) + rnd(-0.04, 0.04), 0.42, 0.96);
+      const tMergeStart = Math.max(0.32, tMergeEnd - rnd(0.18, 0.28));
+
+      const parentFn = layerFns[k - 1];
+      const selfFn = (t) => {
+        if (t <= 0.28) {
+          // 底部不同起点平滑收拢到中部等距区
+          const b = smoothstep(t / 0.28);
+          return lerp(botOff, midOff, b);
+        } else if (t < tMergeStart) {
+          // 中部距离几乎相同（伴随极轻微整体收窄感）
+          const narrow = 1.0 - 0.08 * ((t - 0.28) / Math.max(0.1, tMergeStart - 0.28));
+          return midOff * narrow;
+        } else {
+          // 上部分层次合并到内一层（同切线平滑并入）
+          const m = smoothstep((t - tMergeStart) / (tMergeEnd - tMergeStart));
+          const midVal = midOff * 0.92;
+          return lerp(midVal, parentFn(t), m);
+        }
+      };
+      layerFns[k] = selfFn;
+
+      const pts = [];
+      const isOutermost = (k === layers);
+      const wLine = isOutermost ? 2.5 : rnd(1.8, 2.2);
+      for (let s = 0; s <= STEPS; s++) {
+        const t = s / STEPS;
+        if (t > tMergeEnd + 1e-4) break;
+        const x = mainSpine(t) + side * selfFn(t);
+        const y = lerp(baseY, topY, t);
+        const w = t > tMergeStart ? lerp(wLine, wLine * 0.72, (t - tMergeStart) / (tMergeEnd - tMergeStart)) : wLine;
+        pts.push({ x, y, w });
+      }
+      curves.push({ kind: 'layer', pts });
+      mergeCnt++;
+    }
+
+    // 3. 紧贴一侧生出额外线条（底部或下段紧贴主木某侧生出，向上再并入外层）
+    if (side === dir || R() < 0.65) {
+      const extraCount = R() < 0.5 ? 2 : 1;
+      for (let e = 0; e < extraCount; e++) {
+        const hostLayer = Math.min(layers, 1 + e);
+        const hostFn = layerFns[hostLayer];
+        const tStart = rnd(0.0, 0.14);
+        const tPeak = tStart + rnd(0.14, 0.22);
+        const tEnd = clamp(tPeak + rnd(0.20, 0.30), 0.35, 0.78);
+        const bulge = midGap * rnd(0.75, 1.05);
+        const pts = [];
+        for (let s = 0; s <= STEPS; s++) {
+          const t = s / STEPS;
+          if (t < tStart - 1e-4 || t > tEnd + 1e-4) continue;
+          let extraOff = 0;
+          if (t < tPeak) {
+            extraOff = bulge * smoothstep((t - tStart) / (tPeak - tStart));
+          } else {
+            extraOff = bulge * (1 - smoothstep((t - tPeak) / (tEnd - tPeak)));
+          }
+          const x = mainSpine(t) + side * (hostFn(t) + extraOff);
+          const y = lerp(baseY, topY, t);
+          pts.push({ x, y, w: rnd(1.7, 2.1) });
+        }
+        if (pts.length >= 6) {
+          curves.push({ kind: 'hug', pts });
+          sproutCnt++;
+        }
+      }
+    }
+  }
+
+  return { dir, curves, mergeCnt, growCnt: sproutCnt };
+}
+
+function render() {
+  R = mulberry32(seed);
+  ctx.fillStyle = PAPER;
+  ctx.fillRect(0, 0, W, H);
+
+  // 地平线
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(0, G);
+  ctx.lineTo(W, G);
+  ctx.stroke();
+
+  const { dir, curves, mergeCnt, growCnt } = generateTrunk();
+  for (const c of curves) drawSmoothCurve(c.pts);
+
+  document.getElementById('seedText').textContent = exactMode ? 'mode = 原图精确拟合主线' : ('seed = ' + seed);
+  document.getElementById('stats').innerHTML =
+    `原图红线三弯 S 主线（y=602→110）：239 → 317 → 239 → 314<br>` +
+    `方向：${dir > 0 ? '原图红线向' : '镜像向'} · 弧线 ${curves.length} 条`;
+}
+
+function newSeed() {
+  exactMode = false;
+  seed = (Math.random() * 1e9) | 0;
+  history.replaceState(null, '', '#seed=' + seed);
+  render();
+}
+
+['count', 'bend', 'merges', 'splits'].forEach(id => {
+  const el = document.getElementById(id), v = document.getElementById('v_' + id);
+  const sync = () => { params[id] = parseFloat(el.value); v.textContent = el.value; };
+  sync();
+  el.addEventListener('input', () => { sync(); render(); });
+});
+
+document.getElementById('onlySpine').addEventListener('change', e => { params.onlySpine = e.target.checked; render(); });
+document.getElementById('btnNew').addEventListener('click', newSeed);
+document.getElementById('btnExact').addEventListener('click', () => { exactMode = true; render(); });
+document.getElementById('btnFlip').addEventListener('click', () => {
+  forceDir = -forceDir;
+  render();
+});
+cv.addEventListener('click', newSeed);
+
+setupDPR();
+const m = location.hash.match(/seed=(-?\d+)/);
+if (m) { exactMode = false; seed = parseInt(m[1], 10); render(); } else { render(); }
+</script>
+</body>
+</html>

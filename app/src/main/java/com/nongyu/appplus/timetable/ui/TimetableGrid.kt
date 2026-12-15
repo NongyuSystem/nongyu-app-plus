@@ -189,6 +189,7 @@ fun TimetableGrid(
     uiScale: Float,
     modifier: Modifier = Modifier,
     currentWeek: Int = 1,
+    totalWeeks: Int = TOTAL_WEEKS,
     courses: List<CourseEntry> = emptyList(),
     /** 非 null = 按天模式，只渲染这一天（0..6），该列占满课程区宽度。 */
     onlyDay: Int? = null,
@@ -348,7 +349,7 @@ fun TimetableGrid(
                     // 这样两行看起来像同一套网格排出来的，而不是随手定的间距。
                     Spacer(modifier = Modifier.height(gap))
                     Text(
-                        text = totalWeeksLabelCn(TOTAL_WEEKS),
+                        text = totalWeeksLabelCn(totalWeeks),
                         color = colors.surface.colorTextSecondary.copy(alpha = 0.80f),
                         fontSize = (6.5f * uiScale).sp,
                         lineHeight = (8f * uiScale).sp,
@@ -777,16 +778,20 @@ private fun ScheduleCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = NongyuTheme.colors
+    val isExam = entry.id.startsWith("exam_") || entry.title.startsWith("考试 · ")
     // 选了颜色就用选的那个（淡淡的底 + 同色文字）；没选才用品牌淡底。
-    // 2026-11-24 修：此前这里写死品牌色，用户选的颜色存下来了却没人读，
-    // 表现就是「添加日程时选择颜色无用」。
+    // 考试卡片使用 100% 不透明暖琥珀实心底色，避免透出底层网格/课程并突出考试优先级。
     val picked = com.nongyu.appplus.timetable.logic.SchedulePalette.argbOrNull(entry.colorIndex)
-    val bg = if (picked != null) {
-        Color(picked.toInt()).copy(alpha = 0.28f)
-    } else {
-        colors.brand.colorBrandMuted.copy(alpha = 0.75f)
+    val bg = when {
+        isExam -> Color(0xFFFFEDE0)
+        picked != null -> Color(picked.toInt()).copy(alpha = 0.28f)
+        else -> colors.brand.colorBrandMuted.copy(alpha = 0.75f)
     }
-    val fg = if (picked != null) Color(picked.toInt()) else colors.brand.colorBrand
+    val fg = when {
+        isExam -> Color(0xFFB45309)
+        picked != null -> Color(picked.toInt())
+        else -> colors.brand.colorBrand
+    }
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(corner))
@@ -800,25 +805,55 @@ private fun ScheduleCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // 课表上的日程小卡**不画滑动杠**（维护者 2026-11-11：小格子太窄，
-            // 杠子只保留在展开态里）。这里点一下即可打开展开态。
+            val displayTitle = if (isExam) {
+                entry.title.removePrefix("考试 · ").trim().ifBlank { entry.title }
+            } else {
+                entry.title
+            }
+            val displayLocation = if (isExam) {
+                entry.location
+                    .replace(Regex("^[^:：\\s]+校区[:：]\\s*"), "")
+                    .replace("座号 ", "座")
+                    .trim()
+            } else {
+                entry.location
+            }
+            if (isExam) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape((4f * uiScale).dp))
+                        .background(fg.copy(alpha = 0.16f))
+                        .padding(horizontal = (4f * uiScale).dp, vertical = (1f * uiScale).dp),
+                ) {
+                    Text(
+                        text = "考试",
+                        color = fg,
+                        fontSize = (6.5f * uiScale).sp,
+                        lineHeight = (8f * uiScale).sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+                Spacer(Modifier.height((1.5f * uiScale).dp))
+            }
             Text(
-                text = entry.title,
+                text = displayTitle,
                 color = fg,
                 fontSize = (8.5f * uiScale).sp,
                 lineHeight = (10f * uiScale).sp,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
-            if (entry.location.isNotBlank()) {
+            if (displayLocation.isNotBlank()) {
                 Text(
-                    text = entry.location,
-                    color = fg.copy(alpha = 0.85f),
+                    text = displayLocation,
+                    color = fg.copy(alpha = 0.88f),
                     fontSize = (6.5f * uiScale).sp,
                     lineHeight = (8f * uiScale).sp,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                 )
             }

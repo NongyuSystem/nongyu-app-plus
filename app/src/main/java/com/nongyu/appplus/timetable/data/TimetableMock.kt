@@ -27,11 +27,15 @@ import com.nongyu.appplus.timetable.model.TOTAL_WEEKS
  * 学期开始前返回 1（钳制，不返回 0 或负数）；超过总周数时钳到 [TOTAL_WEEKS]。
  * 这样 `currentWeek` 永远落在合法范围内，切周逻辑不用到处判空。
  */
-fun weekOfTerm(today: LocalDate, termStart: LocalDate = TermStartHolder.current): Int {
+fun weekOfTerm(
+    today: LocalDate,
+    termStart: LocalDate = TermStartHolder.current,
+    maxWeek: Int = TOTAL_WEEKS,
+): Int {
     val days = ChronoUnit.DAYS.between(termStart, today)
     // 负数（开学前）向下取整会得到 -1，所以要 floorDiv 而不是整数除
     val week = Math.floorDiv(days, 7L).toInt() + 1
-    return week.coerceIn(1, TOTAL_WEEKS)
+    return week.coerceIn(1, maxWeek.coerceAtLeast(TOTAL_WEEKS))
 }
 
 /**

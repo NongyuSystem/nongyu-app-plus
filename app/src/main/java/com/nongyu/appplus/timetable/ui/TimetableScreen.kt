@@ -10,10 +10,13 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -61,6 +64,7 @@ import com.nongyu.appplus.timetable.data.weekOfTerm
 import com.nongyu.appplus.timetable.ui.holiday.TimetableTitleBlock
 import com.nongyu.appplus.timetable.model.CourseEntry
 import com.nongyu.appplus.timetable.model.ScheduleEntry
+import com.nongyu.appplus.timetable.model.schedulesInWeek
 import androidx.compose.ui.layout.onGloballyPositioned
 
 /**
@@ -286,11 +290,25 @@ fun TimetableScreen(
             loaded = true
         }
 
+        val hasPostTermSchedules = remember(schedules) {
+            schedules.any { entry -> entry.weeksList.any { it > TOTAL_WEEKS } }
+        }
+        val maxWeek = remember(schedules, hasPostTermSchedules) {
+            if (hasPostTermSchedules) {
+                maxOf(TOTAL_WEEKS, schedules.flatMap { it.weeksList }.maxOrNull() ?: TOTAL_WEEKS)
+            } else {
+                TOTAL_WEEKS + 1
+            }
+        }
+        val isExamSetupPromptWeek = currentWeek > TOTAL_WEEKS && !hasPostTermSchedules
         val weekCourses = remember(currentWeek, deletedIds, allCourses) {
             allCourses
                 .filter { it.id !in deletedIds }
                 .coursesInWeek(currentWeek)
                 .mergeAdjacent()
+        }
+        val weekSchedules = remember(currentWeek, schedules) {
+            schedules.schedulesInWeek(currentWeek)
         }
 
         // ---- 左右滑动切周/切天（阈值 60px）----
@@ -312,7 +330,7 @@ fun TimetableScreen(
                 },
                 onPick = { picked ->
                     // 周/日都先换算成「该日期属于第几周」，再决定是否也切天
-                    val w = weekOfTerm(picked).coerceIn(1, TOTAL_WEEKS)
+                    val w = weekOfTerm(picked, maxWeek = maxWeek).coerceIn(1, maxWeek)
                     currentWeek = w
                     if (dayMode) {
                         currentDay = picked.dayOfWeek.value - 1
@@ -328,7 +346,7 @@ fun TimetableScreen(
         // 换掉 mock 之后，未登录 / 缓存未命中 / 解析后无可落格课程 都会让课表整片空白。
         // 不给提示的话用户看到的就是「课表坏了」。只在**加载完成且确实没有课程**时显示，
         // 加载中不闪提示（避免开局闪一下）。
-        if (loaded && weekCourses.isEmpty()) {
+        if (loaded && weekCourses.isEmpty() && weekSchedules.isEmpty() && !isExamSetupPromptWeek) {
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -370,7 +388,7 @@ fun TimetableScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(dayMode) {
+                    .pointerInput(dayMode, maxWeek) {
                         detectHorizontalDragGestures(
                             onDragStart = { dragAccum = 0f },
                             onDragEnd = {
@@ -378,7 +396,7 @@ fun TimetableScreen(
                                     dragAccum <= -swipeThresholdPx -> {
                                         // 左滑：下一周 / 下一天，夹在合法范围内
                                         if (dayMode) currentDay = (currentDay + 1) % 7
-                                        else currentWeek = (currentWeek + 1).coerceAtMost(TOTAL_WEEKS)
+                                        else currentWeek = (currentWeek + 1).coerceAtMost(maxWeek)
                                     }
                                     dragAccum >= swipeThresholdPx -> {
                                         if (dayMode) currentDay = (currentDay + 6) % 7
@@ -406,12 +424,13 @@ fun TimetableScreen(
                 TimetableGrid(
                     uiScale = uiScale,
                     currentWeek = currentWeek,
+                    totalWeeks = if (hasPostTermSchedules) maxWeek else TOTAL_WEEKS,
                     courses = weekCourses,
                     // 按天模式只渲染那一天；-1 表示按周（七天全显）
                     onlyDay = if (dayMode) currentDay else null,
                     // 滑动动画的目标状态（周, 天）：变化时只滑课程区
                     pageKey = currentWeek to (if (dayMode) currentDay else -1),
-                    schedules = schedules,
+                    schedules = weekSchedules,
                     onCourseClick = onCourseClick,
                     onBlankSlotClick = { d, period ->
                         // 点空白：记下 (星期, 节次)，由 Shell 弹添加日程子窗体
@@ -438,6 +457,74 @@ fun TimetableScreen(
                     onWeekHeaderClick = { showJumpDialog = true },
                     modifier = Modifier.fillMaxSize(),
                 )
+
+                if (isExamSetupPromptWeek) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = (34f * uiScale).dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape((20f * uiScale).dp))
+                                .background(NongyuTheme.colors.surface.colorCard.copy(alpha = 0.96f))
+                                .border(
+                                    width = 1.dp,
+                                    color = NongyuTheme.colors.surface.colorOutline,
+                                    shape = RoundedCornerShape((20f * uiScale).dp),
+                                )
+                                .padding(horizontal = (20f * uiScale).dp, vertical = (22f * uiScale).dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy((10f * uiScale).dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape((10f * uiScale).dp))
+                                    .background(Color(0xFFFFEDE0))
+                                    .padding(horizontal = (10f * uiScale).dp, vertical = (4f * uiScale).dp),
+                            ) {
+                                Text(
+                                    text = "期末考试周",
+                                    color = Color(0xFFB45309),
+                                    fontSize = (11f * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Text(
+                                text = "暂未导入考试安排",
+                                color = NongyuTheme.colors.surface.colorText,
+                                fontSize = (16f * uiScale).sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center,
+                            )
+                            Text(
+                                text = "16 周之后为期末考试周，前往设置拉取教务考试安排后即可在课表查看",
+                                color = NongyuTheme.colors.surface.colorTextSecondary,
+                                fontSize = (12f * uiScale).sp,
+                                lineHeight = (17f * uiScale).sp,
+                                textAlign = TextAlign.Center,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape((12f * uiScale).dp))
+                                    .background(NongyuTheme.colors.brand.colorBrand)
+                                    .clickable(onClick = onSettings)
+                                    .padding(vertical = (11f * uiScale).dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "到设置拉取我的考试",
+                                    color = Color.White,
+                                    fontSize = (13.5f * uiScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // ---- 票 #60：拖动时间条时的遮罩 ----

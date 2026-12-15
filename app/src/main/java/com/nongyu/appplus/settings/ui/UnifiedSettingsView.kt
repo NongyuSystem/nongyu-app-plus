@@ -436,6 +436,9 @@ fun rememberUnifiedSettingsController(
                 TimetableSettings.Keys.ViewSchedules -> {
                     activeSubpage = SettingsSubpage.TimetableSchedules
                 }
+                TimetableSettings.Keys.ImportExams -> {
+                    activeSubpage = SettingsSubpage.TimetableImportExams
+                }
                 TimetableSettings.Keys.ViewCourses -> {
                     activeSubpage = SettingsSubpage.TimetableCourses
                 }
