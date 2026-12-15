@@ -68,7 +68,7 @@ class PostReviewsApiTest {
 
         val req = server.takeRequest()
         assertEquals("GET", req.method)
-        assertTrue("路径应为 /post-reviews/teacher，实际 ${req.path}", req.path!!.startsWith("/post-reviews/teacher?"))
+        assertTrue("路径应为 /posts/reviews/teacher，实际 ${req.path}", req.path!!.startsWith("/posts/reviews/teacher?"))
         assertTrue("teacherName 必须编码进 query", req.path!!.contains("teacherName="))
         assertEquals("Bearer TEST-TOKEN", req.getHeader("Authorization"))
     }

@@ -36,7 +36,7 @@ import retrofit2.http.Query
  * | PATCH /posts/:id | data |
  * | POST /posts/:id/replies | HTTP 201 加 data |
  * | 删除 / 点赞 / 收藏 / 回复点赞 | status |
- * | post-reviews 两条 | items + next + query |
+ * | posts/reviews 两条 | items + next + query |
  *
  * ## ⚠️ 鉴权：全部端点都需要 Bearer（2026-11-23 后端收紧）
  * 后端提交 481afec 清空 publicReadablePaths，所有业务端点一律要求认证。
@@ -146,14 +146,14 @@ interface PostApi {
     // ---------- 评价专用查询（后端 2026-11-23 新增） ----------
 
     /**
-     * GET /post-reviews/teacher?teacherName=&cursor=&limit= —— 按老师查评价。
+     * GET /posts/reviews/teacher?teacherName=&cursor=&limit= —— 按老师查评价。
      *
      * 这是**课程模块的固定入口**，不是通用搜索接口（后端已明确澄清）。
      * 需 Bearer。
      *
      * 响应 ReviewListDto 比普通帖子列表多一个 query 字段，回显实际过滤条件。
      */
-    @GET("post-reviews/teacher")
+    @GET("posts/reviews/teacher")
     suspend fun teacherReviews(
         @Query("teacherName") teacherName: String,
         @Query("cursor") cursor: String? = null,
@@ -161,12 +161,12 @@ interface PostApi {
     ): Response<ReviewListDto>
 
     /**
-     * GET /post-reviews/teacher-course?teacherName=&courseName=&cursor=&limit= ——
+     * GET /posts/reviews/teacher-course?teacherName=&courseName=&cursor=&limit= ——
      * 按「老师 + 课程」查评价。
      *
      * 需 Bearer。同样含 query 回显。
      */
-    @GET("post-reviews/teacher-course")
+    @GET("posts/reviews/teacher-course")
     suspend fun teacherCourseReviews(
         @Query("teacherName") teacherName: String,
         @Query("courseName") courseName: String,

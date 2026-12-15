@@ -14,7 +14,7 @@ import kotlinx.serialization.json.put
  *
  * 查询是课程模块的固定入口，不是搜索：
  * ```
- * GET  /post-reviews/teacher-course?teacherName=&courseName=
+ * GET  /posts/reviews/teacher-course?teacherName=&courseName=
  * POST /posts   board=course_review, detail={courseName, teacherName, rating}
  * ```
  * 删除走 `DELETE /posts/{id}`（只能删自己的，后端校验）。
