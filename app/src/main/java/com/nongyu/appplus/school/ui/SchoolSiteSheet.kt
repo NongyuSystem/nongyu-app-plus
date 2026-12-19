@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,6 +82,8 @@ import com.nongyu.appplus.school.data.SchoolSiteRepository
 import com.nongyu.appplus.school.logic.BrowserTabs
 import com.nongyu.appplus.school.model.BrowserTab
 import com.nongyu.appplus.school.model.SchoolSite
+import com.nongyu.appplus.webpage.logic.UrlNormalizer
+import com.nongyu.appplus.webpage.logic.WebPageAllowlist
 
 /**
  * 校内网站浏览器（school 能力域）。
@@ -130,6 +133,11 @@ fun SchoolSiteSheet(
     val tabHeight = (28f * uiScale).dp
 
     var sites by remember { mutableStateOf<List<SchoolSite>>(emptyList()) }
+    // 「校园站点访问策略」实际判定集合：内置校内域 + 后端校内网站清单里已授权的站点域名
+    val allowedHosts = remember(sites) {
+        WebPageAllowlist.CAMPUS_BUILTIN_HOSTS +
+            sites.mapNotNull { UrlNormalizer.hostOf(it.url) }
+    }
     var loadError by remember { mutableStateOf<String?>(null) }
     var tabs by remember { mutableStateOf<List<BrowserTab>>(emptyList()) }
     var activeId by remember { mutableLongStateOf(-1L) }
@@ -328,6 +336,11 @@ fun SchoolSiteSheet(
                     raw
                 } else {
                     "https://$raw"
+                }
+                if (!WebPageAllowlist.isAllowed(withScheme, allowedHosts)) {
+                    editingUrl = false
+                    showTextToast(context, "仅支持访问校内及已授权校园服务域名", uiScale = uiScale)
+                    return
                 }
                 editingUrl = false
                 // 当前是「新建标签页」时，就地把这个地址填进去（创建真实 WebView 页面）
@@ -664,6 +677,14 @@ fun SchoolSiteSheet(
                                 tab = tab,
                                 backRequest = backRequest,
                                 navigateTo = navigateTo,
+                                allowedHosts = allowedHosts,
+                                onBlocked = {
+                                    showTextToast(
+                                        context,
+                                        "仅支持访问校内及已授权校园服务域名",
+                                        uiScale = uiScale,
+                                    )
+                                },
                                 browserSettings = browserSettings,
                                 modifier = Modifier.fillMaxSize(),
                                 onUrlChanged = { url ->
@@ -769,6 +790,8 @@ private fun SchoolWebView(
     tab: BrowserTab,
     backRequest: Int,
     navigateTo: String?,
+    allowedHosts: Set<String>,
+    onBlocked: () -> Unit,
     browserSettings: com.nongyu.appplus.settings.model.SettingsSnapshot,
     modifier: Modifier = Modifier,
     onUrlChanged: (String) -> Unit,
@@ -777,6 +800,9 @@ private fun SchoolWebView(
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var lastHandledBack by remember { mutableIntStateOf(-1) }
     var lastNavigated by remember { mutableStateOf<String?>(null) }
+    // WebViewClient 在 factory 里只建一次，判定集合/提示回调要读最新值
+    val latestAllowedHosts by rememberUpdatedState(allowedHosts)
+    val latestOnBlocked by rememberUpdatedState(onBlocked)
 
     DisposableEffect(Unit) {
         onDispose {
@@ -805,10 +831,21 @@ private fun SchoolWebView(
                     override fun shouldOverrideUrlLoading(
                         view: WebView,
                         request: android.webkit.WebResourceRequest,
-                    ): Boolean = false
+                    ): Boolean {
+                        val allowed = WebPageAllowlist.isAllowed(
+                            request.url.toString(),
+                            latestAllowedHosts,
+                        )
+                        if (!allowed) latestOnBlocked()
+                        return !allowed
+                    }
                 }
                 webChromeClient = WebChromeClient()
-                loadUrl(tab.url)
+                if (WebPageAllowlist.isAllowed(tab.url, latestAllowedHosts)) {
+                    loadUrl(tab.url)
+                } else {
+                    latestOnBlocked()
+                }
             }
         },
         update = { webView ->
@@ -819,7 +856,11 @@ private fun SchoolWebView(
             // URL 栏提交的新地址：只执行一次
             if (navigateTo != null && navigateTo != lastNavigated) {
                 lastNavigated = navigateTo
-                webView.loadUrl(navigateTo)
+                if (WebPageAllowlist.isAllowed(navigateTo, allowedHosts)) {
+                    webView.loadUrl(navigateTo)
+                } else {
+                    onBlocked()
+                }
             }
         },
     )

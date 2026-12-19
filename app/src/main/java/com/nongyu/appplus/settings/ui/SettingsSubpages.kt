@@ -111,6 +111,7 @@ sealed interface SettingsSubpage {
     data object TimetableReminder : SettingsSubpage
     data object TimetableTutorial : SettingsSubpage
     data object AddDesktopWidget : SettingsSubpage
+    data object AllowlistPolicy : SettingsSubpage
     data object OriginalWebTimetable : SettingsSubpage
     data object PermissionChecker : SettingsSubpage
     data object AppStartupPage : SettingsSubpage
@@ -167,6 +168,7 @@ fun SettingsSubpageBody(
             SettingsSubpage.TimetableReminder -> "课程提醒设置"
             SettingsSubpage.TimetableTutorial -> "课程表完整教程"
             SettingsSubpage.AddDesktopWidget -> "添加桌面小组件"
+            SettingsSubpage.AllowlistPolicy -> "校园站点访问策略"
             SettingsSubpage.PermissionChecker -> "软件权限检测"
             SettingsSubpage.AppStartupPage -> "启动时的页面"
             SettingsSubpage.AppResetSettings -> "恢复默认设置"
@@ -933,6 +935,27 @@ fun SettingsSubpageBody(
                                 }
                             }
                         }
+                    }
+
+                    SettingsSubpage.AllowlistPolicy -> {
+                        SubpageInfoCard(
+                            title = "访问范围",
+                            body = "内置的「学校网站」页只放行 https 域名：\n• *.sicau.edu.cn（sicau.edu.cn 及全部子域）\n• 「校内网站清单」中已授权的站点域名（由后端 /school/sites 下发）",
+                            titleColor = titleColor,
+                            subColor = subColor,
+                        )
+                        SubpageInfoCard(
+                            title = "拦截规则",
+                            body = "http 明文地址、以上范围之外的域名与跳转一律拦截，不会在 App 内置网页中打开。",
+                            titleColor = titleColor,
+                            subColor = subColor,
+                        )
+                        SubpageInfoCard(
+                            title = "例外",
+                            body = "WebVPN 登录弹窗用于学校统一身份认证，不受本策略限制；农屿官网等设置内打开的独立网页也不属于「校园站点」范围。",
+                            titleColor = titleColor,
+                            subColor = subColor,
+                        )
                     }
 
                     SettingsSubpage.TimetableTutorial -> {

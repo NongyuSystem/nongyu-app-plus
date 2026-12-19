@@ -54,6 +54,15 @@ class WebPageLogicTest {
     }
 
     @Test
+    fun `校园站点内置放行域只含校内域且覆盖子域`() {
+        val hosts = WebPageAllowlist.CAMPUS_BUILTIN_HOSTS
+        assertTrue(WebPageAllowlist.isAllowed("https://jiaowu.sicau.edu.cn/", hosts))
+        assertTrue(WebPageAllowlist.isAllowed("https://sicau.edu.cn/", hosts))
+        assertFalse(WebPageAllowlist.isAllowed("https://example.com/", hosts))
+        assertFalse(WebPageAllowlist.isAllowed("http://jiaowu.sicau.edu.cn/", hosts))
+    }
+
+    @Test
     fun `带端口与 query 的合法 URL 仍放行`() {
         assertTrue(WebPageAllowlist.isAllowed("https://jiaowu.sicau.edu.cn:443/x?a=1#f", schoolHosts))
     }

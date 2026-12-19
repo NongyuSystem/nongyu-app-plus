@@ -484,10 +484,10 @@ object BrowserSettings {
                     title = "立即清理网页缓存与 Cookie",
                     subtitle = "清除内置浏览器残留的站点缓存与登录态",
                 ),
-                SettingsInfoEntry(
+                SettingsActionEntry(
                     key = Keys.AllowlistPolicy,
                     title = "校园站点访问策略",
-                    subtitle = "仅放行校内及已授权校园服务域名",
+                    subtitle = "查看内置浏览器的放行域名与拦截规则",
                 ),
 
                 SettingsGroupHeader(Keys.GroupMore, "官网与反馈"),

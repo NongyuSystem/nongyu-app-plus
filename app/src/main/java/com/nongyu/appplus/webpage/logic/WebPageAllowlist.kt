@@ -16,6 +16,14 @@ object WebPageAllowlist {
     private const val ALLOWED_SCHEME = "https"
 
     /**
+     * 校园站点访问策略的内置放行域名。
+     *
+     * 校内域用 `*.` 前缀覆盖全部子域；后端「校内网站清单」下发的站点域名由调用方
+     * 追加进来（已授权校园服务）。两项合并后交给 [isAllowed] 判定。
+     */
+    val CAMPUS_BUILTIN_HOSTS: Set<String> = setOf("*.sicau.edu.cn")
+
+    /**
      * 判定 [rawUrl] 是否允许在容器内导航。
      *
      * @param rawUrl 待判定 URL
