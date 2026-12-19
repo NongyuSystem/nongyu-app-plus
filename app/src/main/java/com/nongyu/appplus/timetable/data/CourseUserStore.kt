@@ -158,6 +158,7 @@ class CourseUserStore(private val context: Context) {
         context.courseUserDataStore.edit { prefs ->
             prefs[stringPreferencesKey("deleted_ids")] = ids.sorted().joinToString(",")
         }
+        CourseCache(context).refreshWidgets()
     }
 
     /**

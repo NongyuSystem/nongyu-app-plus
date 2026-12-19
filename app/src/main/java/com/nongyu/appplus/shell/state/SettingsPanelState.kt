@@ -133,7 +133,17 @@ fun rememberSettingsPanelState(): SettingsPanelState {
 
     val currentSnapshot = state.snapshot
     LaunchedEffect(currentSnapshot) {
+        val before = store.read()
         store.write(currentSnapshot)
+        if (before.showWeekends != currentSnapshot.showWeekends ||
+            before.termStartEpochDay != currentSnapshot.termStartEpochDay ||
+            before.cardColorPreset != currentSnapshot.cardColorPreset ||
+            before.cardCustomColors != currentSnapshot.cardCustomColors
+        ) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.nongyu.appplus.timetable.data.CourseCache(context).refreshWidgets()
+            }
+        }
         com.nongyu.appplus.webvpn.data.WebVpnConsentStore.setDisabledBySettings(currentSnapshot.disableWebVpn)
         CourseReminderScheduler.reschedule(context, currentSnapshot)
         com.nongyu.appplus.secondclass.data.SecondClassActivityReminderScheduler.reschedule(context, currentSnapshot)

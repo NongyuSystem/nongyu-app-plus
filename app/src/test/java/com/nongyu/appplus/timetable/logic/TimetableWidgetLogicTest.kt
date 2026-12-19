@@ -71,4 +71,20 @@ class TimetableWidgetLogicTest {
         assertFalse(night.isToday)
         assertEquals("大学英语", night.title)
     }
+
+    @Test
+    fun nextCourseExcludesStartedLessons() {
+        for (minute in listOf(490, 510, 590)) {
+            assertEquals("高等数学", TimetableWidgetLogic.selectNextCourse(sampleCourses, 5, 0, minute).title)
+        }
+    }
+
+    @Test
+    fun nextCourseFindsLaterWeeksAndStopsAtTermEnd() {
+        val courses = listOf(sampleCourses.first().copy(weeks = WeekRange(7, 7)))
+        val next = TimetableWidgetLogic.selectNextCourse(courses, 5, 0, 600)
+        assertTrue(next.subtitle.startsWith("第7周"))
+        assertFalse(next.isToday)
+        assertEquals("暂无待上课程", TimetableWidgetLogic.selectNextCourse(sampleCourses, 16, 6, 0).title)
+    }
 }

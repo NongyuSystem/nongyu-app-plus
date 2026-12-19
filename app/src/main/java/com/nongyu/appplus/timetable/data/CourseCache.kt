@@ -1,5 +1,7 @@
 package com.nongyu.appplus.timetable.data
 
+import android.appwidget.AppWidgetManager
+import android.content.Intent
 import android.content.Context
 import com.nongyu.appplus.net.model.CourseItem
 
@@ -41,7 +43,8 @@ import com.nongyu.appplus.net.model.CourseItem
  */
 class CourseCache(context: Context) {
 
-    private val prefs = context.applicationContext
+    private val app = context.applicationContext
+    private val prefs = app
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     /**
@@ -50,10 +53,24 @@ class CourseCache(context: Context) {
      * @return 原始课程条目；**空列表表示「本地没有可用数据」**
      *   （从未拉取 / 版本不匹配 / 内容损坏），调用方据此决定是否联网。
      */
-    fun load(): List<CourseItem> = CourseCacheCodec.decode(
-        raw = prefs.getString(KEY_DATA, null),
-        storedVersion = prefs.getInt(KEY_VERSION, 0),
-    )
+    // 会话变更后旧课表不可见，旧请求也不能覆盖新会话的课表。
+    private fun sessionKey(): String? {
+        val token = com.nongyu.appplus.net.NetHolder.sessionStore(app).readToken() ?: return null
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(token.toByteArray())
+        return android.util.Base64.encodeToString(digest, android.util.Base64.NO_WRAP)
+    }
+
+    private val owner = sessionKey()
+    internal val signedIn get() = owner != null
+
+    fun load(): List<CourseItem> {
+        val key = owner ?: return emptyList()
+        if (prefs.getString(KEY_OWNER, null) != key) return emptyList()
+        return CourseCacheCodec.decode(
+            raw = prefs.getString(KEY_DATA, null),
+            storedVersion = prefs.getInt(KEY_VERSION, 0),
+        )
+    }
 
     /** 本地是否有可用数据。 */
     fun hasData(): Boolean = load().isNotEmpty()
@@ -67,12 +84,15 @@ class CourseCache(context: Context) {
      * @param items 解析前的原始条目（与后端缓存里的 payload 同形）
      */
     fun save(items: List<CourseItem>) {
+        if (owner == null || sessionKey() != owner) return
         val encoded = CourseCacheCodec.encode(items) ?: return
         runCatching {
             prefs.edit()
+                .putString(KEY_OWNER, owner)
                 .putInt(KEY_VERSION, CourseCacheCodec.VERSION)
                 .putString(KEY_DATA, encoded)
                 .apply()
+            refreshWidgets()
         }.onFailure {
             android.util.Log.w("CourseCache", "写本地课表失败", it)
         }
@@ -80,11 +100,31 @@ class CourseCache(context: Context) {
 
     /** 清空缓存（调试用）。 */
     fun clear() {
-        prefs.edit().remove(KEY_DATA).remove(KEY_VERSION).apply()
+        prefs.edit().remove(KEY_OWNER).remove(KEY_DATA).remove(KEY_VERSION).apply()
+        refreshWidgets()
+    }
+
+    internal fun refreshWidgets() {
+        runCatching {
+            val manager = AppWidgetManager.getInstance(app) ?: return
+            for (info in manager.installedProviders) {
+                val provider = info.provider
+                if (provider.packageName != app.packageName ||
+                    !provider.className.startsWith("com.nongyu.appplus.timetable.ui.")) continue
+                val ids = manager.getAppWidgetIds(provider)
+                if (ids.isEmpty()) continue
+                app.sendBroadcast(Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+                    .setComponent(provider)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids))
+            }
+        }.onFailure {
+            android.util.Log.w("CourseCache", "课表组件刷新失败")
+        }
     }
 
     private companion object {
         const val PREFS_NAME = "course_cache"
+        const val KEY_OWNER = "session_owner"
         const val KEY_DATA = "items"
         const val KEY_VERSION = "version"
     }

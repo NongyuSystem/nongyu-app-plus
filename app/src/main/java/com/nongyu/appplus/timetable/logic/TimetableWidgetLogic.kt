@@ -1,5 +1,6 @@
 package com.nongyu.appplus.timetable.logic
 
+import com.nongyu.appplus.timetable.model.TOTAL_WEEKS
 import com.nongyu.appplus.timetable.model.CourseEntry
 import com.nongyu.appplus.timetable.model.coursesInWeek
 
@@ -63,8 +64,8 @@ object TimetableWidgetLogic {
     ): NextCourseResult {
         val today = selectTodayCourses(courses, week, dayIndex)
         val upcomingToday = today.firstOrNull { item ->
-            val endMin = periodEndMinuteOf(item.endPeriod) ?: Int.MAX_VALUE
-            endMin > nowMinutes
+            val start = COURSE_TIMES.getOrNull(item.startPeriod - 1)?.start ?: return@firstOrNull false
+            TimetableGeometry.hourMinuteToMinutes(start) > nowMinutes
         }
         if (upcomingToday != null) {
             return NextCourseResult(
@@ -73,24 +74,24 @@ object TimetableWidgetLogic {
                 isToday = true,
             )
         }
-        // 今日课程已全部结束，往后顺延查找本周下一天的第一节课
-        for (offset in 1..6) {
+        // 今日没有尚未开始的课，继续查找本学期后续日期（含隔周课）。
+        for (offset in 1..((TOTAL_WEEKS - week) * 7 + 6 - dayIndex)) {
             val nextDay = (dayIndex + offset) % 7
-            val nextWeek = if (dayIndex + offset >= 7) week + 1 else week
+            val nextWeek = week + (dayIndex + offset) / 7
             val dayCourses = selectTodayCourses(courses, nextWeek, nextDay)
             val first = dayCourses.firstOrNull()
             if (first != null) {
                 val label = WEEKDAY_LABELS.getOrNull(nextDay) ?: "次日"
                 return NextCourseResult(
                     title = first.name,
-                    subtitle = "$label ${first.timeRange} · ${first.room}",
+                    subtitle = "第${nextWeek}周 $label ${first.timeRange} · ${first.room}",
                     isToday = false,
                 )
             }
         }
         return NextCourseResult(
             title = "暂无待上课程",
-            subtitle = "本周无更多排课",
+            subtitle = "本学期无后续排课",
             isToday = true,
         )
     }

@@ -28,8 +28,10 @@ object LocalCourseReader {
      *
      * @return 可落格的课程；本地无缓存时返回空列表（不是错误）
      */
-    fun read(context: Context): List<CourseEntry> {
-        val items = CourseCache(context).load()
+    fun read(context: Context): List<CourseEntry> = read(CourseCache(context))
+
+    internal fun read(cache: CourseCache): List<CourseEntry> {
+        val items = cache.load()
         if (items.isEmpty()) return emptyList()
         return CourseScheduleParser.parse(items).entries
     }

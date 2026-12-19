@@ -106,6 +106,13 @@ class MainActivity : ComponentActivity() {
                 mode = nightModeSetting,
                 systemInDark = systemInDark,
             )
+            val destination = LoginSessionHolder.state.value.destination
+            androidx.compose.runtime.LaunchedEffect(destination) {
+                androidx.compose.runtime.withFrameNanos { }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.nongyu.appplus.timetable.data.CourseCache(applicationContext).refreshWidgets()
+                }
+            }
             NongyuAppPlusTheme(
                 colors = resolution.palette(),
                 nightMode = darkTheme,
