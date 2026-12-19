@@ -1,0 +1,10 @@
+{
+  "applicationId": "com.nongyu.appplus",
+  "versionCode": 95,
+  "versionName": "0.0.87test",
+  "minSdk": 26,
+  "minSupportedVersionCode": 0,
+  "changelog": "第3步 · v0.0.87test：桌面完整课表改为网格显示，优化课表同步并提示验证码加载失败原因",
+  "sha256": "1a29eeca241ad1719b85f7d9e8f2e4ef6f3bc31de3d37b1059d81ddd29928e38",
+  "size": 30623470
+}
