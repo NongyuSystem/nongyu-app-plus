@@ -22,3 +22,7 @@
 ## 同步主线 951df8b
 已保留夜间模式及组件登录刷新。完整课表使用主线 CoursePalette、预设和自定义色，组件依据持久化的开学日、周末设置及删除记录刷新。
 使用外置 Firebase 警告配置构建 userDebug 成功。课表、登录及深链测试 432 项通过，无跳过。Nongyu36 安装成功，独立测试 APK 使用模拟数据核对配色和课块，已卸载。模拟器连接中断，未验证登录后实际同步、换色联动、蓝叠及物理设备。
+
+## 全新克隆后交付验证
+基于 origin/master 951df8b5，组件代码 df6f5c4a。使用仓库外的 Firebase 缺失警告配置，未包含 google-services.json。两次因本机内存不足中断，释放模拟器资源后以单 worker 重跑全部 userDebug 单测，1349 通过、0 失败、1 跳过（SchoolRealBackendTest 无可用真实后端）。assembleUserDebug 及 APK 签名校验通过。
+Android 36 模拟器覆盖安装、冷启动、三个 Provider 注册及未登录完整课表桌面网格已验证。未验证物理设备、蓝叠、实际登录后同步、推送及正式发版。
