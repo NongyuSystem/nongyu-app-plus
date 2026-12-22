@@ -181,6 +181,13 @@ fun MainShell() {
 
     // 首次使用检查：进入某个一级页时按约定 key（`<页面>_intro`）问后端有没有指导。
     // 有没有、长什么样、要不要再弹，全由后端配置 + 本地已读版本决定；这里不含任何指导内容。
+    LaunchedEffect(Unit) {
+        com.nongyu.appplus.shell.data.UsageHabitStore.attach(context)
+        while (true) {
+            kotlinx.coroutines.delay(com.nongyu.appplus.shell.data.UsageHabitStore.UPLOAD_INTERVAL_MS)
+            com.nongyu.appplus.shell.data.UsageHabitStore.uploadPendingIfDue()
+        }
+    }
     LaunchedEffect(selectedTab) {
         val pageKey = when (selectedTab) {
             AppPageId.TAB_ALL -> AppPageId.ALL

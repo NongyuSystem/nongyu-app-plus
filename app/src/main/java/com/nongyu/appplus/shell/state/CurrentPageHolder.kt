@@ -161,6 +161,10 @@ object CurrentPageHolder {
         if (_currentPage.value == resolved) return
         val prev = _currentPage.value
         _currentPage.value = resolved
+        // 自动记录用户页面打开频率与停留时间（无 Context 的纯 JVM 环境下静默跳过）
+        runCatching {
+            com.nongyu.appplus.shell.data.UsageHabitStore.onPageChanged(resolved)
+        }
         // 固定格式，供 logcat 与自动化解析回读（page= 的值可直接 PageCodec.parse）
         Log.i(
             TAG,

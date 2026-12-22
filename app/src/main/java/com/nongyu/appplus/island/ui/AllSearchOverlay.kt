@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.nongyu.appplus.design.responsiveBottomBarClearanceDp
 import com.nongyu.appplus.island.logic.AllPageSearchCatalog
 import com.nongyu.appplus.island.logic.SearchablePageItem
+import com.nongyu.appplus.shell.data.UsageHabitStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -82,6 +83,11 @@ fun AllSearchOverlay(
     var query by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
     val results = remember(query) { AllPageSearchCatalog.filter(query) }
+    val frequentStats by UsageHabitStore.topFourPages
+    val frequentItems = remember(frequentStats) {
+        val byId = AllPageSearchCatalog.items.associateBy { it.pageId }
+        frequentStats.mapNotNull { byId[it.pageId] }.take(4)
+    }
     val density = LocalDensity.current
 
     // 1. 蒙版从上向下流动进度（0 → 1）
@@ -256,6 +262,43 @@ fun AllSearchOverlay(
 
             // 匹配统计提示（随卡片动画首拍淡入）
             val headerAlpha = (cardsEnter.value * 2.2f).coerceIn(0f, 1f)
+            if (query.isBlank() && frequentItems.isNotEmpty()) {
+                Text(
+                    text = "常用页面",
+                    color = Color(0xC2FFFFFF),
+                    fontSize = (12f * uiScale).sp,
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .alpha(headerAlpha),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .alpha(headerAlpha),
+                ) {
+                    frequentItems.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            rowItems.forEach { item ->
+                                FrequentPageChip(
+                                    item = item,
+                                    uiScale = uiScale,
+                                    onClick = { onSelectPage(item.pageId) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (rowItems.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
             Text(
                 text = if (query.isBlank()) "全部页面 (${results.size})" else "找到 ${results.size} 个相关页面",
                 color = Color(0xC2FFFFFF),
@@ -308,6 +351,41 @@ fun AllSearchOverlay(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FrequentPageChip(
+    item: SearchablePageItem,
+    uiScale: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xF5FBFDFC))
+            .border(1.dp, Color(0x221E6B4B), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF1E6B4B)),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = item.title,
+            color = Color(0xFF1A2830),
+            fontSize = (13.5f * uiScale).sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
