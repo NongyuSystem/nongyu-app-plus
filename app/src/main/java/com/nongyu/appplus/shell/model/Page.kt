@@ -37,6 +37,9 @@ sealed interface Page {
 
     data object All : Page { override val path = "all" }
 
+    /** 全部搜索子页（从「全部」浮岛页顶部搜索栏进入，深链 `nongyu://page/all:search`）。 */
+    data object AllSearch : Page { override val path = "all:search" }
+
     data object Timetable : Page { override val path = "timetable" }
 
     data object Explore : Page { override val path = "explore" }

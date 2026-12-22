@@ -32,6 +32,8 @@ object AppPageId {
 
     // Tab 0：全部页
     const val ALL = "all"
+    /** 全部搜索子页（从「全部」页顶部搜索栏进入）：`all:search`。 */
+    const val ALL_SEARCH = "all:search"
 
     // Tab 1：课程表
     const val TIMETABLE = "timetable"
@@ -183,6 +185,7 @@ object AppPageId {
         ORB_LISTENING,
         ORB_INPUT,
         ALL,
+        ALL_SEARCH,
         TIMETABLE,
         TIMETABLE_SETTING,
         TIMETABLE_COLOR_SCHEME,
@@ -256,6 +259,8 @@ object AppPageId {
         val learningPlatformOpen: Boolean = false,
         /** 农屿迷你生态星球根页面是否打开（独立全屏页，来自 MainShell）。 */
         val islandOpen: Boolean = false,
+        /** 全部搜索子页是否打开（覆盖全屏，来自 MainShell）。 */
+        val allSearchOpen: Boolean = false,
         /** 学务工作台根页面的当前子页（结构化，来自 MainShell）。 */
         val academicSubpage: Page? = null,
     )
@@ -276,6 +281,10 @@ object AppPageId {
                 "activity" -> Page.ExploreSub.Settings
                 else -> settingPageOf(section) ?: Page.ProfileSub.SettingTimetable
             }
+        }
+        // 全部搜索子页：全屏蒙版搜索覆盖层
+        if (input.allSearchOpen) {
+            return Page.AllSearch
         }
         // 农屿迷你生态星球根页面：全屏独立页面
         if (input.islandOpen) {

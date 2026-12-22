@@ -21,7 +21,7 @@ object PageCodec {
     val ALL: List<Page> = buildList {
         addAll(
             listOf(
-                Page.All, Page.Timetable, Page.Explore, Page.Profile,
+                Page.All, Page.AllSearch, Page.Timetable, Page.Explore, Page.Profile,
                 Page.SecondClass, Page.SecondClassSub.Overview,
                 Page.LearningPlatform, Page.Island,
                 Page.Academic, Page.AcademicSub.CourseSelection,

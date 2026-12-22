@@ -123,6 +123,8 @@ fun MainShell() {
     var learningPlatformOpen by remember { mutableStateOf(false) }
     // 农屿迷你生态星球根页面（独立于 Tab 的全屏页面）。
     var islandOpen by remember { mutableStateOf(false) }
+    // 全部搜索子页（点击「全部」浮岛页顶部搜索栏或深链 nongyu://page/all:search 进入）。
+    var allSearchOpen by remember { mutableStateOf(false) }
     // 学务工作台根页面及其子页（独立于 Tab 的全屏页面）。
     var academicPage by remember { mutableStateOf<Page?>(null) }
 
@@ -169,6 +171,7 @@ fun MainShell() {
             secondClassSubpage = secondClassPage,
             learningPlatformOpen = learningPlatformOpen,
             islandOpen = islandOpen,
+            allSearchOpen = allSearchOpen,
             academicSubpage = academicPage,
         ),
     )
@@ -198,6 +201,7 @@ fun MainShell() {
                 secondClassPage = null
                 learningPlatformOpen = false
                 islandOpen = false
+                allSearchOpen = false
                 academicPage = null
                 pendingProfileNavigation = null
                 if (parsed.tabIndex == AppPageId.TAB_EXPLORE) {
@@ -287,6 +291,18 @@ fun MainShell() {
                 pendingProfileNavigation = null
                 pendingExploreNavigation = null
                 learningPlatformOpen = true
+                PageNavigator.consumePending(nav.id)
+            }
+            ParsedPageTarget.AllSearchPage -> {
+                selectedTab = AppPageId.TAB_ALL
+                settingsState.open = false
+                secondClassPage = null
+                learningPlatformOpen = false
+                academicPage = null
+                islandOpen = false
+                allSearchOpen = true
+                pendingProfileNavigation = null
+                pendingExploreNavigation = null
                 PageNavigator.consumePending(nav.id)
             }
             ParsedPageTarget.IslandPage -> {
@@ -495,6 +511,10 @@ fun MainShell() {
                         onNavigateTo = { pageId ->
                             PageNavigator.navigateTo(pageId)
                         },
+                        onOpenSearch = {
+                            allSearchOpen = true
+                        },
+                        hideSearchBar = allSearchOpen,
                     )
                 }
             },
@@ -783,6 +803,20 @@ fun MainShell() {
             profileSnapshot = profileSnapshot,
         )
 
+        // 全部搜索子页（画在底部导航栏与星云球之前 → 导航栏始终在顶层不被遮挡）
+        com.nongyu.appplus.island.ui.AllSearchOverlay(
+            visible = allSearchOpen,
+            uiScale = uiScale,
+            onDismiss = { allSearchOpen = false },
+            onSelectPage = { pageId ->
+                allSearchOpen = false
+                PageNavigator.navigateTo(
+                    targetPage = pageId,
+                    sourcePage = AppPageId.ALL_SEARCH,
+                )
+            },
+        )
+
         // 详见 §8.1 A：dim 必须画在底栏之前
         if (orbState.inputScrimAlpha > 0f) {
             Box(
@@ -863,6 +897,7 @@ fun MainShell() {
         val rootOverlayOpen = secondClassPage != null ||
             learningPlatformOpen ||
             islandOpen ||
+            allSearchOpen ||
             academicPage != null
         if (settingsState.progress.value < 0.05f && !rootOverlayOpen) {
             TimetableRulerOverlay(

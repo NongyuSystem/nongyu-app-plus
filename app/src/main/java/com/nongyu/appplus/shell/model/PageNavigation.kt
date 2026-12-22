@@ -23,6 +23,8 @@ sealed interface ParsedPageTarget {
     data class SecondClassPage(val fullPageId: String) : ParsedPageTarget
     /** 课程学习平台根页面，独立于 Tab，直接由主壳渲染（当前仅深链进入）。 */
     data object LearningPlatformPage : ParsedPageTarget
+    /** 全部搜索子页（从「全部」浮岛页顶部搜索栏进入）。 */
+    data object AllSearchPage : ParsedPageTarget
     /** 农屿迷你生态星球根页面，独立于 Tab，直接由主壳渲染。 */
     data object IslandPage : ParsedPageTarget
     /** 学务工作台根页面及其子页，独立于 Tab，直接由主壳渲染。 */
@@ -65,6 +67,7 @@ object PageNavigationParser {
 
         return when {
             trimmed == AppPageId.ALL -> ParsedPageTarget.Tab(0)
+            trimmed == AppPageId.ALL_SEARCH -> ParsedPageTarget.AllSearchPage
             trimmed == AppPageId.TIMETABLE -> ParsedPageTarget.Tab(1)
             trimmed == AppPageId.TIMETABLE_SETTING -> ParsedPageTarget.TimetableSettings("timetable")
             trimmed == AppPageId.TIMETABLE_COLOR_SCHEME -> ParsedPageTarget.TimetableColorScheme
