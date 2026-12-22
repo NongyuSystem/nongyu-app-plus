@@ -483,15 +483,20 @@ fun MainShell() {
             onIntent = ::applyIntent,
             onExitInputMode = { mode = OrbMode.Idle },
             allTab = {
-                com.nongyu.appplus.island.ui.IslandScreen(
-                    visible = true,
-                    uiScale = uiScale,
-                    isTabRoot = true,
-                    onDismiss = {},
-                    onNavigateTo = { pageId ->
-                        PageNavigator.navigateTo(pageId)
-                    },
-                )
+                // 首次切到「全部」才挂载 Filament 浮岛，之后切走仅冻结渲染不销毁引擎，彻底消除切回黑屏闪烁
+                var allTabMounted by remember { mutableStateOf(selectedTab == 0) }
+                if (selectedTab == 0 && !allTabMounted) allTabMounted = true
+                if (allTabMounted) {
+                    com.nongyu.appplus.island.ui.IslandScreen(
+                        visible = selectedTab == 0,
+                        uiScale = uiScale,
+                        isTabRoot = true,
+                        onDismiss = {},
+                        onNavigateTo = { pageId ->
+                            PageNavigator.navigateTo(pageId)
+                        },
+                    )
+                }
             },
             explore = {
                 ExploreHome(

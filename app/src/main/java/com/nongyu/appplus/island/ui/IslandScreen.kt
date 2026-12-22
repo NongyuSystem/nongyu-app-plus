@@ -2,7 +2,7 @@ package com.nongyu.appplus.island.ui
 
 import android.view.Choreographer
 import android.view.Surface
-import android.view.SurfaceView
+import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -78,7 +79,8 @@ fun IslandScreen(
     onDismiss: () -> Unit,
     onNavigateTo: (String) -> Unit,
 ) {
-    if (!visible) return
+    // 覆盖页模式（非 Tab 根）不可见时直接退出；Tab 根模式保持挂载，切走仅冻结渲染。
+    if (!visible && !isTabRoot) return
 
     val context = LocalContext.current
     var godYaw by remember { mutableFloatStateOf(0.42f) }
@@ -91,6 +93,7 @@ fun IslandScreen(
         FilamentIslandHost()
     }
 
+    // 仅在首次挂载时加载 GLB，退出整个宿主（离开 Tab 根组合）时才销毁引擎
     DisposableEffect(Unit) {
         val assetFiles = runCatching { context.assets.list("island").orEmpty() }.getOrDefault(emptyArray())
         val firstGlb = assetFiles.firstOrNull { it.endsWith(".glb", ignoreCase = true) }
@@ -104,10 +107,22 @@ fun IslandScreen(
                 host.loadGlb(buffer)
             }
         }
-        host.start()
+        if (visible) {
+            host.start()
+        }
         onDispose {
             host.destroy()
         }
+    }
+
+    // 切走 Tab 时暂停 Choreographer 渲染循环（冻结在内存中，零持续 GPU/CPU 渲染开销）
+    DisposableEffect(visible) {
+        if (visible) {
+            host.start()
+        } else {
+            host.pause()
+        }
+        onDispose {}
     }
 
     // 把最新相机参数同步给 Filament 渲染循环（对齐原型：仅允许水平环绕，俯仰角固定）
@@ -117,22 +132,37 @@ fun IslandScreen(
         pitch = fixedPitch,
     )
 
+    val dragModifier = if (visible) {
+        Modifier.pointerInput(Unit) {
+            detectDragGestures { _, dragAmount ->
+                // 仅允许水平方向环绕转动（同 prototype/nongyu-island.html）
+                godYaw -= dragAmount.x * 0.005f
+            }
+        }
+    } else {
+        Modifier
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
-                detectDragGestures { _, dragAmount ->
-                    // 仅允许水平方向环绕转动（同 prototype/nongyu-island.html）
-                    godYaw -= dragAmount.x * 0.005f
-                }
-            },
+            .alpha(if (visible) 1f else 0f)
+            // 与天空盒同色底色，防止冷启动首帧完成前闪黑
+            .background(if (visible) Color(0xFFBFE8F2) else Color.Transparent)
+            .then(dragModifier),
     ) {
-        // 原生 Google Filament 3D Surface（零 WebView、零原型说明 UI）
+        // 使用 TextureView：遵守 Compose 图层顺序，且切走冻结时保留上一帧纹理，切回无黑屏闪烁
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                SurfaceView(ctx).also { sv ->
-                    host.attachSurface(sv)
+                TextureView(ctx).also { tv ->
+                    host.attachTextureView(tv)
+                }
+            },
+            update = { tv ->
+                val targetVisibility = if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                if (tv.visibility != targetVisibility) {
+                    tv.visibility = targetVisibility
                 }
             },
         )
@@ -242,8 +272,9 @@ private class FilamentIslandHost : Choreographer.FrameCallback {
         }
     }
 
-    fun attachSurface(surfaceView: SurfaceView) {
-        uiHelper.attachTo(surfaceView)
+    fun attachTextureView(textureView: TextureView) {
+        uiHelper.isOpaque = true
+        uiHelper.attachTo(textureView)
     }
 
     fun loadGlb(buffer: ByteBuffer): Boolean {
@@ -265,6 +296,12 @@ private class FilamentIslandHost : Choreographer.FrameCallback {
         if (running) return
         running = true
         choreographer.postFrameCallback(this)
+    }
+
+    fun pause() {
+        if (!running) return
+        running = false
+        choreographer.removeFrameCallback(this)
     }
 
     override fun doFrame(frameTimeNanos: Long) {

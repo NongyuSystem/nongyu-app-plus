@@ -80,9 +80,8 @@ fun ShellContentArea(
             },
         )
 
-        if (selectedTab == 0) {
-            allTab()
-        }
+        // allTab 常驻槽位：由调用方控制懒挂载与冻结显隐（切走不销毁 Filament 引擎与模型，避免切回黑屏闪烁）
+        allTab()
 
         if (selectedTab == 1) {
             TimetableTab(
