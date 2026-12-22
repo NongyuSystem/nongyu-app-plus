@@ -91,7 +91,7 @@ fun ShellContentArea(
                 detailState = detailState,
                 scheduleForm = scheduleForm,
                 hasDetailCourse = detailCourse != null,
-                isBarMorphed = barMode != BarMode.Normal && barMode != BarMode.Input,
+                isBarMorphed = barMode != BarMode.Normal && barMode != BarMode.Input && barMode != BarMode.Contextual,
                 reloadSignal = reloadSignal,
                 gearRotation = gearRotation,
                 onDismissMorphedBar = onDismissMorphedBar,

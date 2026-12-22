@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>农屿 · 子页面上下文底栏（二课详情）原型</title>
+  <style>
+    :root {
+      --bg: #eef3f0;
+      --phone-bg: #f6faf8;
+      --card: #ffffff;
+      --card-soft: #eef5f1;
+      --line: #dbe7e0;
+      --text: #15211a;
+      --sub: #5f7267;
+      --brand: #137a56;
+      --brand-2: #1f9d6d;
+      --brand-soft: #dff2ea;
+      --amber: #c76a0b;
+      --amber-soft: #fff2e0;
+      --bar-bg: rgba(255, 255, 255, 0.94);
+      --bar-shadow: 0 12px 30px rgba(15, 42, 30, 0.14), 0 2px 6px rgba(15, 42, 30, 0.06);
+      --orb-ring: rgba(19, 122, 86, 0.22);
+    }
+
+    body.dark {
+      --bg: #0a100d;
+      --phone-bg: #111814;
+      --card: #18211c;
+      --card-soft: #1f2b25;
+      --line: #2b3a32;
+      --text: #edf4f0;
+      --sub: #9bb0a3;
+      --brand: #2fb884;
+      --brand-2: #4bd19c;
+      --brand-soft: rgba(47, 184, 132, 0.16);
+      --amber: #fb923c;
+      --amber-soft: rgba(251, 146, 60, 0.16);
+      --bar-bg: rgba(24, 33, 28, 0.94);
+      --bar-shadow: 0 14px 34px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.35);
+      --orb-ring: rgba(75, 209, 156, 0.28);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 32px;
+      padding: 28px 20px 48px;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    .panel {
+      width: 310px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+      position: sticky;
+      top: 24px;
+    }
+    .panel h1 {
+      margin: 0 0 6px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .panel p {
+      margin: 0 0 14px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--sub);
+    }
+    .ctrl-group {
+      margin-bottom: 14px;
+    }
+    .ctrl-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--sub);
+      margin-bottom: 6px;
+      letter-spacing: 0.03em;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .ctrl-btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--card-soft);
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .ctrl-btn.active {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: #fff;
+    }
+    .notes {
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+      font-size: 12px;
+      color: var(--sub);
+      line-height: 1.6;
+    }
+    .notes strong { color: var(--text); }
+
+    /* Phone Shell */
+    .phone {
+      width: 390px;
+      height: 820px;
+      background: var(--phone-bg);
+      border-radius: 44px;
+      border: 8px solid #1d2621;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+    body.dark .phone { border-color: #26322c; }
+
+    .status-bar {
+      height: 36px;
+      padding: 10px 22px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+      flex-shrink: 0;
+    }
+
+    .app-header {
+      padding: 8px 18px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .back-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 18px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .header-title {
+      font-size: 18px;
+      font-weight: 800;
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .header-chip {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--brand-soft);
+      color: var(--brand);
+    }
+
+    .viewport {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0 16px 110px;
+      scrollbar-width: none;
+    }
+    .viewport::-webkit-scrollbar { display: none; }
+
+    .hero-card {
+      background: linear-gradient(135deg, #106d4c 0%, #1c9a6a 62%, #39b884 100%);
+      color: #fff;
+      border-radius: 20px;
+      padding: 18px;
+      margin-bottom: 12px;
+      box-shadow: 0 10px 24px rgba(16, 109, 76, 0.2);
+    }
+    .hero-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.2);
+      padding: 3px 9px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .hero-title {
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1.4;
+      margin: 0 0 8px;
+    }
+    .hero-meta {
+      font-size: 12px;
+      opacity: 0.92;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .info-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 10px;
+    }
+    .info-card h3 {
+      margin: 0 0 8px;
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12.5px;
+      padding: 4px 0;
+    }
+    .kv-k { color: var(--sub); flex-shrink: 0; }
+    .kv-v { color: var(--text); font-weight: 600; text-align: right; }
+    .desc-text {
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: var(--sub);
+      margin: 0;
+    }
+
+    .list-item {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+    .list-item:hover { transform: translateY(-1px); border-color: var(--brand); }
+    .list-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .list-item-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--brand-soft);
+      color: var(--brand);
+    }
+    .list-item-title { font-size: 14px; font-weight: 700; margin: 0 0 5px; line-height: 1.4; }
+    .list-item-sub { font-size: 12px; color: var(--sub); }
+
+    /* Bottom Floating Bar Shell */
+    .bar-wrap {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 16px;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .ai-bubble {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 10px 14px;
+      margin-bottom: 10px;
+      box-shadow: var(--bar-shadow);
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      opacity: 0;
+      transform: translateY(10px) scale(0.96);
+      pointer-events: none;
+      transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ai-bubble.open {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    .bottom-bar {
+      height: 64px;
+      border-radius: 22px;
+      background: var(--bar-bg);
+      border: 1px solid var(--line);
+      box-shadow: var(--bar-shadow);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      position: relative;
+      pointer-events: auto;
+      overflow: visible;
+      transition: all 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Standard 4-Tab Layer */
+    .nav-layer {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr 68px 1fr 1fr;
+      align-items: center;
+      padding: 0 8px;
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity 0.24s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .bottom-bar.contextual .nav-layer {
+      opacity: 0;
+      transform: translateY(12px);
+      pointer-events: none;
+    }
+    .nav-tab {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 10.5px;
+      color: var(--sub);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .nav-tab.active { color: var(--brand); }
+    .nav-icon { font-size: 17px; line-height: 1; }
+
+    /* Contextual Action Layer (Second Class Detail / Other Subpages) */
+    .ctx-layer {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 10px 0 16px;
+      opacity: 0;
+      transform: translateY(-8px);
+      pointer-events: none;
+      transition: opacity 0.26s ease 0.06s, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .bottom-bar.contextual .ctx-layer {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .ctx-left {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .ctx-k {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--sub);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--brand);
+      display: inline-block;
+    }
+    .ctx-v {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .ctx-btn {
+      appearance: none;
+      border: none;
+      height: 42px;
+      padding: 0 15px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, var(--brand) 0%, var(--brand-2) 100%);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 6px 14px rgba(19, 122, 86, 0.26);
+      transition: transform 0.14s ease, opacity 0.14s ease, background 0.2s ease;
+    }
+    .ctx-btn:active { transform: scale(0.96); }
+    .ctx-btn.done {
+      background: var(--brand-soft);
+      color: var(--brand);
+      box-shadow: none;
+    }
+
+    /* Slot reserved for the shrunken orb inside the right side of the box */
+    .orb-slot-spacer {
+      width: 42px;
+      flex-shrink: 0;
+    }
+
+    /* Shared Morphing Nebula Orb */
+    .orb {
+      position: absolute;
+      width: 58px;
+      height: 58px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      background:
+        radial-gradient(circle at 32% 28%, #d7fff0 0%, rgba(215, 255, 240, 0.35) 28%, transparent 55%),
+        radial-gradient(circle at 70% 74%, #f4d35e 0%, rgba(244, 211, 94, 0.25) 35%, transparent 62%),
+        linear-gradient(140deg, #0d6d4b 0%, #24b37e 58%, #47cf9a 100%);
+      box-shadow:
+        0 0 0 6px var(--orb-ring),
+        0 10px 22px rgba(13, 109, 75, 0.35),
+        inset 0 2px 6px rgba(255, 255, 255, 0.45);
+      /* Center state */
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -62%) scale(1);
+      transition:
+        left 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+        top 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+        width 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+        height 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.3s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      animation: breathe 3.4s ease-in-out infinite;
+    }
+    .bottom-bar.contextual .orb {
+      width: 40px;
+      height: 40px;
+      left: calc(100% - 30px);
+      top: 50%;
+      transform: translate(-50%, -50%) scale(1);
+      box-shadow:
+        0 0 0 3px var(--orb-ring),
+        0 4px 12px rgba(13, 109, 75, 0.3),
+        inset 0 1px 4px rgba(255, 255, 255, 0.5);
+    }
+    .orb::after {
+      content: "AI";
+      font-size: 11px;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+    .bottom-bar.contextual .orb::after { font-size: 9.5px; }
+    .orb:hover { filter: brightness(1.06); }
+
+    @keyframes breathe {
+      0%, 100% { filter: saturate(1); }
+      50% { filter: saturate(1.18) brightness(1.05); }
+    }
+
+    @media (max-width: 780px) {
+      body { flex-direction: column; align-items: center; }
+      .panel { width: 390px; position: static; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="panel">
+    <h1>子页面上下文底栏原型</h1>
+    <p>验证「不需要 Tab 导航栏的子页面」将底栏变形为页面专属功能栏，并把星云球 AI 缩小收纳到右侧盒子内部。</p>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">页面状态（点击切换看变形动画）</div>
+      <div class="btn-row">
+        <button class="ctrl-btn" data-mode="list">二课列表（标准底栏）</button>
+        <button class="ctrl-btn active" data-mode="detail">二课详情（变形底栏）</button>
+        <button class="ctrl-btn" data-mode="eval">评教表单（示例复用）</button>
+        <button class="ctrl-btn" data-mode="checkin">回校签到（示例复用）</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">外观</div>
+      <div class="btn-row">
+        <button class="ctrl-btn active" id="btnLight">日间</button>
+        <button class="ctrl-btn" id="btnDark">夜间</button>
+      </div>
+    </div>
+
+    <div class="notes">
+      <strong>设计要点：</strong><br />
+      1. <strong>单一容器形变</strong>：底栏外框（圆角、毛玻璃、阴影）保持原地，避免页面切换时底部跳动。<br />
+      2. <strong>星云球不断裂</strong>：同一颗球通过位置/尺寸插值从正中上方平滑飞入右侧盒内（<code>58px → 40px</code>），随时可点开 AI。<br />
+      3. <strong>左信息 + 右主操作</strong>：左侧展示最关键的时间/状态摘要，右侧给出该子页唯一主操作（如「添加到日程」「提交评教」「提交签到」）。<br />
+      4. <strong>可复用契约</strong>：后续 Shell 层只需声明一个 <code>ContextualBarSpec(label, value, actionLabel, onAction)</code> 即可让所有子页共享。
+    </div>
+  </aside>
+
+  <main class="phone">
+    <div class="status-bar">
+      <span>13:22</span>
+      <span>5G · 96%</span>
+    </div>
+
+    <header class="app-header">
+      <button class="back-btn" id="backBtn" title="返回">‹</button>
+      <div class="header-title" id="headerTitle">活动详情</div>
+      <div class="header-chip" id="headerChip">进行中</div>
+    </header>
+
+    <section class="viewport" id="viewport"></section>
+
+    <div class="bar-wrap">
+      <div class="ai-bubble" id="aiBubble">
+        <span id="aiPrompt">星云球 AI：想问这个活动的报名截止、地点或一键加课表吗？</span>
+        <button class="ctrl-btn" id="closeAi" style="padding:4px 8px;">收起</button>
+      </div>
+
+      <div class="bottom-bar contextual" id="bottomBar">
+        <!-- Standard 4-Tab Nav -->
+        <div class="nav-layer">
+          <div class="nav-tab"><span class="nav-icon">⊞</span><span>全部</span></div>
+          <div class="nav-tab"><span class="nav-icon">◫</span><span>课表</span></div>
+          <div></div>
+          <div class="nav-tab active"><span class="nav-icon">◎</span><span>探索</span></div>
+          <div class="nav-tab"><span class="nav-icon">○</span><span>个人</span></div>
+        </div>
+
+        <!-- Contextual Action Bar -->
+        <div class="ctx-layer">
+          <div class="ctx-left">
+            <div class="ctx-k"><span class="status-dot"></span><span id="ctxLabel">报名时间</span></div>
+            <div class="ctx-v" id="ctxValue">12-22 10:00 ~ 12-25 18:00</div>
+          </div>
+          <button class="ctx-btn" id="ctxBtn">添加到日程</button>
+          <div class="orb-slot-spacer"></div>
+        </div>
+
+        <!-- Shared Morphing Orb -->
+        <button class="orb" id="orbBtn" title="星云球 AI"></button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const state = {
+      mode: "detail",
+      added: false,
+      aiOpen: false,
+    };
+
+    const bottomBar = document.getElementById("bottomBar");
+    const headerTitle = document.getElementById("headerTitle");
+    const headerChip = document.getElementById("headerChip");
+    const viewport = document.getElementById("viewport");
+    const ctxLabel = document.getElementById("ctxLabel");
+    const ctxValue = document.getElementById("ctxValue");
+    const ctxBtn = document.getElementById("ctxBtn");
+    const orbBtn = document.getElementById("orbBtn");
+    const aiBubble = document.getElementById("aiBubble");
+    const aiPrompt = document.getElementById("aiPrompt");
+
+    function render() {
+      document.querySelectorAll("[data-mode]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.mode === state.mode);
+      });
+
+      const isContextual = state.mode !== "list";
+      bottomBar.classList.toggle("contextual", isContextual);
+      aiBubble.classList.toggle("open", state.aiOpen);
+
+      if (state.mode === "list") {
+        headerTitle.textContent = "第二课堂";
+        headerChip.textContent = "共 3 条";
+        viewport.innerHTML = `
+          <div class="list-item" onclick="setMode('detail')">
+            <div class="list-item-top">
+              <span class="list-item-badge">创新创业 · 0.5 学分</span>
+              <span style="font-size:11.5px;color:var(--brand);font-weight:700;">点击看变形 ›</span>
+            </div>
+            <div class="list-item-title">（院精品）【管】第十二届“问道杯”调研报告大赛线下展示</div>
+            <div class="list-item-sub">雅安校区 · 报名截止 12-25 18:00</div>
+          </div>
+          <div class="list-item" onclick="setMode('detail')">
+            <div class="list-item-top">
+              <span class="list-item-badge">文体活动 · 0.2 学分</span>
+              <span style="font-size:11.5px;color:var(--sub);">可报名</span>
+            </div>
+            <div class="list-item-title">冬季校园草坪音乐夜志愿者招募</div>
+            <div class="list-item-sub">成都校区 · 报名截止 12-26 20:00</div>
+          </div>
+          <div class="list-item" onclick="setMode('detail')">
+            <div class="list-item-top">
+              <span class="list-item-badge">学术讲座 · 0.3 学分</span>
+              <span style="font-size:11.5px;color:var(--sub);">名额剩余 18</span>
+            </div>
+            <div class="list-item-title">人工智能与智慧农业前沿论坛</div>
+            <div class="list-item-sub">雅安校区 4教报告厅 · 12-28 19:00</div>
+          </div>
+        `;
+      } else if (state.mode === "detail") {
+        headerTitle.textContent = "活动详情";
+        headerChip.textContent = "可报名";
+        ctxLabel.textContent = "报名时间";
+        ctxValue.textContent = "12-22 10:00 ~ 12-25 18:00";
+        ctxBtn.textContent = state.added ? "已加到日程 ✓" : "添加到日程";
+        ctxBtn.classList.toggle("done", state.added);
+        aiPrompt.textContent = "星云球 AI：想问报名条件、是否与课表冲突，或帮我写参加提醒吗？";
+        viewport.innerHTML = `
+          <div class="hero-card">
+            <span class="hero-tag">创新创业 · 二课活动</span>
+            <h2 class="hero-title">（院精品）【管】第十二届“问道杯”调研报告大赛线下展示</h2>
+            <div class="hero-meta">
+              <span>学分：0.5</span>
+              <span>剩余名额：42/120</span>
+            </div>
+          </div>
+          <div class="info-card">
+            <h3>时间与地点</h3>
+            <div class="kv-row"><span class="kv-k">报名时间</span><span class="kv-v">12-22 10:00 ~ 12-25 18:00</span></div>
+            <div class="kv-row"><span class="kv-k">活动时间</span><span class="kv-v">2027-01-20 14:00 ~ 17:30</span></div>
+            <div class="kv-row"><span class="kv-k">活动地点</span><span class="kv-v">雅安校区 10教A201</span></div>
+            <div class="kv-row"><span class="kv-k">主办单位</span><span class="kv-v">管理学院团委</span></div>
+          </div>
+          <div class="info-card">
+            <h3>活动介绍</h3>
+            <p class="desc-text">本次线下展示面向全校本科生开放，围绕乡村振兴、数字农业与社会治理开展调研成果答辩。点击下方底栏「添加到日程」后，将自动同步到课程表对应时间段并开启活动前提醒。</p>
+          </div>
+          <div class="info-card">
+            <h3>参与方式</h3>
+            <p class="desc-text">通过底部「添加到日程」先预留时间，或点击右下角缩小后的星云球 AI 询问时间冲突检测与注意事项。</p>
+          </div>
+        `;
+      } else if (state.mode === "eval") {
+        headerTitle.textContent = "评教 · 大学体育III";
+        headerChip.textContent = "5 项待提交";
+        ctxLabel.textContent = "当前评分";
+        ctxValue.textContent = "5 项均为 A. 满意";
+        ctxBtn.textContent = "提交评教";
+        ctxBtn.classList.remove("done");
+        aiPrompt.textContent = "星云球 AI：需要帮你把教学建议润色得更客观具体吗？";
+        viewport.innerHTML = `
+          <div class="info-card">
+            <h3>1. 授课内容</h3>
+            <p class="desc-text">已选：A. 满意（示例展示同款变形底栏，主操作常驻底部）</p>
+          </div>
+          <div class="info-card">
+            <h3>2. 授课方法</h3>
+            <p class="desc-text">已选：A. 满意</p>
+          </div>
+          <div class="info-card">
+            <h3>3. 授课态度</h3>
+            <p class="desc-text">已选：A. 满意</p>
+          </div>
+          <div class="info-card">
+            <h3>4. 课堂管理</h3>
+            <p class="desc-text">已选：A. 满意</p>
+          </div>
+          <div class="info-card">
+            <h3>5. 授课效果</h3>
+            <p class="desc-text">已选：A. 满意</p>
+          </div>
+        `;
+      } else if (state.mode === "checkin") {
+        headerTitle.textContent = "回校签到详情";
+        headerChip.textContent = "范围内";
+        ctxLabel.textContent = "当前定位";
+        ctxValue.textContent = "雅安校区 · 约 42 米";
+        ctxBtn.textContent = "提交签到";
+        ctxBtn.classList.remove("done");
+        aiPrompt.textContent = "星云球 AI：已为你匹配最近的雅安校区签到范围。";
+        viewport.innerHTML = `
+          <div class="info-card">
+            <h3>2026年秋季学期开学周点名</h3>
+            <div class="kv-row"><span class="kv-k">签到窗口</span><span class="kv-v">09-04 00:00 ~ 09-07 23:59</span></div>
+            <div class="kv-row"><span class="kv-k">签到方式</span><span class="kv-v">定位签到</span></div>
+            <div class="kv-row"><span class="kv-k">指定地点</span><span class="kv-v">雅安校区（半径 1000m）</span></div>
+          </div>
+          <div class="info-card">
+            <h3>说明</h3>
+            <p class="desc-text">无需占用底部 4 个 Tab 导航，直接将当前位置与「提交签到」放到变形底栏里，星云球缩小留在右侧盒子内。</p>
+          </div>
+        `;
+      }
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      state.aiOpen = false;
+      render();
+    }
+
+    document.querySelectorAll("[data-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => setMode(btn.dataset.mode));
+    });
+    document.getElementById("backBtn").addEventListener("click", () => {
+      if (state.mode !== "list") setMode("list");
+    });
+    ctxBtn.addEventListener("click", () => {
+      if (state.mode === "detail") {
+        state.added = !state.added;
+        render();
+      } else {
+        ctxBtn.textContent = "已触发 ✓";
+        setTimeout(render, 1200);
+      }
+    });
+    orbBtn.addEventListener("click", () => {
+      state.aiOpen = !state.aiOpen;
+      render();
+    });
+    document.getElementById("closeAi").addEventListener("click", () => {
+      state.aiOpen = false;
+      render();
+    });
+
+    const btnLight = document.getElementById("btnLight");
+    const btnDark = document.getElementById("btnDark");
+    btnLight.addEventListener("click", () => {
+      document.body.classList.remove("dark");
+      btnLight.classList.add("active");
+      btnDark.classList.remove("active");
+    });
+    btnDark.addEventListener("click", () => {
+      document.body.classList.add("dark");
+      btnDark.classList.add("active");
+      btnLight.classList.remove("active");
+    });
+
+    render();
+  </script>
+</body>
+</html>

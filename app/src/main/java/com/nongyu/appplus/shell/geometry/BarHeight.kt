@@ -35,6 +35,7 @@ fun barTargetHeight(
     dragDp: Float,
     metrics: BarMetrics,
     navHeight: Dp,
+    contextualOverride: Dp? = null,
 ): Dp {
     if (isCollapsing) return navHeight
     return when (barMode) {
@@ -48,6 +49,7 @@ fun barTargetHeight(
             }
             (base.value + dragDp).coerceAtLeast(navHeight.value).dp
         }
+        BarMode.Contextual -> contextualOverride ?: navHeight
         BarMode.Normal, BarMode.Input -> navHeight
     }
 }

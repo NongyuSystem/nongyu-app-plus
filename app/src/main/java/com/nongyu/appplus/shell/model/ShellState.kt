@@ -11,15 +11,16 @@ package com.nongyu.appplus.shell.model
 enum class OrbMode { Idle, Listening, Input }
 
 /**
- * 底部条的五形态。五者**共用同一个容器**，靠高度/圆角/内容切换实现「原地变形」：
+ * 底部条的六形态。六者**共用同一个容器**，靠高度/圆角/内容切换实现「原地变形」：
  *
  * - [Normal]：常规导航栏（2+2 + 中间星云球）
  * - [Input]：输入态（导航项淡出，原地变输入栏）
  * - [Detail]：课程详情卡（导航项与星云球都溶解，拉高展示课程信息）
  * - [AddSchedule]：添加日程表单（从工具条或空白格进入）
  * - [ScheduleDetail]：已存在日程的明细卡
+ * - [Contextual]：子页面上下文操作栏变体（左信息 + 右主操作 + 盒内右侧缩小星云球）
  */
-enum class BarMode { Normal, Input, Detail, AddSchedule, ScheduleDetail }
+enum class BarMode { Normal, Input, Detail, AddSchedule, ScheduleDetail, Contextual }
 
 /**
  * 课程详情卡的四档（维护者 2026-11-10 拍板）：
@@ -52,11 +53,13 @@ fun deriveBarMode(
     scheduleDetailId: String?,
     hasDetailCourse: Boolean,
     orbMode: OrbMode,
+    hasContextualBar: Boolean = false,
 ): BarMode = when {
     addingSchedule != null -> BarMode.AddSchedule
     scheduleDetailId != null -> BarMode.ScheduleDetail
     hasDetailCourse -> BarMode.Detail
     orbMode == OrbMode.Input -> BarMode.Input
+    hasContextualBar -> BarMode.Contextual
     else -> BarMode.Normal
 }
 
@@ -73,5 +76,5 @@ fun dismissTargetOf(barMode: BarMode): DismissTarget = when (barMode) {
     BarMode.Detail -> DismissTarget.Detail
     BarMode.ScheduleDetail -> DismissTarget.ScheduleDetail
     BarMode.AddSchedule -> DismissTarget.AddSchedule
-    BarMode.Normal, BarMode.Input -> DismissTarget.None
+    BarMode.Normal, BarMode.Input, BarMode.Contextual -> DismissTarget.None
 }

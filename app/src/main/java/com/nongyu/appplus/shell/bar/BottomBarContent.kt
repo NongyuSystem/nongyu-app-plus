@@ -19,6 +19,7 @@ import com.nongyu.appplus.profile.model.ProfileSnapshot
 import com.nongyu.appplus.profile.ui.ProfileFieldDetailContent
 import com.nongyu.appplus.shell.model.BarMode
 import com.nongyu.appplus.shell.orb.OrbShellState
+import com.nongyu.appplus.shell.state.ActiveContextualBar
 import com.nongyu.appplus.shell.state.BarMorphState
 import com.nongyu.appplus.shell.state.CourseDetailState
 import com.nongyu.appplus.shell.state.ScheduleFormState
@@ -41,6 +42,7 @@ fun ShellBottomBar(
     detailCourse: CourseEntry?,
     detailProfileField: ProfileFieldItem? = null,
     profileSnapshot: ProfileSnapshot? = null,
+    contextualBar: ActiveContextualBar? = null,
     detailState: CourseDetailState,
     scheduleForm: ScheduleFormState,
     orbState: OrbShellState,
@@ -69,6 +71,7 @@ fun ShellBottomBar(
         morphState = barMorph,
         horizontalPadding = shellDp(HORIZONTAL_PADDING_DP.dp),
         verticalPadding = shellDp(VERTICAL_PADDING_DP.dp),
+        imeAware = barMode == BarMode.Input || (barMode == BarMode.Contextual && contextualBar?.imeAware == true),
         modifier = modifier,
     ) { showing ->
         BottomBarContent(
@@ -77,6 +80,7 @@ fun ShellBottomBar(
             detailCourse = detailCourse,
             detailProfileField = detailProfileField,
             profileSnapshot = profileSnapshot,
+            contextualBar = contextualBar,
             detailState = detailState,
             scheduleForm = scheduleForm,
             inputText = inputText,
@@ -124,6 +128,7 @@ fun BottomBarContent(
     detailCourse: CourseEntry?,
     detailProfileField: ProfileFieldItem? = null,
     profileSnapshot: ProfileSnapshot? = null,
+    contextualBar: ActiveContextualBar? = null,
     detailState: CourseDetailState,
     scheduleForm: ScheduleFormState,
     inputText: String,
@@ -259,6 +264,13 @@ fun BottomBarContent(
             InputBarContent(
                 inputText = inputText,
                 onInputChange = onInputChange,
+                uiScale = uiScale,
+            )
+        }
+
+        BarMode.Contextual -> {
+            ContextualBarContent(
+                activeBar = contextualBar,
                 uiScale = uiScale,
             )
         }

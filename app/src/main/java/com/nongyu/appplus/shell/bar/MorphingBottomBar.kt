@@ -41,6 +41,7 @@ fun MorphingBottomBar(
     morphState: BarMorphState,
     horizontalPadding: Dp,
     verticalPadding: Dp,
+    imeAware: Boolean = barMode == BarMode.Input,
     modifier: Modifier = Modifier,
     content: @Composable (BarMode) -> Unit,
 ) {
@@ -51,8 +52,8 @@ fun MorphingBottomBar(
     Box(
         modifier = modifier
             .navigationBarsPadding()
-            // 输入态才让键盘顶起底栏；其它形态不跟随（整页不动，只输入条上移）。
-            .then(if (barMode == BarMode.Input) Modifier.imePadding() else Modifier)
+            // 输入态/聊天底栏才让键盘顶起底栏；其它形态不跟随（整页不动，只输入条上移）。
+            .then(if (imeAware) Modifier.imePadding() else Modifier)
             .padding(horizontal = horizontalPadding, vertical = verticalPadding)
             .fillMaxWidth()
             .height(barHeight)
@@ -62,7 +63,7 @@ fun MorphingBottomBar(
             .background(colors.navBar.colorContainer)
             // 详见 docs/specs/界面层.md §8.1 C 底栏容器自己消费点击（卡片外退出层不能接管）
             .then(
-                if (barMode != BarMode.Normal && barMode != BarMode.Input) {
+                if (barMode != BarMode.Normal && barMode != BarMode.Input && barMode != BarMode.Contextual) {
                     Modifier.clickable(
                         indication = null,
                         interactionSource = remember { MutableInteractionSource() },

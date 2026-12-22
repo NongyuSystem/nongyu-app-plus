@@ -45,6 +45,8 @@ class OrbShellState(
     val orbScale: Float,
     val orbAlpha: Float,
     val navAlpha: Float,
+    /** 0 = 常态正中凸起；1 = 上下文底栏右侧缩小收纳态。 */
+    val dockProgress: Float = 0f,
     private val onPulseAction: (Boolean) -> Unit,
 ) {
     /** 触发一轮雷达波；[expand] 指定方向。 */
@@ -61,6 +63,7 @@ class OrbShellState(
 fun rememberOrbShellState(
     mode: OrbMode,
     barMode: BarMode,
+    keepOrbInContextual: Boolean = true,
 ): OrbShellState {
     // 详见 docs/specs/界面层.md §8.3 C 雷达波方向语义
     var pulseKey by remember { mutableIntStateOf(0) }
@@ -74,14 +77,21 @@ fun rememberOrbShellState(
             pulse.animateTo(1f, animationSpec = tween(if (pulseExpand) 520 else 460))
         }
     }
-    // 溶解/汇聚：进入变形态溶解（280ms），回常态汇聚（420ms）。
-    LaunchedEffect(barMode) {
-        if (barMode == BarMode.Normal) {
+    // 溶解/汇聚：常态与带星云球的上下文底栏都保持球可见（汇聚），其余变形态溶解。
+    LaunchedEffect(barMode, keepOrbInContextual) {
+        if (barMode == BarMode.Normal || (barMode == BarMode.Contextual && keepOrbInContextual)) {
             dissolve.animateTo(0f, tween(420))   // 汇聚
         } else {
             dissolve.animateTo(1f, tween(280))   // 溶解
         }
     }
+
+    // 上下文底栏停靠进度：0 = 正中上方，1 = 底栏右侧盒内缩小（隐藏星云球的自定义底栏不停靠到右侧避免遮挡按钮）
+    val dockProgress by animateFloatAsState(
+        targetValue = if (barMode == BarMode.Contextual && keepOrbInContextual) 1f else 0f,
+        animationSpec = tween(360),
+        label = "orbDock",
+    )
 
     // §8.3 E dim 只在长按态出现，且只保留一层
     val dimAlpha by animateFloatAsState(
@@ -132,6 +142,7 @@ fun rememberOrbShellState(
         orbScale = orbScale,
         orbAlpha = orbAlpha,
         navAlpha = navAlpha,
+        dockProgress = dockProgress,
         onPulseAction = { expand ->
             pulseExpand = expand
             pulseKey++

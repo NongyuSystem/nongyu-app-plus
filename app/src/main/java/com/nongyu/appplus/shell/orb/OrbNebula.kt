@@ -25,6 +25,8 @@ fun OrbNebula(
     orbSize: Dp,
     mode: OrbMode,
     barMode: BarMode,
+    uiScale: Float = 1f,
+    keepOrbInContextual: Boolean = true,
     onModeChange: (OrbMode) -> Unit,
 ) {
     OrbHost(
@@ -37,6 +39,8 @@ fun OrbNebula(
         mode = mode,
         onModeChange = onModeChange,
         onPulse = { expand -> state.onPulse(expand) },
-        enabled = barMode == BarMode.Normal,
+        enabled = barMode == BarMode.Normal || (barMode == BarMode.Contextual && keepOrbInContextual),
+        dockProgress = state.dockProgress,
+        uiScale = uiScale,
     )
 }

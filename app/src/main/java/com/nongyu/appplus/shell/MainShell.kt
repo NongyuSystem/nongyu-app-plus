@@ -328,14 +328,20 @@ fun MainShell() {
     val (iconStrokes, iconImages) = rememberResolvedNavIcons()
 
     // 形态推导提前到 BoxWithConstraints 之前：内容区空白点击分层与球溶解都依赖它。
+    val contextualBar = com.nongyu.appplus.shell.state.ContextualBarHolder.active.value
     val hasActiveDetail = detailCourse != null || detailProfileField != null
     val barMode = deriveBarMode(
         addingSchedule = scheduleForm.adding,
         scheduleDetailId = scheduleForm.detailId,
         hasDetailCourse = hasActiveDetail,
         orbMode = mode,
+        hasContextualBar = contextualBar != null,
     )
-    val orbState = rememberOrbShellState(mode, barMode)
+    val orbState = rememberOrbShellState(
+        mode = mode,
+        barMode = barMode,
+        keepOrbInContextual = contextualBar?.showOrb ?: true,
+    )
 
     // 退出激活态或收起底栏详情卡：返回键优先
     BackHandler(enabled = mode != OrbMode.Idle) { mode = OrbMode.Idle }
@@ -368,6 +374,7 @@ fun MainShell() {
             cardCorner = scaledDp(26.dp, uiScale),
             barMetrics = barMetrics,
             maxCardHeight = maxHeight * 0.80f,
+            contextualHeightOverride = contextualBar?.customHeightDp?.let { scaledDp(it.dp, uiScale) },
             onCollapseFinished = {
                 detailCourse = null
                 detailProfileField = null
@@ -791,6 +798,7 @@ fun MainShell() {
             detailCourse = detailCourse,
             detailProfileField = detailProfileField,
             profileSnapshot = profileSnapshot,
+            contextualBar = contextualBar,
             detailState = detailState,
             scheduleForm = scheduleForm,
             orbState = orbState,
@@ -837,6 +845,8 @@ fun MainShell() {
                 orbSize = scaledDp(78.dp, uiScale),
                 mode = mode,
                 barMode = barMode,
+                uiScale = uiScale,
+                keepOrbInContextual = contextualBar?.showOrb ?: true,
                 onModeChange = { mode = it },
             )
         }

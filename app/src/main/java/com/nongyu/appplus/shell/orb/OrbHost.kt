@@ -4,7 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -65,6 +67,8 @@ fun OrbHost(
     onModeChange: (OrbMode) -> Unit,
     onPulse: (expand: Boolean) -> Unit,
     enabled: Boolean,
+    dockProgress: Float = 0f,
+    uiScale: Float = 1f,
     modifier: Modifier = Modifier,
 ) {
     // 长按态的全屏 dim：画在底栏之后，把整条导航栏也一起压暗
@@ -77,65 +81,72 @@ fun OrbHost(
         )
     }
 
-    // 全屏雷达波：进入时向外扩散、退出时向内回收。
-    // 画在 dim 之后、球体之前 —— 压在暗色后景上、位于球体下层。
-    if (pulse > 0f && pulse < 1f) {
-        val pv = pulse
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = size.width / 2f
-            // 圆心与球心保持一致：用与球 Box 相同的偏移比例
-            val cy = size.height - (orbSize.value * 0.22f).dp.toPx() - (orbSize / 2).toPx()
-            val maxR = kotlin.math.hypot(size.width.toDouble(), size.height.toDouble()).toFloat()
-            val r0 = (orbSize / 2).toPx()              // 球体边缘
-            // 浅绿波纹：暗底上不能用深品牌绿，否则显得很脏很沉。
-            val ringColor = Color(0xFF7FD9A8)
-
-            val r: Float
-            val ringAlpha: Float
-            if (pulseExpand) {
-                // 扩散：球 → 整屏，随扩散淡出
-                val ease = 1f - (1f - pv) * (1f - pv)  // easeOut，前段冲得快
-                r = r0 + ease * maxR
-                ringAlpha = (1f - pv) * 0.34f
-            } else {
-                // 回收：整屏 → 球，越靠近球体越亮，末段快速收敛
-                val ease = pv * pv                     // easeIn，后段收得快
-                r = r0 + (1f - ease) * maxR
-                ringAlpha = pv * 0.34f
-            }
-
-            // 一圈亮环 + 一圈更宽更淡的伴随环，形成雷达波纹
-            drawCircle(
-                color = ringColor.copy(alpha = ringAlpha),
-                radius = r,
-                center = Offset(cx, cy),
-                style = Stroke(width = 2.5.dp.toPx()),
-            )
-            drawCircle(
-                color = ringColor.copy(alpha = ringAlpha * 0.40f),
-                radius = r * 0.86f,
-                center = Offset(cx, cy),
-                style = Stroke(width = 9.dp.toPx()),
-            )
-        }
-    }
-
     // 正中凸起的农小屿星云球（激活态为最高层）。
     // 手势状态机：按下 → 超过长按阈值进入 Listening（加速 + 放大 + 全屏 dim）；
     // 手指抬起 / 手势取消时**必定**复位到 Idle（onPress 的 tryAwaitRelease 兜底）。
     // 短按才切换 Input（扩开为输入框）。二者互斥，避免长按态卡死。
     // 注意：外层 Box(fillMaxSize) 只用来承接调用方传入的 `align(BottomCenter)`，
     // 球本身的位置与偏移量与原实现一致，没有引入新的布局层。
-    Box(
-        modifier = modifier.fillMaxSize(),
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
     ) {
+        val dockedScale = 0.56f
+        val effectiveScale = scale * (1f - dockProgress + dockProgress * dockedScale)
+        // 常态正中凸起：y = -0.22 * orbSize；
+        // 停靠右侧底栏盒内：y = -(18 + 31 - orbSize/2) * uiScale，x = maxWidth/2 - (18 + 10 + 23) * uiScale。
+        val normalY = orbSize.value * -0.22f
+        val dockedY = -((18f + 31f) * uiScale - orbSize.value / 2f)
+        val targetOffsetY = (normalY + (dockedY - normalY) * dockProgress).dp
+        val dockedX = maxWidth.value / 2f - (18f + 10f + 23f) * uiScale
+        val targetOffsetX = (dockedX * dockProgress).dp
+
+        // 全屏雷达波：进入时向外扩散、退出时向内回收。
+        // 与球体共用同一组偏移量与缩放，确保停靠在右侧底栏盒内时波纹也从球心发出。
+        if (pulse > 0f && pulse < 1f) {
+            val pv = pulse
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cx = size.width / 2f + targetOffsetX.toPx()
+                val cy = size.height + targetOffsetY.toPx() - (orbSize / 2).toPx()
+                val maxR = kotlin.math.hypot(size.width.toDouble(), size.height.toDouble()).toFloat()
+                val r0 = (orbSize / 2).toPx() * effectiveScale
+                // 浅绿波纹：暗底上不能用深品牌绿，否则显得很脏很沉。
+                val ringColor = Color(0xFF7FD9A8)
+
+                val r: Float
+                val ringAlpha: Float
+                if (pulseExpand) {
+                    val ease = 1f - (1f - pv) * (1f - pv)
+                    r = r0 + ease * maxR
+                    ringAlpha = (1f - pv) * 0.34f
+                } else {
+                    val ease = pv * pv
+                    r = r0 + (1f - ease) * maxR
+                    ringAlpha = pv * 0.34f
+                }
+
+                drawCircle(
+                    color = ringColor.copy(alpha = ringAlpha),
+                    radius = r,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 2.5.dp.toPx()),
+                )
+                drawCircle(
+                    color = ringColor.copy(alpha = ringAlpha * 0.40f),
+                    radius = r * 0.86f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 9.dp.toPx()),
+                )
+            }
+        }
+
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                // 凸起偏移量按球径比例：球小则凸起少，避免球浮在导航栏之上脱节
-                .offset(y = (orbSize.value * -0.22f).dp)
+                .offset(x = targetOffsetX, y = targetOffsetY)
                 .size(orbSize)
-                .scale(scale)
+                .scale(effectiveScale)
                 .alpha(alpha)
                 // 见类注释第 1 条：不 clip(CircleShape)
                 // 见类注释第 2 条：只在常态接收触摸

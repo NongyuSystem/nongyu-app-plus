@@ -225,6 +225,7 @@ fun rememberBarMorphState(
     cardCorner: Dp,
     barMetrics: BarMetrics,
     maxCardHeight: Dp = 560.dp,
+    contextualHeightOverride: Dp? = null,
     onCollapseFinished: () -> Unit,
 ): BarMorphState {
     val density = LocalDensity.current
@@ -258,6 +259,7 @@ fun rememberBarMorphState(
         dragDp = state.detailDragDp,
         metrics = effectiveMetrics,
         navHeight = navHeight,
+        contextualOverride = contextualHeightOverride,
     )
 
     val targetPx = with(density) { targetDetailHeight.toPx() }
@@ -273,6 +275,7 @@ fun rememberBarMorphState(
         effectiveFull,
         effectiveAddSchedule,
         effectiveScheduleDetail,
+        contextualHeightOverride,
     ) {
         if (!state.isDragging) {
             barHeightPx.animateTo(
@@ -306,7 +309,7 @@ fun rememberBarMorphState(
     val animatedCorner by animateDpAsState(
         targetValue = when (barMode) {
             BarMode.Detail, BarMode.AddSchedule, BarMode.ScheduleDetail -> cardCorner
-            BarMode.Input, BarMode.Normal -> navCorner
+            BarMode.Input, BarMode.Normal, BarMode.Contextual -> navCorner
         },
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
