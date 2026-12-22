@@ -56,6 +56,8 @@ import com.nongyu.appplus.net.model.CacheResult
 import com.nongyu.appplus.net.model.IssuedCookie
 import com.nongyu.appplus.profile.ui.ProfileSubpageScaffold
 import com.nongyu.appplus.shell.model.AppPageId
+import com.nongyu.appplus.shell.model.ContextualBarSpec
+import com.nongyu.appplus.shell.state.ProvideContextualBar
 import com.nongyu.appplus.webvpn.data.WebVpnDialogScheduler
 import com.nongyu.appplus.webvpn.model.WebVpnTrigger
 import kotlinx.coroutines.launch
@@ -889,6 +891,92 @@ fun AcademicEvaluationFormScreen(
         loadingForm = false
     }
 
+    val currentSpec = formSpec
+    val submitEvaluation: () -> Unit = {
+        val spec = formSpec
+        if (spec != null && !submitting) {
+            val missingReason = spec.dimensions.firstOrNull { dim ->
+                (ratings[dim.fieldName] ?: 1) == 3 &&
+                    suggestions[dim.suggestionField].orEmpty().isBlank()
+            }
+            if (missingReason != null) {
+                errorMsg = "「${missingReason.title}」选择了不满意，请先说明理由"
+            } else {
+                submitting = true
+                errorMsg = null
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val body = EvaluationHtmlParser.buildSubmitBody(
+                                form = spec,
+                                ratings = ratings.toMap(),
+                                suggestions = suggestions.toMap(),
+                            )
+                            val resp = RecipeFetcher.postForm(
+                                address = spec.actionUrl,
+                                cookies = cookiePairs,
+                                encodedFormBody = body,
+                                referer = formUrl,
+                            )
+                            EvaluationHtmlParser.interpretSubmitResponse(
+                                statusCode = resp.statusCode,
+                                location = resp.location,
+                                html = resp.body,
+                            )
+                        }
+                    }
+                    submitting = false
+                    result.onSuccess { outcome ->
+                        when (outcome) {
+                            is EvaluationSubmitOutcome.Success -> {
+                                showTextToast(context, outcome.message, uiScale = uiScale)
+                                val currentTarget = targetItem
+                                if (currentTarget != null && currentTarget.courseName.isNotBlank()) {
+                                    pendingReviewSync = EvaluationHtmlParser.toCourseReviewPayload(
+                                        item = currentTarget,
+                                        dimensions = spec.dimensions,
+                                        ratings = ratings.toMap(),
+                                        suggestions = suggestions.toMap(),
+                                    )
+                                } else {
+                                    onSubmitted()
+                                }
+                            }
+                            is EvaluationSubmitOutcome.Error -> {
+                                errorMsg = outcome.message
+                            }
+                        }
+                    }.onFailure { e ->
+                        errorMsg = "提交失败：${e.message ?: "网络异常"}"
+                    }
+                }
+            }
+        }
+    }
+
+    ProvideContextualBar(
+        if (visible && currentSpec != null) {
+            val total = currentSpec.dimensions.size
+            val satisfied = currentSpec.dimensions.count { (ratings[it.fieldName] ?: 1) == 1 }
+            val unsatisfied = currentSpec.dimensions.count { (ratings[it.fieldName] ?: 1) == 3 }
+            val summary = if (unsatisfied > 0) {
+                "$total 项 · $unsatisfied 项不满意"
+            } else {
+                "$total 项 · $satisfied 项满意"
+            }
+            ContextualBarSpec(
+                id = "academic:evaluation:form:${bh.orEmpty()}",
+                label = "当前评分",
+                value = summary,
+                actionLabel = if (submitting) "提交中…" else "提交评教",
+                actionEnabled = !submitting,
+                onAction = submitEvaluation,
+            )
+        } else {
+            null
+        },
+    )
+
     ProfileSubpageScaffold(
         visible = visible,
         title = targetItem?.let { "评教 · ${it.courseName}" } ?: "课程评教",
@@ -1035,80 +1123,6 @@ fun AcademicEvaluationFormScreen(
                             )
                         }
                     }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (submitting) accent.copy(alpha = 0.5f) else accent)
-                        .clickable(enabled = !submitting) {
-                            val missingReason = spec.dimensions.firstOrNull { dim ->
-                                (ratings[dim.fieldName] ?: 1) == 3 &&
-                                    suggestions[dim.suggestionField].orEmpty().isBlank()
-                            }
-                            if (missingReason != null) {
-                                errorMsg = "「${missingReason.title}」选择了不满意，请先说明理由"
-                                return@clickable
-                            }
-                            submitting = true
-                            errorMsg = null
-                            scope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        val body = EvaluationHtmlParser.buildSubmitBody(
-                                            form = spec,
-                                            ratings = ratings.toMap(),
-                                            suggestions = suggestions.toMap(),
-                                        )
-                                        val resp = RecipeFetcher.postForm(
-                                            address = spec.actionUrl,
-                                            cookies = cookiePairs,
-                                            encodedFormBody = body,
-                                            referer = formUrl,
-                                        )
-                                        EvaluationHtmlParser.interpretSubmitResponse(
-                                            statusCode = resp.statusCode,
-                                            location = resp.location,
-                                            html = resp.body,
-                                        )
-                                    }
-                                }
-                                submitting = false
-                                result.onSuccess { outcome ->
-                                    when (outcome) {
-                                        is EvaluationSubmitOutcome.Success -> {
-                                            showTextToast(context, outcome.message, uiScale = uiScale)
-                                            val currentTarget = targetItem
-                                            if (currentTarget != null && currentTarget.courseName.isNotBlank()) {
-                                                pendingReviewSync = EvaluationHtmlParser.toCourseReviewPayload(
-                                                    item = currentTarget,
-                                                    dimensions = spec.dimensions,
-                                                    ratings = ratings.toMap(),
-                                                    suggestions = suggestions.toMap(),
-                                                )
-                                            } else {
-                                                onSubmitted()
-                                            }
-                                        }
-                                        is EvaluationSubmitOutcome.Error -> {
-                                            errorMsg = outcome.message
-                                        }
-                                    }
-                                }.onFailure { e ->
-                                    errorMsg = "提交失败：${e.message ?: "网络异常"}"
-                                }
-                            }
-                        }
-                        .padding(vertical = 13.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (submitting) "正在提交…" else "提交评教",
-                        color = Color.White,
-                        fontSize = (14.5f * uiScale).sp,
-                        fontWeight = FontWeight.Bold,
-                    )
                 }
             }
         }

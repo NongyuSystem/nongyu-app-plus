@@ -88,6 +88,7 @@ import com.nongyu.appplus.net.model.ChatConversationDetailDto
 import com.nongyu.appplus.net.model.ChatMemberIdsBody
 import com.nongyu.appplus.net.model.ChatMessageDto
 import com.nongyu.appplus.net.model.NetJson
+import com.nongyu.appplus.shell.state.ProvideCustomBottomBar
 import com.nongyu.appplus.net.model.OpenDirectBody
 import com.nongyu.appplus.net.model.PatchGroupInfoBody
 import com.nongyu.appplus.net.model.PublicProfileDto
@@ -648,11 +649,13 @@ internal fun ExploreChatSheet(
                 }
             }
 
-            // 消息列表
+            // 消息列表（底部预留自定义输入底栏高度，避免滚动内容穿到悬浮底栏下方）
             BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = (76f * uiScale).dp),
             ) {
                 val bubbleMaxWidth = responsiveBubbleMaxWidthDp(maxWidth.value).dp
                 when {
@@ -687,7 +690,12 @@ internal fun ExploreChatSheet(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            contentPadding = PaddingValues(
+                                start = 14.dp,
+                                end = 14.dp,
+                                top = 10.dp,
+                                bottom = 12.dp,
+                            ),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             item(key = "history_header") {
@@ -888,47 +896,57 @@ internal fun ExploreChatSheet(
                 }
             }
 
-            // 底部输入栏：输入状态收进独立 composable，避免每次按键重组整页消息列表
-            ChatComposer(
-                uiScale = uiScale,
-                cardBg = cardBg,
-                cardSoftBg = cardSoftBg,
-                cardBorder = cardBorder,
-                titleColor = titleColor,
-                subColor = subColor,
-                accent = accent,
-                onBrand = onBrand,
-                canAttach = conversationId > 0L,
-                isUploadingImage = isUploadingImage,
-                canSendConversation = conversationId > 0L,
-                onPickImage = { imagePicker.launch("image/*") },
-                onSendText = { text ->
-                    val cid = conversationId
-                    if (cid > 0L) {
-                        val clientId = UUID.randomUUID().toString()
-                        val sent = wsClient.sendText(cid, text, clientId)
-                        messages = ExploreChatMessageReducer.appendPending(
-                            messages,
-                            ChatUiMessage(
-                                key = "pending_$clientId",
-                                id = 0L,
-                                seq = (messages.maxOfOrNull { it.seq } ?: 0L) + 1L,
-                                senderId = myUserId,
-                                kind = "text",
-                                body = text,
-                                recalled = false,
-                                createdAt = "",
-                                clientMsgId = clientId,
-                                pending = sent,
-                                failed = !sent,
-                            ),
-                        )
-                        if (!sent) {
-                            showTextToast(context, "实时通道未连接，请稍后重试", uiScale = uiScale)
+            // 底部输入栏：原地替换底部导航栏，输入状态收进独立 composable 避免每次按键重组整页消息列表
+            ProvideCustomBottomBar(
+                id = "explore:chat:$conversationId",
+                imeAware = true,
+                showOrb = false,
+                heightDp = 50f,
+            ) {
+                ChatComposer(
+                    inBottomBar = true,
+                    uiScale = uiScale,
+                    cardBg = cardBg,
+                    cardSoftBg = cardSoftBg,
+                    cardBorder = cardBorder,
+                    titleColor = titleColor,
+                    subColor = subColor,
+                    accent = accent,
+                    onBrand = onBrand,
+                    canAttach = conversationId > 0L,
+                    isUploadingImage = isUploadingImage,
+                    canSendConversation = conversationId > 0L,
+                    onPickImage = { imagePicker.launch("image/*") },
+                    onSendText = { text ->
+                        val cid = conversationId
+                        if (cid > 0L) {
+                            val clientId = UUID.randomUUID().toString()
+                            // 先插入 pending 再发 WS 帧：避免本地低延迟后端 message/ack 先到，随后 appendPending 把状态覆盖回发送中
+                            messages = ExploreChatMessageReducer.appendPending(
+                                messages,
+                                ChatUiMessage(
+                                    key = "pending_$clientId",
+                                    id = 0L,
+                                    seq = (messages.maxOfOrNull { it.seq } ?: 0L) + 1L,
+                                    senderId = myUserId,
+                                    kind = "text",
+                                    body = text,
+                                    recalled = false,
+                                    createdAt = "",
+                                    clientMsgId = clientId,
+                                    pending = true,
+                                    failed = false,
+                                ),
+                            )
+                            val sent = wsClient.sendText(cid, text, clientId)
+                            if (!sent) {
+                                messages = ExploreChatMessageReducer.applyError(messages, clientId)
+                                showTextToast(context, "实时通道未连接，请稍后重试", uiScale = uiScale)
+                            }
                         }
-                    }
-                },
-            )
+                    },
+                )
+            }
         }
 
         // ── 聊天设置 / 群聊信息底部抽屉 ──
@@ -1423,6 +1441,7 @@ private fun ChatImagePreviewDialog(
 
 @Composable
 private fun ChatComposer(
+    inBottomBar: Boolean = false,
     uiScale: Float,
     cardBg: Color,
     cardSoftBg: Color,
@@ -1441,25 +1460,27 @@ private fun ChatComposer(
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .background(cardBg),
+            .then(if (inBottomBar) Modifier.fillMaxSize() else Modifier.fillMaxWidth().background(cardBg)),
+        verticalArrangement = if (inBottomBar) Arrangement.Center else Arrangement.Top,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(cardBorder),
-        )
+        if (!inBottomBar) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(cardBorder),
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = 12.dp,
-                    end = 12.dp,
-                    top = 10.dp,
-                    bottom = if (imeOpen) 10.dp else (104f * uiScale).dp,
+                    start = if (inBottomBar) 10.dp else 12.dp,
+                    end = if (inBottomBar) 10.dp else 12.dp,
+                    top = if (inBottomBar) 0.dp else 10.dp,
+                    bottom = if (inBottomBar) 0.dp else if (imeOpen) 10.dp else (104f * uiScale).dp,
                 ),
-            verticalAlignment = Alignment.Bottom,
+            verticalAlignment = if (inBottomBar) Alignment.CenterVertically else Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(

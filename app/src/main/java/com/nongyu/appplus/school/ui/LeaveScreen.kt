@@ -54,6 +54,8 @@ import com.nongyu.appplus.profile.ui.ProfileSubpageScaffold
 import com.nongyu.appplus.school.logic.FileQueryLogic
 import com.nongyu.appplus.school.logic.LeaveLogic
 import com.nongyu.appplus.shell.model.AppPageId
+import com.nongyu.appplus.shell.model.ContextualBarSpec
+import com.nongyu.appplus.shell.state.ProvideContextualBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -360,6 +362,79 @@ fun LeaveDetailScreen(
         loading = false
     }
 
+    val detailInfo = detail?.leaveInfoRespDto
+    val detailCanceled = detailInfo != null && (LeaveLogic.stringOf(detailInfo, "isCanceled") == "1" || LeaveLogic.stringOf(detailInfo, "isCanceled") == "true")
+    val detailReported = detailInfo != null && (LeaveLogic.stringOf(detailInfo, "isReportBack") == "1" || LeaveLogic.stringOf(detailInfo, "isReportBack") == "true")
+    val detailUuid = uuid?.takeIf { it.isNotBlank() }
+
+    val triggerReportBack: () -> Unit = {
+        if (detailUuid != null && !acting) {
+            acting = true
+            errorMsg = null
+            val nowStr = LocalDateTime.now()
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+            val payload = LeaveLogic.buildReportBackPayload(
+                uuid = detailUuid,
+                reportBackWay = 1,
+                reportBackTime = nowStr,
+            )
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching { NetHolder.xsgzLeave(context).reportBack(payload) }.getOrNull()
+                }
+                acting = false
+                if (res?.isSuccessful == true && res.body()?.ok == true) {
+                    showTextToast(context, "销假申请已提交", uiScale = uiScale)
+                    refreshTick++
+                } else {
+                    val err = res?.let { NetJson.parseErrorEnvelope(it.errorBody()) }
+                    errorMsg = LeaveLogic.formatErrorMessage(err?.code, err?.message, res?.code())
+                }
+            }
+        }
+    }
+
+    val triggerCancelLeave: () -> Unit = {
+        if (detailUuid != null && !acting) {
+            acting = true
+            errorMsg = null
+            val payload = LeaveLogic.buildCancelPayload(detailUuid)
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching { NetHolder.xsgzLeave(context).cancel(payload) }.getOrNull()
+                }
+                acting = false
+                if (res?.isSuccessful == true && res.body()?.ok == true) {
+                    showTextToast(context, "已撤销请假", uiScale = uiScale)
+                    refreshTick++
+                } else {
+                    val err = res?.let { NetJson.parseErrorEnvelope(it.errorBody()) }
+                    errorMsg = LeaveLogic.formatErrorMessage(err?.code, err?.message, res?.code())
+                }
+            }
+        }
+    }
+
+    ProvideContextualBar(
+        if (visible && detailInfo != null && detailUuid != null && !detailCanceled) {
+            val stateText = if (detailReported) "已销假" else "待销假"
+            ContextualBarSpec(
+                id = "academic:leave:detail:$detailUuid",
+                label = "当前状态",
+                value = stateText,
+                actionLabel = when {
+                    acting -> "提交中…"
+                    detailReported -> "撤销请假"
+                    else -> "销假"
+                },
+                actionEnabled = !acting,
+                onAction = if (detailReported) triggerCancelLeave else triggerReportBack,
+            )
+        } else {
+            null
+        },
+    )
+
     ProfileSubpageScaffold(
         visible = visible,
         title = "假条详情",
@@ -419,75 +494,17 @@ fun LeaveDetailScreen(
                 val isReported = LeaveLogic.stringOf(info, "isReportBack") == "1" || LeaveLogic.stringOf(info, "isReportBack") == "true"
                 val targetUuid = uuid?.takeIf { it.isNotBlank() }
 
-                if (targetUuid != null && !isCanceled) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                if (targetUuid != null && !isCanceled && !isReported) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, Color(0xFFDC2626), RoundedCornerShape(12.dp))
+                            .clickable(enabled = !acting, onClick = triggerCancelLeave)
+                            .padding(vertical = 11.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        if (!isReported) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(accent)
-                                    .clickable(enabled = !acting) {
-                                        acting = true
-                                        errorMsg = null
-                                        val nowStr = LocalDateTime.now()
-                                            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
-                                        val payload = LeaveLogic.buildReportBackPayload(
-                                            uuid = targetUuid,
-                                            reportBackWay = 1,
-                                            reportBackTime = nowStr,
-                                        )
-                                        scope.launch {
-                                            val res = withContext(Dispatchers.IO) {
-                                                runCatching { NetHolder.xsgzLeave(context).reportBack(payload) }.getOrNull()
-                                            }
-                                            acting = false
-                                            if (res?.isSuccessful == true && res.body()?.ok == true) {
-                                                showTextToast(context, "销假申请已提交", uiScale = uiScale)
-                                                refreshTick++
-                                            } else {
-                                                val err = res?.let { NetJson.parseErrorEnvelope(it.errorBody()) }
-                                                errorMsg = LeaveLogic.formatErrorMessage(err?.code, err?.message, res?.code())
-                                            }
-                                        }
-                                    }
-                                    .padding(vertical = 11.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(if (acting) "提交中…" else "销假", color = Color.White, fontSize = (13.5f * uiScale).sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .border(1.dp, Color(0xFFDC2626), RoundedCornerShape(12.dp))
-                                .clickable(enabled = !acting) {
-                                    acting = true
-                                    errorMsg = null
-                                    val payload = LeaveLogic.buildCancelPayload(targetUuid)
-                                    scope.launch {
-                                        val res = withContext(Dispatchers.IO) {
-                                            runCatching { NetHolder.xsgzLeave(context).cancel(payload) }.getOrNull()
-                                        }
-                                        acting = false
-                                        if (res?.isSuccessful == true && res.body()?.ok == true) {
-                                            showTextToast(context, "已撤销请假", uiScale = uiScale)
-                                            refreshTick++
-                                        } else {
-                                            val err = res?.let { NetJson.parseErrorEnvelope(it.errorBody()) }
-                                            errorMsg = LeaveLogic.formatErrorMessage(err?.code, err?.message, res?.code())
-                                        }
-                                    }
-                                }
-                                .padding(vertical = 11.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("撤销请假", color = Color(0xFFDC2626), fontSize = (13.5f * uiScale).sp, fontWeight = FontWeight.SemiBold)
-                        }
+                        Text("撤销请假", color = Color(0xFFDC2626), fontSize = (13.5f * uiScale).sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -564,6 +581,72 @@ fun LeaveApplyScreen(
         val res = withContext(Dispatchers.IO) { runCatching { NetHolder.xsgzLeave(context).config() }.getOrNull() }
         if (res?.isSuccessful == true) config = res.body()
     }
+
+    val totalMinutes = Duration.between(beginDateTime, endDateTime).toMinutes()
+    val durationValue = when {
+        totalMinutes <= 0L -> "结束需晚于开始"
+        totalMinutes < 24L * 60L -> "${totalMinutes / 60} 小时 ${totalMinutes % 60} 分钟"
+        else -> {
+            val days = totalMinutes / (24.0 * 60.0)
+            "${String.format(java.util.Locale.US, "%.1f", days)} 天"
+        }
+    }
+    val durationHint = if (totalMinutes <= 0L) durationValue else "预计请假时长：$durationValue"
+
+    val triggerSubmitLeave: () -> Unit = {
+        if (!submitting && !uploading) {
+            if (!endDateTime.isAfter(beginDateTime)) {
+                errorMsg = "结束时间必须晚于开始时间"
+            } else if (reason.isBlank()) {
+                errorMsg = "请填写请假原因"
+            } else {
+                submitting = true
+                errorMsg = null
+                val year = beginDateTime.year
+                val termNo = if (beginDateTime.monthValue >= 9 || beginDateTime.monthValue == 1) 1 else 2
+                val beginYear = if (termNo == 1 && beginDateTime.monthValue >= 9) year else year - 1
+                val payload = LeaveLogic.buildApplyPayload(
+                    beginTime = beginDateTime.format(apiFormatter),
+                    endTime = endDateTime.format(apiFormatter),
+                    reason = reason,
+                    isOut = isOut,
+                    isLeaveCity = isLeaveCity,
+                    beginYear = beginYear,
+                    endYear = beginYear + 1,
+                    termNo = termNo,
+                    attachmentGroupUuid = attachmentGroupId,
+                )
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) {
+                        runCatching { NetHolder.xsgzLeave(context).apply(body = payload) }.getOrNull()
+                    }
+                    submitting = false
+                    if (res?.isSuccessful == true && res.body()?.ok == true) {
+                        showTextToast(context, "请假申请已提交", uiScale = uiScale)
+                        onDismiss()
+                    } else {
+                        val err = res?.let { NetJson.parseErrorEnvelope(it.errorBody()) }
+                        errorMsg = LeaveLogic.formatErrorMessage(err?.code, err?.message, res?.code())
+                    }
+                }
+            }
+        }
+    }
+
+    ProvideContextualBar(
+        if (visible) {
+            ContextualBarSpec(
+                id = "academic:leave:apply",
+                label = "预计时长",
+                value = durationValue,
+                actionLabel = if (submitting) "提交中…" else "提交申请",
+                actionEnabled = !submitting && !uploading,
+                onAction = triggerSubmitLeave,
+            )
+        } else {
+            null
+        },
+    )
 
     ProfileSubpageScaffold(
         visible = visible,
@@ -673,15 +756,6 @@ fun LeaveApplyScreen(
                     }
                 }
             }
-            val totalMinutes = Duration.between(beginDateTime, endDateTime).toMinutes()
-            val durationHint = when {
-                totalMinutes <= 0L -> "结束时间需晚于开始时间"
-                totalMinutes < 24L * 60L -> "预计请假时长：${totalMinutes / 60} 小时 ${totalMinutes % 60} 分钟"
-                else -> {
-                    val days = totalMinutes / (24.0 * 60.0)
-                    "预计请假时长：${String.format(java.util.Locale.US, "%.1f", days)} 天"
-                }
-            }
             Text(
                 text = durationHint,
                 color = if (totalMinutes <= 0L) Color(0xFFDC2626) else subColor,
@@ -721,60 +795,6 @@ fun LeaveApplyScreen(
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (submitting) accent.copy(alpha = 0.55f) else accent)
-                    .clickable(enabled = !submitting && !uploading) {
-                        if (!endDateTime.isAfter(beginDateTime)) {
-                            errorMsg = "结束时间必须晚于开始时间"
-                            return@clickable
-                        }
-                        if (reason.isBlank()) {
-                            errorMsg = "请填写请假原因"
-                            return@clickable
-                        }
-                        submitting = true
-                        errorMsg = null
-                        val year = beginDateTime.year
-                        val termNo = if (beginDateTime.monthValue >= 9 || beginDateTime.monthValue == 1) 1 else 2
-                        val beginYear = if (termNo == 1 && beginDateTime.monthValue >= 9) year else year - 1
-                        val payload = LeaveLogic.buildApplyPayload(
-                            beginTime = beginDateTime.format(apiFormatter),
-                            endTime = endDateTime.format(apiFormatter),
-                            reason = reason,
-                            isOut = isOut,
-                            isLeaveCity = isLeaveCity,
-                            beginYear = beginYear,
-                            endYear = beginYear + 1,
-                            termNo = termNo,
-                            attachmentGroupUuid = attachmentGroupId,
-                        )
-                        scope.launch {
-                            val res = withContext(Dispatchers.IO) {
-                                runCatching { NetHolder.xsgzLeave(context).apply(body = payload) }.getOrNull()
-                            }
-                            submitting = false
-                            if (res?.isSuccessful == true && res.body()?.ok == true) {
-                                showTextToast(context, "请假申请已提交", uiScale = uiScale)
-                                onDismiss()
-                            } else {
-                                val err = res?.let { NetJson.parseErrorEnvelope(it.errorBody()) }
-                                errorMsg = LeaveLogic.formatErrorMessage(err?.code, err?.message, res?.code())
-                            }
-                        }
-                    }
-                    .padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (submitting) "正在提交…" else "提交请假申请",
-                    color = Color.White,
-                    fontSize = (14f * uiScale).sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
             Spacer(modifier = Modifier.height(12.dp))
         }
     }

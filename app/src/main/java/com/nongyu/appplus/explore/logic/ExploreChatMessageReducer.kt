@@ -120,8 +120,14 @@ object ExploreChatMessageReducer {
         )
     }
 
-    fun appendPending(current: List<ChatUiMessage>, pending: ChatUiMessage): List<ChatUiMessage> =
-        normalize(current + pending)
+    fun appendPending(current: List<ChatUiMessage>, pending: ChatUiMessage): List<ChatUiMessage> {
+        if (pending.clientMsgId.isNotBlank() &&
+            current.any { !it.pending && it.id > 0L && it.clientMsgId == pending.clientMsgId }
+        ) {
+            return normalize(current)
+        }
+        return normalize(current + pending)
+    }
 
     /** 合并本地缓存与服务端最新一页：同 id 以服务端为准，保留缓存里更早的消息。 */
     fun mergeHistory(cached: List<ChatUiMessage>, server: List<ChatUiMessage>): List<ChatUiMessage> =

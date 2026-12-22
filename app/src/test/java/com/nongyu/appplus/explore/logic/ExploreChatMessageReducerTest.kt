@@ -136,4 +136,13 @@ class ExploreChatMessageReducerTest {
         assertEquals(3L, ExploreChatMessageReducer.oldestConfirmedSeq(merged))
         assertEquals(null, ExploreChatMessageReducer.oldestConfirmedSeq(listOf(pending("c1"))))
     }
+
+    @Test
+    fun `appendPending 若同 clientMsgId 已确认则忽略 pending，避免卡在发送中`() {
+        val current = listOf(confirmed(15L, 9L, "c1"))
+        val merged = ExploreChatMessageReducer.appendPending(current, pending("c1", seq = 10L))
+        assertEquals(1, merged.size)
+        assertEquals(15L, merged[0].id)
+        assertFalse(merged[0].pending)
+    }
 }

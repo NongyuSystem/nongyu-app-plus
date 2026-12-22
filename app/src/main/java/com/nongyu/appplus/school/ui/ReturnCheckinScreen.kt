@@ -55,6 +55,8 @@ import com.nongyu.appplus.school.logic.MatchedCheckinLocation
 import com.nongyu.appplus.school.logic.ReturnCheckinAction
 import com.nongyu.appplus.school.logic.ReturnCheckinLogic
 import com.nongyu.appplus.shell.model.AppPageId
+import com.nongyu.appplus.shell.model.ContextualBarSpec
+import com.nongyu.appplus.shell.state.ProvideContextualBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -387,6 +389,108 @@ fun ReturnCheckinDetailScreen(
         loading = false
     }
 
+    val activeTask = detail?.task
+    val activeAction = activeTask?.let { ReturnCheckinLogic.actionOf(it) }
+    val activeCanAct = activeAction == ReturnCheckinAction.CHECK_IN || activeAction == ReturnCheckinAction.CHECK_OUT
+    val activeMethods = activeTask?.signInType?.ifEmpty { listOf("LOCATION") } ?: listOf("LOCATION")
+    val activeMethod = selectedMethod ?: activeMethods.first()
+    val activeNeedsLocation = activeMethod.equals("LOCATION", true) || activeMethod.equals("PHOTO_LOCATION", true)
+    val activeNeedsPhoto = activeMethod.equals("PHOTO", true) || activeMethod.equals("PHOTO_LOCATION", true)
+
+    val triggerAcquireLocation: () -> Unit = {
+        if (hasLocationPermission(context)) {
+            captureLocation()
+        } else {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
+            )
+        }
+    }
+
+    val triggerSubmitCheckin: () -> Unit = {
+        val task = detail?.task
+        val action = task?.let { ReturnCheckinLogic.actionOf(it) }
+        if (task != null && (action == ReturnCheckinAction.CHECK_IN || action == ReturnCheckinAction.CHECK_OUT) && !submitting && !uploadingPhoto) {
+            when {
+                activeNeedsLocation && currentLocation == null -> {
+                    triggerAcquireLocation()
+                }
+                activeNeedsLocation && matchedLocation?.signInOutRange == 1 && !task.isOutSign -> {
+                    showTextToast(context, "不在签到范围内", uiScale = uiScale)
+                }
+                activeNeedsPhoto && uploadedGroupId.isNullOrBlank() -> {
+                    photoPickerLauncher.launch("image/*")
+                }
+                else -> {
+                    submitting = true
+                    errorMsg = null
+                    val req = ReturnCheckinLogic.buildSignInRequest(
+                        task = task,
+                        action = action,
+                        method = activeMethod,
+                        latitude = currentLocation?.first,
+                        longitude = currentLocation?.second,
+                        matched = matchedLocation,
+                        attachmentGroupId = uploadedGroupId,
+                    )
+                    scope.launch {
+                        val res = withContext(Dispatchers.IO) {
+                            runCatching { NetHolder.signTask(context).signIn(req) }.getOrNull()
+                        }
+                        submitting = false
+                        when {
+                            res == null -> errorMsg = "提交回校签到失败（网络异常）"
+                            res.isSuccessful && res.body()?.ok == true -> {
+                                showTextToast(
+                                    context,
+                                    res.body()?.message?.takeIf { it.isNotBlank() } ?: "回校签到成功",
+                                    uiScale = uiScale,
+                                )
+                                refreshTick++
+                            }
+                            else -> {
+                                val err = parseSignTaskError(res)
+                                errorMsg = ReturnCheckinLogic.formatErrorMessage(err.code, err.message, res.code())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    ProvideContextualBar(
+        if (visible && activeTask != null && activeCanAct) {
+            val match = matchedLocation
+            val barValue = when {
+                !activeNeedsLocation -> ReturnCheckinLogic.typeLabel(activeMethod)
+                currentLocation == null -> "尚未获取定位"
+                match?.signInOutRange == 0 -> "已在范围内（${match.distanceMeters.roundToInt()}m）"
+                else -> "距离最近 ${if ((match?.distanceMeters ?: Double.MAX_VALUE) < 1e7) "${match!!.distanceMeters.roundToInt()}m" else "未知"}（范围外）"
+            }
+            val barActionLabel = when {
+                submitting -> "提交中…"
+                activeNeedsLocation && currentLocation == null -> "获取定位"
+                activeNeedsPhoto && uploadedGroupId.isNullOrBlank() -> "上传照片"
+                activeAction == ReturnCheckinAction.CHECK_OUT -> "提交签退"
+                else -> "提交签到"
+            }
+            ContextualBarSpec(
+                id = "academic:return_checkin:detail:${uuid.orEmpty()}",
+                label = if (activeNeedsLocation) "当前定位" else "签到方式",
+                value = barValue,
+                actionLabel = barActionLabel,
+                actionEnabled = !submitting && !uploadingPhoto,
+                onAction = triggerSubmitCheckin,
+            )
+        } else {
+            null
+        },
+    )
+
     ProfileSubpageScaffold(
         visible = visible,
         title = "回校签到详情",
@@ -561,18 +665,7 @@ fun ReturnCheckinDetailScreen(
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(bgColor)
                                     .border(1.dp, cardBorder, RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        if (hasLocationPermission(context)) {
-                                            captureLocation()
-                                        } else {
-                                            locationPermissionLauncher.launch(
-                                                arrayOf(
-                                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                                                ),
-                                            )
-                                        }
-                                    }
+                                    .clickable { triggerAcquireLocation() }
                                     .padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -612,68 +705,6 @@ fun ReturnCheckinDetailScreen(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (submitting) accent.copy(alpha = 0.55f) else accent)
-                                .clickable(enabled = !submitting && !uploadingPhoto) {
-                                    if (needsLocation && currentLocation == null) {
-                                        showTextToast(context, "请先获取当前定位", uiScale = uiScale)
-                                        return@clickable
-                                    }
-                                    if (needsLocation && matchedLocation?.signInOutRange == 1 && !task.isOutSign) {
-                                        showTextToast(context, "不在签到范围内", uiScale = uiScale)
-                                        return@clickable
-                                    }
-                                    if (needsPhoto && uploadedGroupId.isNullOrBlank()) {
-                                        showTextToast(context, "请先上传现场照片", uiScale = uiScale)
-                                        return@clickable
-                                    }
-                                    submitting = true
-                                    errorMsg = null
-                                    val req = ReturnCheckinLogic.buildSignInRequest(
-                                        task = task,
-                                        action = action,
-                                        method = method,
-                                        latitude = currentLocation?.first,
-                                        longitude = currentLocation?.second,
-                                        matched = matchedLocation,
-                                        attachmentGroupId = uploadedGroupId,
-                                    )
-                                    scope.launch {
-                                        val res = withContext(Dispatchers.IO) {
-                                            runCatching { NetHolder.signTask(context).signIn(req) }.getOrNull()
-                                        }
-                                        submitting = false
-                                        when {
-                                            res == null -> errorMsg = "提交回校签到失败（网络异常）"
-                                            res.isSuccessful && res.body()?.ok == true -> {
-                                                showTextToast(
-                                                    context,
-                                                    res.body()?.message?.takeIf { it.isNotBlank() } ?: "回校签到成功",
-                                                    uiScale = uiScale,
-                                                )
-                                                refreshTick++
-                                            }
-                                            else -> {
-                                                val err = parseSignTaskError(res)
-                                                errorMsg = ReturnCheckinLogic.formatErrorMessage(err.code, err.message, res.code())
-                                            }
-                                        }
-                                    }
-                                }
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = if (submitting) "正在提交…" else "提交${if (action == ReturnCheckinAction.CHECK_OUT) "签退" else "回校签到"}",
-                                color = Color.White,
-                                fontSize = (14f * uiScale).sp,
-                                fontWeight = FontWeight.Bold,
-                            )
                         }
                     }
                 }

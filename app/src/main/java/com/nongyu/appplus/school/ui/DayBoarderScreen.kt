@@ -49,6 +49,8 @@ import com.nongyu.appplus.school.logic.DayBoarderLogic
 import com.nongyu.appplus.school.logic.FileQueryLogic
 import com.nongyu.appplus.school.logic.LeaveLogic
 import com.nongyu.appplus.shell.model.AppPageId
+import com.nongyu.appplus.shell.model.ContextualBarSpec
+import com.nongyu.appplus.shell.state.ProvideContextualBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -491,6 +493,66 @@ fun DayBoarderApplyScreen(
         if (res?.isSuccessful == true) batch = res.body()
     }
 
+    val triggerSubmitDayBoarder: () -> Unit = {
+        if (!submitting && !uploading) {
+            val b = batch
+            when {
+                b == null || b.uuid.isBlank() -> {
+                    errorMsg = "未获取到有效申请批次"
+                }
+                address.isBlank() || guardianName.isBlank() || guardianTel.isBlank() -> {
+                    errorMsg = "请填写住址、监护人姓名与电话"
+                }
+                else -> {
+                    submitting = true
+                    errorMsg = null
+                    val payload = DayBoarderLogic.buildApplyPayload(
+                        applyType = applyType,
+                        batchUuid = b.uuid,
+                        flowBranchNo = b.flowBranchNo,
+                        beginDate = beginDate.format(fmt),
+                        endDate = endDate.format(fmt),
+                        roomManagerName = roomManagerName,
+                        roomManagerTel = roomManagerTel,
+                        address = address,
+                        guardianName = guardianName,
+                        guardianTel = guardianTel,
+                        applicationDate = today.format(fmt),
+                        attachmentGroupUuid = attachmentGroupId,
+                    )
+                    scope.launch {
+                        val res = withContext(Dispatchers.IO) {
+                            runCatching { NetHolder.xsgzDayBoarder(context).apply(payload) }.getOrNull()
+                        }
+                        submitting = false
+                        if (res?.isSuccessful == true && res.body()?.ok == true) {
+                            showTextToast(context, "校外住宿申请已提交", uiScale = uiScale)
+                            onDismiss()
+                        } else {
+                            val err = res?.let { NetJson.parseErrorEnvelope(it.errorBody()) }
+                            errorMsg = DayBoarderLogic.formatErrorMessage(err?.code, err?.message, res?.code())
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    ProvideContextualBar(
+        if (visible) {
+            ContextualBarSpec(
+                id = "academic:day_boarder:apply",
+                label = "申请类型",
+                value = DayBoarderLogic.applyTypeLabel(applyType),
+                actionLabel = if (submitting) "提交中…" else "提交申请",
+                actionEnabled = !submitting && !uploading,
+                onAction = triggerSubmitDayBoarder,
+            )
+        } else {
+            null
+        },
+    )
+
     ProfileSubpageScaffold(
         visible = visible,
         title = "发起走读申请",
@@ -592,61 +654,6 @@ fun DayBoarderApplyScreen(
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (submitting) accent.copy(alpha = 0.55f) else accent)
-                    .clickable(enabled = !submitting && !uploading) {
-                        val b = batch
-                        if (b == null || b.uuid.isBlank()) {
-                            errorMsg = "未获取到有效申请批次"
-                            return@clickable
-                        }
-                        if (address.isBlank() || guardianName.isBlank() || guardianTel.isBlank()) {
-                            errorMsg = "请填写住址、监护人姓名与电话"
-                            return@clickable
-                        }
-                        submitting = true
-                        errorMsg = null
-                        val payload = DayBoarderLogic.buildApplyPayload(
-                            applyType = applyType,
-                            batchUuid = b.uuid,
-                            flowBranchNo = b.flowBranchNo,
-                            beginDate = beginDate.format(fmt),
-                            endDate = endDate.format(fmt),
-                            roomManagerName = roomManagerName,
-                            roomManagerTel = roomManagerTel,
-                            address = address,
-                            guardianName = guardianName,
-                            guardianTel = guardianTel,
-                            applicationDate = today.format(fmt),
-                            attachmentGroupUuid = attachmentGroupId,
-                        )
-                        scope.launch {
-                            val res = withContext(Dispatchers.IO) {
-                                runCatching { NetHolder.xsgzDayBoarder(context).apply(payload) }.getOrNull()
-                            }
-                            submitting = false
-                            if (res?.isSuccessful == true && res.body()?.ok == true) {
-                                showTextToast(context, "校外住宿申请已提交", uiScale = uiScale)
-                                onDismiss()
-                            } else {
-                                val err = res?.let { NetJson.parseErrorEnvelope(it.errorBody()) }
-                                errorMsg = DayBoarderLogic.formatErrorMessage(err?.code, err?.message, res?.code())
-                            }
-                        }
-                    }
-                    .padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (submitting) "正在提交…" else "提交申请",
-                    color = Color.White,
-                    fontSize = (14f * uiScale).sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
             Spacer(modifier = Modifier.height(12.dp))
         }
     }

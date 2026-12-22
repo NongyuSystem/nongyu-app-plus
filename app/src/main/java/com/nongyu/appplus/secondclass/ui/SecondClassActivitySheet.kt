@@ -64,6 +64,8 @@ import com.nongyu.appplus.secondclass.model.SecondClassActivityItem
 import com.nongyu.appplus.secondclass.model.SecondClassActivityMember
 import com.nongyu.appplus.secondclass.model.SecondClassActivityTrivia
 import com.nongyu.appplus.secondclass.ui.SecondClassActivityQqBar
+import com.nongyu.appplus.shell.model.ContextualBarSpec
+import com.nongyu.appplus.shell.state.ProvideContextualBar
 
 /**
  * 二课活动列表页（根页面 `second_class`）：展示参加过的二课活动卡片、搜索与基础筛选，
@@ -377,7 +379,45 @@ fun SecondClassActivityDetailSheet(
     // 添加到日程：报名时间临近弹窗 + 添加日程弹窗
     var showNearbyDialog by remember(actId) { mutableStateOf(false) }
     var showScheduleDialog by remember(actId) { mutableStateOf(false) }
+    var scheduleAdded by remember(actId) { mutableStateOf(false) }
     var nearbySignupStart by remember(actId) { mutableStateOf<String?>(null) }
+
+    val triggerAddSchedule: () -> Unit = {
+        val signupStart = detail?.signupStartTime ?: placeholder.signUpTime
+        if (signupStart.isNullOrBlank()) {
+            showTextToast(context, "该活动暂无报名时间，无法添加日程", uiScale)
+        } else if (SecondClassScheduleLogic.isSignupNearby(
+                signupStartTime = signupStart,
+                now = java.time.LocalDateTime.now(),
+                windowMinutes = activitySettings.activityNearbyWindowMinutes,
+            )
+        ) {
+            nearbySignupStart = signupStart
+            showNearbyDialog = true
+        } else {
+            showScheduleDialog = true
+        }
+    }
+
+    val barSignupStart = detail?.signupStartTime ?: placeholder.signUpTime
+    val barSignupEnd = detail?.signupEndTime ?: placeholder.signOutTime
+    val barSignupDisplay = listOfNotNull(
+        barSignupStart?.takeIf { it.isNotBlank() },
+        barSignupEnd?.takeIf { it.isNotBlank() },
+    ).joinToString(" ~ ").ifBlank {
+        if (loading) "正在读取报名时间…" else "暂无报名时间"
+    }
+    ProvideContextualBar(
+        ContextualBarSpec(
+            id = "second_class:detail:$actId",
+            label = "报名时间",
+            value = barSignupDisplay,
+            actionLabel = if (scheduleAdded) "已加到日程 ✓" else "添加到日程",
+            actionEnabled = !barSignupStart.isNullOrBlank(),
+            actionDone = scheduleAdded,
+            onAction = triggerAddSchedule,
+        ),
+    )
 
     // 详情 + 联系方式一起拉：联系方式失败不影响详情（无群号是正常态）
     LaunchedEffect(actId) {
@@ -481,22 +521,7 @@ fun SecondClassActivityDetailSheet(
                 SecondClassDetailHero(
                     detail = detail, item = item, uiScale = uiScale,
                     isNight = isNight, brandColor = brandColor,
-                    onAddSchedule = {
-                        val signupStart = detail?.signupStartTime
-                        if (signupStart.isNullOrBlank()) {
-                            showTextToast(context, "该活动暂无报名时间，无法添加日程", uiScale)
-                        } else if (SecondClassScheduleLogic.isSignupNearby(
-                                signupStartTime = signupStart,
-                                now = java.time.LocalDateTime.now(),
-                                windowMinutes = activitySettings.activityNearbyWindowMinutes,
-                            )
-                        ) {
-                            nearbySignupStart = signupStart
-                            showNearbyDialog = true
-                        } else {
-                            showScheduleDialog = true
-                        }
-                    },
+                    onAddSchedule = triggerAddSchedule,
                 )
 
                 if (loading) {
@@ -720,6 +745,7 @@ fun SecondClassActivityDetailSheet(
             onSaved = {
                 showScheduleDialog = false
                 showNearbyDialog = false
+                scheduleAdded = true
             },
             activityEndTime = detail?.endTime,
         )
