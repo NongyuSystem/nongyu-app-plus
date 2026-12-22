@@ -79,4 +79,60 @@ class AppSignInterceptorTest {
         assertFalse(all.contains(expected))
         assertTrue(all.contains("***"))
     }
+
+    @Test
+    fun `429 重试时重新生成 nonce 与签名`() {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(429)
+                .addHeader("Content-Type", "application/json")
+                .setBody("{\"code\":\"rate_limited\"}"),
+        )
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+
+        var seq = 0
+        val signer = AppRequestSigner(
+            keyId = "dev",
+            key = java.util.Base64.getUrlDecoder().decode(AppRequestSigner.DEV_KEY_B64),
+            nowSeconds = { 1_760_000_000L },
+            nextNonce = { "nonce-${++seq}" },
+        )
+        val client = OkHttpFactory.build(
+            tokenProvider = AuthTokenProvider { "TOKEN" },
+            sessionInvalidListener = SessionInvalidListener {},
+            loggingEnabled = false,
+            requestSigner = signer,
+        )
+        val response = client.newCall(
+            Request.Builder().url(server.url("/feed/secondclass/activities/100390602")).build(),
+        ).execute()
+        response.use { assertEquals(200, it.code) }
+
+        val first = server.takeRequest()
+        val second = server.takeRequest()
+        val nonce1 = first.getHeader(AppRequestSigner.HEADER_NONCE)
+        val nonce2 = second.getHeader(AppRequestSigner.HEADER_NONCE)
+        assertEquals("nonce-1", nonce1)
+        assertEquals("nonce-2", nonce2)
+        assertFalse(nonce1 == nonce2)
+
+        val expectedSig1 = signer.signAt(
+            "GET",
+            "/feed/secondclass/activities/100390602",
+            "",
+            ByteArray(0),
+            first.getHeader(AppRequestSigner.HEADER_TIMESTAMP)!!.toLong(),
+            nonce1!!,
+        ).signature
+        val expectedSig2 = signer.signAt(
+            "GET",
+            "/feed/secondclass/activities/100390602",
+            "",
+            ByteArray(0),
+            second.getHeader(AppRequestSigner.HEADER_TIMESTAMP)!!.toLong(),
+            nonce2!!,
+        ).signature
+        assertEquals(expectedSig1, first.getHeader(AppRequestSigner.HEADER_SIGNATURE))
+        assertEquals(expectedSig2, second.getHeader(AppRequestSigner.HEADER_SIGNATURE))
+    }
 }

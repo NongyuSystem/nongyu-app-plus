@@ -114,7 +114,6 @@ class SecondClassActivityRepository(
                 dataType = SecondClassDataType.ACT_DETAIL,
                 tokenHeld = tokenHeld,
                 formFields = mapOf("actId" to actId),
-                skipSubmit = true,
             )
         ) {
             is SecondClassCacheRepository.Loaded.Hit -> {

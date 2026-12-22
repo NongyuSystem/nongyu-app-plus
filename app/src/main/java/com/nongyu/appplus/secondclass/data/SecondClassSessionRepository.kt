@@ -4,6 +4,8 @@ import android.content.Context
 import com.nongyu.appplus.net.NetHolder
 import com.nongyu.appplus.net.model.PuTokenSubmitRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -45,6 +47,7 @@ class SecondClassSessionRepository(
             val api = NetHolder.secondClassSession(context.applicationContext)
             val response = api.submit(PuTokenSubmitRequest(token = token.trim()))
             if (response.isSuccessful) {
+                cacheIsHeld(true)
                 SubmitResult.Success(response.body()?.expiresAt)
             } else {
                 // 只带状态码，绝不带 errorBody（可能回显请求上下文）
@@ -57,24 +60,65 @@ class SecondClassSessionRepository(
         }
     }
 
-    /** 后端是否已保管 token（`present=true`）。网络失败按「未保管」处理，不抛。 */
-    suspend fun isHeld(): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            val api = NetHolder.secondClassSession(context.applicationContext)
-            val response = api.status()
-            response.isSuccessful && response.body()?.present == true
-        }.getOrDefault(false)
+    /**
+     * 后端是否已保管 token（`present=true`）。
+     *
+     * 使用全局短 TTL 缓存（30s）+ Mutex 单飞去重，避免进入活动详情页时
+     * `actDetail` / `actMemberList` / `actEvalList` / `actTriviaList` 并发发出 4 次请求触发后端 429。
+     */
+    suspend fun isHeld(forceRefresh: Boolean = false): Boolean = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh) {
+            cachedHeld?.let { value ->
+                if (now - cachedHeldAtMs < HELD_CACHE_TTL_MS) return@withContext value
+            }
+        }
+        heldMutex.withLock {
+            val recheckNow = System.currentTimeMillis()
+            if (!forceRefresh) {
+                cachedHeld?.let { value ->
+                    if (recheckNow - cachedHeldAtMs < HELD_CACHE_TTL_MS) return@withLock value
+                }
+            }
+            val response = runCatching {
+                NetHolder.secondClassSession(context.applicationContext).status()
+            }.getOrNull() ?: return@withLock (cachedHeld ?: false)
+
+            if (response.code() == 429) {
+                // 被限流不代表 token 失效，保留已知状态，避免误弹 i川农重登弹窗
+                return@withLock (cachedHeld ?: true)
+            }
+            val present = response.isSuccessful && response.body()?.present == true
+            if (response.isSuccessful) {
+                cacheIsHeld(present)
+            } else if (response.code() == 401) {
+                cacheIsHeld(false)
+            }
+            present
+        }
     }
 
     /** 清除后端保管的 token（登出 / token 失效）。 */
     suspend fun clear(): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
+        val ok = runCatching {
             val api = NetHolder.secondClassSession(context.applicationContext)
             api.clear().isSuccessful
         }.getOrDefault(false)
+        if (ok) cacheIsHeld(false)
+        ok
     }
 
     private companion object {
+        const val HELD_CACHE_TTL_MS = 30_000L
+        val heldMutex = Mutex()
+        @Volatile var cachedHeld: Boolean? = null
+        @Volatile var cachedHeldAtMs: Long = 0L
+
+        fun cacheIsHeld(value: Boolean) {
+            cachedHeld = value
+            cachedHeldAtMs = System.currentTimeMillis()
+        }
+
         /**
          * 后端错误码 → 用户可读文案（对齐 `putokenhandler.writePUTokenError`）。
          *

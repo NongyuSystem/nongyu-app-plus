@@ -41,7 +41,10 @@ object OkHttpFactory {
      * ```
      * SessionInvalidInterceptor  最外：要判的是「最终响应」
      * AuthInterceptor            加 Authorization / 分区短路
+     * BackendResponseInterceptor 重试 / 429 退避 / 遮板（必须在签名外侧，重试才会换新 nonce）
      * AppSignInterceptor         有签名器才挂：NY1 请求签名
+     * CampusNetworkInterceptor   校内/校外判定头
+     * WebVpnTicketRequired       网关票失效转发
      * SafeLoggingInterceptor     最内：只读拷贝
      * ```
      *
@@ -81,9 +84,14 @@ object OkHttpFactory {
             .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             // 硬约束：关掉 OkHttp 自带的重试，否则 POST 仍可能被重发两次。
             .retryOnConnectionFailure(false)
-            // 拦截器：由外到内。签名在鉴权之内，这样缺票短路不会白签。
+            // 拦截器：由外到内。重试必须在签名外侧，否则 429/5xx 重试会复用同一个 nonce 被判 app_sign_invalid。
             .addInterceptor(SessionInvalidInterceptor(sessionInvalidListener, logger))
             .addInterceptor(AuthInterceptor(tokenProvider, logger, backendOrigin))
+        // 全局后端响应处理（重试 / 429 退避 / 遮板 / 升级放行）：挂在鉴权之内、签名之外。
+        // 默认 true —— 生产装配与既有测试都走同一条链；显式传 false 可退出（个别测试用）。
+        if (backendResponseHandling) {
+            builder.addInterceptor(BackendResponseInterceptor())
+        }
         if (requestSigner != null) {
             builder.addInterceptor(AppSignInterceptor(requestSigner, backendOrigin))
         }
@@ -97,11 +105,6 @@ object OkHttpFactory {
         // 为 null 时完全不装配 —— 测试与无关调用点行为与改动前逐字一致。
         if (webVpnTicketRequired != null) {
             builder.addInterceptor(WebVpnTicketRequiredInterceptor(webVpnTicketRequired, logger))
-        }
-        // 全局后端响应处理（重试 / 429 退避 / 遮板 / 升级放行）：挂在日志之内，看见的是最终响应。
-        // 默认 true —— 生产装配与既有测试都走同一条链；显式传 false 可退出（个别测试用）。
-        if (backendResponseHandling) {
-            builder.addInterceptor(BackendResponseInterceptor())
         }
         return builder
             .addInterceptor(SafeLoggingInterceptor(enabled = loggingEnabled, logger = logger))
