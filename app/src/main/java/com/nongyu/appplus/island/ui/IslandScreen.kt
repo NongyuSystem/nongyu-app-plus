@@ -1,14 +1,21 @@
 package com.nongyu.appplus.island.ui
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.view.Choreographer
 import android.view.Surface
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +29,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import com.nongyu.appplus.design.showTextToast
+import com.nongyu.appplus.shell.state.ProvideCustomBottomBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -93,10 +105,51 @@ fun IslandScreen(
     if (!visible && !isTabRoot) return
 
     val context = LocalContext.current
+    var cameraMode by remember { mutableStateOf(IslandCameraMode.GOD_VIEW) }
     var godYaw by remember { mutableFloatStateOf(0.42f) }
     val fixedPitch = 0.24f
+    val enterProgress by animateFloatAsState(
+        targetValue = if (cameraMode == IslandCameraMode.THIRD_PERSON) 1f else 0f,
+        animationSpec = tween(durationMillis = 1550, easing = FastOutSlowInEasing),
+        label = "islandEnterDive",
+    )
+    // 第 1 段（0.00~0.42）：四周云层向上下退场 + 外部 UI 淡出
+    val cloudExitT = IslandSceneMath.smoothStep((enterProgress / 0.42f).coerceIn(0f, 1f))
+    val godUiAlpha = (1f - enterProgress / 0.28f).coerceIn(0f, 1f)
+    // 第 2~3 段（0.52~0.92）：地面与白膜小人平滑显现，中间配柔和云雾过渡
+    val groundAlpha = IslandSceneMath.smoothStep(((enterProgress - 0.52f) / 0.34f).coerceIn(0f, 1f))
+    val mascotScale = 0.65f + 0.35f * IslandSceneMath.smoothStep(((enterProgress - 0.56f) / 0.34f).coerceIn(0f, 1f))
+    val mistAlpha = (kotlin.math.sin(((enterProgress - 0.25f) / 0.55f).coerceIn(0f, 1f) * Math.PI).toFloat().coerceIn(0f, 1f)) * 0.58f
+    // 第 4 段（0.76~1.00）：四周按键（左上返回 / 右上更多 / 底部聊天框）显现
+    val hudAlpha = IslandSceneMath.smoothStep(((enterProgress - 0.76f) / 0.24f).coerceIn(0f, 1f))
 
-    BackHandler(enabled = visible && !isTabRoot, onBack = onDismiss)
+    var islandChatText by remember { mutableStateOf("") }
+    if (visible && cameraMode == IslandCameraMode.THIRD_PERSON) {
+        ProvideCustomBottomBar(
+            id = "island:chat",
+            imeAware = true,
+            showOrb = false,
+            heightDp = 50f,
+        ) {
+            IslandChatBottomBar(
+                text = islandChatText,
+                uiScale = uiScale,
+                onTextChange = { islandChatText = it },
+                onSend = {
+                    val msg = islandChatText.trim()
+                    if (msg.isNotEmpty()) {
+                        showTextToast(context, "已发送：$msg", uiScale = uiScale)
+                        islandChatText = ""
+                    }
+                },
+            )
+        }
+    }
+
+    BackHandler(enabled = visible && cameraMode == IslandCameraMode.THIRD_PERSON) {
+        cameraMode = IslandCameraMode.GOD_VIEW
+    }
+    BackHandler(enabled = visible && !isTabRoot && cameraMode == IslandCameraMode.GOD_VIEW, onBack = onDismiss)
 
     val host = remember {
         Utils.init()
@@ -151,20 +204,44 @@ fun IslandScreen(
         onDispose {}
     }
 
-    // 把最新相机参数同步给 Filament 渲染循环（对齐原型：仅允许水平环绕，俯仰角固定）
+    // 把最新相机参数同步给 Filament 渲染循环（对齐原型：仅允许水平环绕，进入岛屿时俯冲拉近）
     host.updateCameraParams(
-        mode = IslandCameraMode.GOD_VIEW,
+        mode = cameraMode,
         yaw = godYaw,
         pitch = fixedPitch,
+        enterProgress = enterProgress,
     )
 
-    val dragModifier = if (visible) {
-        Modifier.pointerInput(Unit) {
-            detectDragGestures { _, dragAmount ->
-                // 仅允许水平方向环绕转动（同 prototype/nongyu-island.html）
-                godYaw -= dragAmount.x * 0.005f
+    // 统一进入岛屿入口：进入前检查网络，断网则弹窗提示且不播放进场动画
+    val tryEnterIsland: () -> Unit = {
+        if (cameraMode == IslandCameraMode.GOD_VIEW) {
+            if (isNetworkConnected(context)) {
+                cameraMode = IslandCameraMode.THIRD_PERSON
+            } else {
+                showTextToast(context, "网络不可用请稍后重试", uiScale = uiScale)
             }
         }
+    }
+
+    val dragModifier = if (visible) {
+        Modifier
+            .pointerInput(Unit) {
+                detectDragGestures { _, dragAmount ->
+                    // 仅允许水平方向环绕转动（同 prototype/nongyu-island.html）
+                    godYaw -= dragAmount.x * 0.005f
+                }
+            }
+            .pointerInput(cameraMode) {
+                detectTapGestures { offset ->
+                    if (cameraMode == IslandCameraMode.GOD_VIEW) {
+                        val nx = offset.x / size.width.toFloat().coerceAtLeast(1f)
+                        val ny = offset.y / size.height.toFloat().coerceAtLeast(1f)
+                        if (nx in 0.16f..0.84f && ny in 0.22f..0.72f) {
+                            tryEnterIsland()
+                        }
+                    }
+                }
+            }
     } else {
         Modifier
     }
@@ -279,41 +356,50 @@ fun IslandScreen(
                 val cloudShadowFill = Color(0xFFE6E9EC)
                 val cloudLightFill = Color(0xFFFAFBFB)
                 val strokeW = 2.4f * uiScale.coerceAtLeast(1f)
-                cloudSpecs.forEach { (bx, by, sc) ->
-                    val rawX = bx * loopSpan + driftPx
-                    val cx = ((rawX % loopSpan) + loopSpan) % loopSpan - w * 0.19f
-                    val cy = by * h
-                    val rBase = w * 0.052f * sc
-                    drawGrayWhitePuffCluster(
-                        cx = cx,
-                        cy = cy,
-                        rBase = rBase,
-                        lightFill = cloudLightFill,
-                        shadowFill = cloudShadowFill,
-                        lineColor = cloudLineColor,
-                        strokeW = strokeW,
-                    )
+                val midCloudAlpha = 1f - cloudExitT
+                if (midCloudAlpha > 0.01f) {
+                    cloudSpecs.forEach { (bx, by, sc) ->
+                        val rawX = bx * loopSpan + driftPx
+                        val cx = ((rawX % loopSpan) + loopSpan) % loopSpan - w * 0.19f
+                        // 点击后 2D 飘云也轻微向上下退散
+                        val awayDir = if (by < 0.28f) -1f else 1f
+                        val cy = by * h + awayDir * cloudExitT * (h * 0.16f)
+                        val rBase = w * 0.052f * sc
+                        drawGrayWhitePuffCluster(
+                            cx = cx,
+                            cy = cy,
+                            rBase = rBase,
+                            lightFill = cloudLightFill.copy(alpha = midCloudAlpha),
+                            shadowFill = cloudShadowFill.copy(alpha = midCloudAlpha),
+                            lineColor = cloudLineColor.copy(alpha = midCloudAlpha),
+                            strokeW = strokeW,
+                        )
+                    }
                 }
 
-                // 顶部与底部 2D 灰白波浪卷云边框（纯边框云弧、无平直底条，大到自然超出屏幕边界）
+                // 顶部与底部 2D 灰白波浪卷云边框（点击进入时向上下退场）
                 val edgeShiftTop = kotlin.math.sin(cloud2dTimeSec * 0.24f) * (w * 0.025f)
                 val edgeShiftBot = kotlin.math.sin(cloud2dTimeSec * 0.20f + 1.8f) * (w * 0.03f)
-                drawScallopedGrayWhiteCloudEdge(
-                    canvasWidth = w,
-                    edgeY = 0f,
-                    isTop = true,
-                    shiftX = edgeShiftTop,
-                    bandDepth = h * 0.150f,
-                    strokeW = strokeW * 1.15f,
-                )
-                drawScallopedGrayWhiteCloudEdge(
-                    canvasWidth = w,
-                    edgeY = h,
-                    isTop = false,
-                    shiftX = edgeShiftBot,
-                    bandDepth = h * 0.265f,
-                    strokeW = strokeW * 1.2f,
-                )
+                val topBandDepth = h * 0.150f
+                val botBandDepth = h * 0.265f
+                if (cloudExitT < 0.99f) {
+                    drawScallopedGrayWhiteCloudEdge(
+                        canvasWidth = w,
+                        edgeY = -topBandDepth * 1.45f * cloudExitT,
+                        isTop = true,
+                        shiftX = edgeShiftTop,
+                        bandDepth = topBandDepth,
+                        strokeW = strokeW * 1.15f,
+                    )
+                    drawScallopedGrayWhiteCloudEdge(
+                        canvasWidth = w,
+                        edgeY = h + botBandDepth * 1.45f * cloudExitT,
+                        isTop = false,
+                        shiftX = edgeShiftBot,
+                        bandDepth = botBandDepth,
+                        strokeW = strokeW * 1.2f,
+                    )
+                }
             }
         }
 
@@ -351,37 +437,122 @@ fun IslandScreen(
             }
 
             // 主岛底部尖端下方的呼吸感纯文字提示（无背景、无边框）
-            val breathPhase = kotlin.math.sin(cloud2dTimeSec * 2.2f)
-            val breathAlpha = 0.58f + 0.42f * breathPhase
-            val breathScale = 0.97f + 0.03f * breathPhase
-            Text(
-                text = "点击中心岛屿进入",
-                color = Color(0xFF2A654B),
-                fontSize = (13.5f * uiScale).sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 1.4.sp,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 182.dp)
-                    .scale(breathScale)
-                    .alpha(breathAlpha)
-                    .clickable { /* 预留进入目标子页入口 */ },
-            )
+            if (godUiAlpha > 0.01f) {
+                val breathPhase = kotlin.math.sin(cloud2dTimeSec * 2.2f)
+                val breathAlpha = (0.58f + 0.42f * breathPhase) * godUiAlpha
+                val breathScale = 0.97f + 0.03f * breathPhase
+                Text(
+                    text = "点击中心岛屿进入",
+                    color = Color(0xFF2A654B),
+                    fontSize = (13.5f * uiScale).sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.4.sp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 182.dp)
+                        .scale(breathScale)
+                        .alpha(breathAlpha)
+                        .clickable(enabled = cameraMode == IslandCameraMode.GOD_VIEW) {
+                            tryEnterIsland()
+                        },
+                )
+            }
+
+            // 进入岛屿后的简单地面场景 + 中央白膜小人
+            if (groundAlpha > 0.01f) {
+                SimpleIslandGroundLayer(
+                    alpha = groundAlpha,
+                    yaw = godYaw,
+                    mascotScale = mascotScale,
+                    breathTimeSec = cloud2dTimeSec,
+                    uiScale = uiScale,
+                )
+            }
+
+            // 穿越云雾时的柔和淡青白过渡层（衔接外部浮岛 3D 俯冲与内部地面）
+            if (mistAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(mistAlpha)
+                        .background(Color(0xFFEAF4F8)),
+                )
+            }
         }
 
-        if (visible && isTabRoot && onOpenSearch != null && !hideSearchBar) {
+        if (visible && hudAlpha > 0.01f) {
+            // 左上角：返回浮岛
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, top = 12.dp)
+                    .alpha(hudAlpha)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xE8FFFDF7))
+                    .border(1.dp, Color(0x281E6B4B), RoundedCornerShape(999.dp))
+                    .clickable { cameraMode = IslandCameraMode.GOD_VIEW }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    text = "‹",
+                    color = Color(0xFF1E6B4B),
+                    fontSize = (16f * uiScale).sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "返回",
+                    color = Color(0xFF1C3126),
+                    fontSize = (13f * uiScale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            // 右上角：更多（•••）按钮
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(end = 16.dp, top = 12.dp)
+                    .alpha(hudAlpha)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xE8FFFDF7))
+                    .border(1.dp, Color(0x281E6B4B), CircleShape)
+                    .clickable {
+                        showTextToast(context, "岛屿更多功能开发中", uiScale = uiScale)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    repeat(3) {
+                        Box(
+                            modifier = Modifier
+                                .size(3.5.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1C3126)),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (visible && isTabRoot && onOpenSearch != null && !hideSearchBar && godUiAlpha > 0.01f) {
             // 顶部灰白云区内的全局搜索入口栏（点击后整页至暗进入 `all:search` 子页面）
             Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
                     .padding(start = 18.dp, end = 18.dp, top = 12.dp)
+                    .alpha(godUiAlpha)
                     .fillMaxWidth()
                     .height(42.dp)
                     .clip(RoundedCornerShape(21.dp))
                     .background(Color(0xF5FFFFFF))
                     .border(1.dp, Color(0x289AA3AC), RoundedCornerShape(21.dp))
-                    .clickable(onClick = onOpenSearch)
+                    .clickable(enabled = cameraMode == IslandCameraMode.GOD_VIEW, onClick = onOpenSearch)
                     .padding(horizontal = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -422,6 +593,13 @@ fun IslandScreen(
             }
         }
     }
+}
+
+private fun isNetworkConnected(context: Context): Boolean {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+    val network = cm.activeNetwork ?: return false
+    val caps = cm.getNetworkCapabilities(network) ?: return false
+    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
 }
 
 /**
@@ -474,6 +652,7 @@ private class FilamentIslandHost : Choreographer.FrameCallback {
     private var cameraMode = IslandCameraMode.GOD_VIEW
     private var yaw = 0.45f
     private var pitch = 0.32f
+    private var enterProgress = 0f
 
     init {
         view.scene = scene
@@ -657,10 +836,16 @@ private class FilamentIslandHost : Choreographer.FrameCallback {
         return true
     }
 
-    fun updateCameraParams(mode: IslandCameraMode, yaw: Float, pitch: Float) {
+    fun updateCameraParams(
+        mode: IslandCameraMode,
+        yaw: Float,
+        pitch: Float,
+        enterProgress: Float = 0f,
+    ) {
         this.cameraMode = mode
         this.yaw = yaw
         this.pitch = pitch
+        this.enterProgress = enterProgress
     }
 
     fun start() {
@@ -679,12 +864,15 @@ private class FilamentIslandHost : Choreographer.FrameCallback {
         if (!running) return
         choreographer.postFrameCallback(this)
 
-        // 拉远相机使浮岛整体占屏约 67%，完整落在屏幕中央安全区内（含底部锥尖与上方云层）
-        val dist = if (cameraMode == IslandCameraMode.GOD_VIEW) 26.0f else 7.5f
-        val eye = IslandSceneMath.computeGodEye(yaw, pitch, dist, targetY = -0.8f)
+        // 拉远相机使浮岛整体占屏约 67%；进入岛屿时沿原型曲线平滑俯冲拉近至地面
+        val diveCam = IslandSceneMath.computeDiveCamera(
+            yawRad = yaw,
+            godPitchRad = pitch,
+            enterProgress = enterProgress,
+        )
         camera.lookAt(
-            eye[0].toDouble(), eye[1].toDouble(), eye[2].toDouble(),
-            0.0, -0.8, 0.0,
+            diveCam[0].toDouble(), diveCam[1].toDouble(), diveCam[2].toDouble(),
+            diveCam[3].toDouble(), diveCam[4].toDouble(), diveCam[5].toDouble(),
             0.0, 1.0, 0.0,
         )
 
@@ -982,4 +1170,265 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawScallopedGrayWh
 
     drawLayer(backPuffs, outerLine, midShadow, innerLight, shiftFactor = 0.65f)
     drawLayer(frontPuffs, outerLine, Color(0xFFE1E5E9), frontLight, shiftFactor = 1.0f)
+}
+
+/**
+ * 进入岛屿后的简单地面层 + 中央白膜小人。
+ */
+@Composable
+private fun SimpleIslandGroundLayer(
+    alpha: Float,
+    yaw: Float,
+    mascotScale: Float,
+    breathTimeSec: Float,
+    uiScale: Float,
+) {
+    val bobDp = (kotlin.math.sin(breathTimeSec * 2.8f) * 2.5f).dp
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .alpha(alpha),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val horizonY = h * 0.36f
+
+            // 天空渐变
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color(0xFFA7D4F0),
+                        0.70f to Color(0xFFD9EFF8),
+                        1.0f to Color(0xFFEFF7F1),
+                    ),
+                    startY = 0f,
+                    endY = horizonY,
+                ),
+                size = androidx.compose.ui.geometry.Size(w, horizonY + 4f),
+            )
+
+            // 远方柔和山丘轮廓（随水平拖动轻微视差移动）
+            val hillShift = ((yaw * 120f) % w + w) % w - w * 0.5f
+            val hillPath = Path().apply {
+                moveTo(0f, horizonY)
+                quadraticTo(w * 0.22f + hillShift * 0.12f, horizonY - h * 0.048f, w * 0.48f, horizonY - h * 0.012f)
+                quadraticTo(w * 0.78f + hillShift * 0.10f, horizonY - h * 0.062f, w, horizonY - h * 0.01f)
+                lineTo(w, horizonY + 6f)
+                lineTo(0f, horizonY + 6f)
+                close()
+            }
+            drawPath(path = hillPath, color = Color(0xFFB5DBC5))
+
+            // 俯视感简单草地地面
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color(0xFFA9DAA9),
+                        0.32f to Color(0xFF8CC991),
+                        1.0f to Color(0xFF62A870),
+                    ),
+                    startY = horizonY,
+                    endY = h,
+                ),
+                topLeft = Offset(0f, horizonY),
+                size = androidx.compose.ui.geometry.Size(w, h - horizonY),
+            )
+
+            // 极淡透视辅助网格
+            val lineColor = Color(0x28FFFFFF)
+            val groundH = h - horizonY
+            for (i in 1..7) {
+                val t = i / 7f
+                val y = horizonY + groundH * (t * t)
+                drawLine(
+                    color = lineColor,
+                    start = Offset(0f, y),
+                    end = Offset(w, y),
+                    strokeWidth = 1.2f * uiScale.coerceAtLeast(1f),
+                )
+            }
+            val vanishX = w * 0.5f
+            val rayShift = (yaw * 0.35f) % 1f
+            for (i in -5..5) {
+                val bottomX = w * (0.5f + (i + rayShift) * 0.24f)
+                drawLine(
+                    color = lineColor,
+                    start = Offset(vanishX, horizonY),
+                    end = Offset(bottomX, h),
+                    strokeWidth = 1.2f * uiScale.coerceAtLeast(1f),
+                )
+            }
+
+            // 地平线柔和雾带
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color(0x00EFF7F1),
+                        0.5f to Color(0x88EFF7F1),
+                        1.0f to Color(0x00EFF7F1),
+                    ),
+                    startY = horizonY - h * 0.03f,
+                    endY = horizonY + h * 0.035f,
+                ),
+                topLeft = Offset(0f, horizonY - h * 0.03f),
+                size = androidx.compose.ui.geometry.Size(w, h * 0.065f),
+            )
+
+            // 中央白膜小人（简洁黏土白膜风格：地面阴影 + 双腿 + 圆润躯干 + 双臂 + 头部）
+            val cx = w * 0.5f
+            val footY = h * 0.60f
+            val s = uiScale.coerceAtLeast(0.85f) * mascotScale
+            val bobPx = bobDp.toPx()
+
+            // 地面接触阴影
+            drawOval(
+                color = Color(0x381B442D),
+                topLeft = Offset(cx - 34f * s, footY - 9f * s),
+                size = androidx.compose.ui.geometry.Size(68f * s, 18f * s),
+            )
+
+            val clayMain = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to Color(0xFFFFFFFF),
+                    0.65f to Color(0xFFECEFF2),
+                    1.0f to Color(0xFFD2D8DF),
+                ),
+                center = Offset(cx - 10f * s, footY - 68f * s + bobPx),
+                radius = 52f * s,
+            )
+            val clayLimb = Color(0xFFE3E7EC)
+            val clayStroke = Color(0x408F9BA8)
+            val sw = 1.6f * s
+
+            // 双腿
+            drawRoundRect(
+                color = clayLimb,
+                topLeft = Offset(cx - 17f * s, footY - 30f * s),
+                size = androidx.compose.ui.geometry.Size(12f * s, 28f * s),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f * s, 6f * s),
+            )
+            drawRoundRect(
+                color = clayLimb,
+                topLeft = Offset(cx + 5f * s, footY - 30f * s),
+                size = androidx.compose.ui.geometry.Size(12f * s, 28f * s),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f * s, 6f * s),
+            )
+
+            // 双臂
+            drawRoundRect(
+                color = clayLimb,
+                topLeft = Offset(cx - 31f * s, footY - 66f * s + bobPx),
+                size = androidx.compose.ui.geometry.Size(11f * s, 28f * s),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.5f * s, 5.5f * s),
+            )
+            drawRoundRect(
+                color = clayLimb,
+                topLeft = Offset(cx + 20f * s, footY - 66f * s + bobPx),
+                size = androidx.compose.ui.geometry.Size(11f * s, 28f * s),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.5f * s, 5.5f * s),
+            )
+
+            // 圆润躯干
+            drawRoundRect(
+                brush = clayMain,
+                topLeft = Offset(cx - 21f * s, footY - 72f * s + bobPx),
+                size = androidx.compose.ui.geometry.Size(42f * s, 46f * s),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(16f * s, 16f * s),
+            )
+            drawRoundRect(
+                color = clayStroke,
+                topLeft = Offset(cx - 21f * s, footY - 72f * s + bobPx),
+                size = androidx.compose.ui.geometry.Size(42f * s, 46f * s),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(16f * s, 16f * s),
+                style = Stroke(width = sw),
+            )
+
+            // 圆润白膜头部
+            val headCenter = Offset(cx, footY - 96f * s + bobPx)
+            val headRadius = 24f * s
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color(0xFFFFFFFF),
+                        0.68f to Color(0xFFEDF0F3),
+                        1.0f to Color(0xFFD0D7DE),
+                    ),
+                    center = Offset(headCenter.x - 7f * s, headCenter.y - 8f * s),
+                    radius = headRadius * 1.45f,
+                ),
+                radius = headRadius,
+                center = headCenter,
+            )
+            drawCircle(
+                color = clayStroke,
+                radius = headRadius,
+                center = headCenter,
+                style = Stroke(width = sw),
+            )
+        }
+    }
+}
+
+/**
+ * 岛屿内底部聊天框（复用 `ProvideCustomBottomBar`，原地替换底部导航栏）。
+ */
+@Composable
+private fun IslandChatBottomBar(
+    text: String,
+    uiScale: Float,
+    onTextChange: (String) -> Unit,
+    onSend: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(36.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFFEEF3F0))
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (text.isEmpty()) {
+                Text(
+                    text = "和岛上说说…",
+                    color = Color(0xFF7B8E83),
+                    fontSize = (13.5f * uiScale).sp,
+                    maxLines = 1,
+                )
+            }
+            BasicTextField(
+                value = text,
+                onValueChange = onTextChange,
+                singleLine = true,
+                textStyle = TextStyle(color = Color(0xFF1C3126), fontSize = (13.5f * uiScale).sp),
+                cursorBrush = SolidColor(Color(0xFF1E6B4B)),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        val canSend = text.trim().isNotEmpty()
+        Box(
+            modifier = Modifier
+                .height(36.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(if (canSend) Color(0xFF1E6B4B) else Color(0xFFDDE6E0))
+                .clickable(enabled = canSend, onClick = onSend)
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "发送",
+                color = if (canSend) Color.White else Color(0xFF7B8E83),
+                fontSize = (13f * uiScale).sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
 }
