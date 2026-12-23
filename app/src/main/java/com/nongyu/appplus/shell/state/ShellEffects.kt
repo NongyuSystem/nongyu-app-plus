@@ -1,11 +1,13 @@
 package com.nongyu.appplus.shell.state
 
+import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import com.nongyu.appplus.shell.data.UsageHabitStore
 import kotlinx.coroutines.delay
 
 /**
@@ -57,6 +59,20 @@ fun AutoDismissPlaceholderHint(hint: String?, onClear: () -> Unit) {
         if (hint != null) {
             delay(PLACEHOLDER_HINT_MS)
             onClear()
+        }
+    }
+}
+
+/**
+ * 使用习惯定期上报副作用（挂载到进程生命周期后按固定间隔上报）。
+ */
+@Composable
+fun AttachUsageHabitUpload(context: Context) {
+    LaunchedEffect(Unit) {
+        UsageHabitStore.attach(context)
+        while (true) {
+            delay(UsageHabitStore.UPLOAD_INTERVAL_MS)
+            UsageHabitStore.uploadPendingIfDue()
         }
     }
 }

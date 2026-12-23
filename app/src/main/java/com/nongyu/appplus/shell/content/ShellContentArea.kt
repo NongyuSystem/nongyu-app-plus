@@ -10,6 +10,7 @@ import com.nongyu.appplus.shell.intent.ClickIntent
 import com.nongyu.appplus.shell.model.BarMode
 import com.nongyu.appplus.shell.model.DismissTarget
 import com.nongyu.appplus.shell.model.dismissTargetOf
+import com.nongyu.appplus.shell.model.isTimetableCardExpanded
 import com.nongyu.appplus.shell.overlay.RulerState
 import com.nongyu.appplus.shell.state.BarMorphState
 import com.nongyu.appplus.shell.state.CourseDetailState
@@ -90,7 +91,7 @@ fun ShellContentArea(
                 detailState = detailState,
                 scheduleForm = scheduleForm,
                 hasDetailCourse = detailCourse != null,
-                isBarMorphed = barMode != BarMode.Normal && barMode != BarMode.Input && barMode != BarMode.Contextual,
+                isBarMorphed = barMode.isTimetableCardExpanded(),
                 reloadSignal = reloadSignal,
                 gearRotation = gearRotation,
                 onDismissMorphedBar = onDismissMorphedBar,

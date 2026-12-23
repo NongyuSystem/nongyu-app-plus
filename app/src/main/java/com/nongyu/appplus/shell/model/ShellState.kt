@@ -78,3 +78,10 @@ fun dismissTargetOf(barMode: BarMode): DismissTarget = when (barMode) {
     BarMode.AddSchedule -> DismissTarget.AddSchedule
     BarMode.Normal, BarMode.Input, BarMode.Contextual -> DismissTarget.None
 }
+
+/** 底栏是否处于会拦截返回键的变形态（含上下文底栏）。 */
+fun BarMode.blocksBackPress(): Boolean = this != BarMode.Normal && this != BarMode.Input
+
+/** 课表底部卡片是否展开（Detail / AddSchedule / ScheduleDetail；不含 Input 与 Contextual）。 */
+fun BarMode.isTimetableCardExpanded(): Boolean =
+    this != BarMode.Normal && this != BarMode.Input && this != BarMode.Contextual
