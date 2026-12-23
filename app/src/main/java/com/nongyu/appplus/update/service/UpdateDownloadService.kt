@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import com.nongyu.appplus.R
 import com.nongyu.appplus.update.data.ApkDownloader
 import com.nongyu.appplus.update.data.ApkInstaller
+import com.nongyu.appplus.update.logic.UpdateCacheCleanup
 import com.nongyu.appplus.update.model.UpdatePhase
 import com.nongyu.appplus.update.model.UpdateState
 import kotlinx.coroutines.CoroutineScope
@@ -122,6 +123,15 @@ class UpdateDownloadService : Service() {
         patchTargetSha256: String,
     ) {
         val dir = File(filesDir, DIR_NAME).apply { mkdirs() }
+        // 开始下载前清理非目标版本的旧 APK / 补丁 / 残片，防止私有目录持续堆积
+        val (deletedCount, freedBytes) = UpdateCacheCleanup.deleteStaleFiles(
+            dir = dir,
+            targetVersionCode = versionCode,
+            patchFromVersionCode = patchFromVc,
+        )
+        if (deletedCount > 0) {
+            Log.i(TAG, "已清理旧更新文件 ${deletedCount} 个，释放 ${mb(freedBytes)}")
+        }
         val downloader = ApkDownloader(this, dir)
 
         val baseApk = runCatching { File(applicationInfo.sourceDir) }.getOrNull()
