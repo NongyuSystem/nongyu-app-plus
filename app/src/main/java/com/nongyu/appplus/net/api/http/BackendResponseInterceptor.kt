@@ -1,5 +1,6 @@
 package com.nongyu.appplus.net.api.http
 
+import com.nongyu.appplus.net.core.ApiErrorCode
 import com.nongyu.appplus.net.core.NetworkOverlayState
 import com.nongyu.appplus.net.core.RateLimitPolicy
 import com.nongyu.appplus.net.core.RetryPolicy
@@ -75,6 +76,16 @@ class BackendResponseInterceptor : Interceptor {
                             return response
                         }
                     }
+                }
+
+                // 413 请求体过大：全局提示一次（区分 NY1 签名体超 1 MiB 与通用 payload_too_large），不重试。
+                if (response.code == 413) {
+                    val msg = when (peekErrorCode(response)) {
+                        ApiErrorCode.APP_SIGN_TOO_LARGE -> "文件过大（超过 1 MiB 限制），请压缩后重试"
+                        else -> "文件或请求体过大，请压缩后重试"
+                    }
+                    NetworkOverlayState.showRateLimitTooltip(msg)
+                    return response
                 }
 
                 // 5xx 重试（仅幂等方法，量按 RetryPolicy）；4xx 一律不重试。

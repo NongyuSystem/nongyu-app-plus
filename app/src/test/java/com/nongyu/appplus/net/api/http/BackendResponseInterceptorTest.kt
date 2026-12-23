@@ -111,4 +111,48 @@ class BackendResponseInterceptorTest {
         assertEquals(emptyList<Long>(), sleeps)
         assertNull(NetworkOverlayState.tooltipEvent.value)
     }
+
+    @Test
+    fun `POST 413 app_sign_too_large 全局提示超过 1 MiB 且不重试`() {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(413)
+                .setHeader("Content-Type", "application/json; charset=utf-8")
+                .setBody("""{"code":"${ApiErrorCode.APP_SIGN_TOO_LARGE}"}"""),
+        )
+        val client = client()
+
+        val response = client.newCall(
+            Request.Builder().url(server.url("/chat/attachments")).post(okhttp3.RequestBody.create(null, "x")).build(),
+        ).execute()
+
+        assertEquals(413, response.code)
+        assertEquals(1, server.requestCount)
+        assertEquals(emptyList<Long>(), sleeps)
+        val tip = NetworkOverlayState.tooltipEvent.value
+        assertNotNull(tip)
+        assertEquals("文件过大（超过 1 MiB 限制），请压缩后重试", tip?.message)
+    }
+
+    @Test
+    fun `POST 413 其他或无 code 全局提示文件或请求体过大且不重试`() {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(413)
+                .setHeader("Content-Type", "application/json; charset=utf-8")
+                .setBody("""{"code":"${ApiErrorCode.PAYLOAD_TOO_LARGE}"}"""),
+        )
+        val client = client()
+
+        val response = client.newCall(
+            Request.Builder().url(server.url("/school/upload")).post(okhttp3.RequestBody.create(null, "x")).build(),
+        ).execute()
+
+        assertEquals(413, response.code)
+        assertEquals(1, server.requestCount)
+        assertEquals(emptyList<Long>(), sleeps)
+        val tip = NetworkOverlayState.tooltipEvent.value
+        assertNotNull(tip)
+        assertEquals("文件或请求体过大，请压缩后重试", tip?.message)
+    }
 }

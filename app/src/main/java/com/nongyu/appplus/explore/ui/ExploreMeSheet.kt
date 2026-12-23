@@ -224,7 +224,11 @@ internal fun ExploreMeSheet(
                     }
             }
             if (resolvedCoverUrl.isNotEmpty() && coverBitmap == null) {
-                AvatarImageLoader.load(context, resolvedCoverUrl)
+                AvatarImageLoader.load(
+                    context,
+                    resolvedCoverUrl,
+                    maxPx = AvatarImageLoader.COVER_MAX_PX,
+                )
                     ?.asImageBitmap()
                     ?.let { bmp ->
                         withContext(Dispatchers.Main) { coverBitmap = bmp }

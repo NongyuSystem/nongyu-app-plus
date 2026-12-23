@@ -316,4 +316,23 @@ class ProfileLogicTest {
         assertEquals(0L, missing.totalSeconds)
         assertTrue(missing.isExpired)
     }
+
+    // ---------- 图片降采样 ----------
+
+    @Test
+    fun `computeInSampleSize：无效或小于目标尺寸时返回 1`() {
+        assertEquals(1, ProfileLogic.computeInSampleSize(0, 1000, 256))
+        assertEquals(1, ProfileLogic.computeInSampleSize(1000, -1, 256))
+        assertEquals(1, ProfileLogic.computeInSampleSize(1000, 1000, 0))
+        assertEquals(1, ProfileLogic.computeInSampleSize(300, 300, 256))
+        assertEquals(1, ProfileLogic.computeInSampleSize(511, 400, 256))
+    }
+
+    @Test
+    fun `computeInSampleSize：大图返回 2 的幂次，保证长边落在 maxPx 到 2 倍之间`() {
+        assertEquals(2, ProfileLogic.computeInSampleSize(512, 400, 256))
+        assertEquals(4, ProfileLogic.computeInSampleSize(4000, 3000, 512))
+        assertEquals(8, ProfileLogic.computeInSampleSize(4000, 3000, 256))
+        assertEquals(4, ProfileLogic.computeInSampleSize(3072, 4096, 1024))
+    }
 }

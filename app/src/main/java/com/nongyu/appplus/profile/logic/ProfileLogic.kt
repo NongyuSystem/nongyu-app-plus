@@ -168,6 +168,23 @@ object ProfileLogic {
         return if (delta <= 0L) 0L else delta
     }
 
+    /**
+     * 计算图片降采样倍数 `inSampleSize`（2 的幂次，供 `BitmapFactory.Options` 使用）。
+     *
+     * - 任一输入 <= 0 → 返回 `1`（不降采样）；
+     * - 取 `maxOf(srcWidth, srcHeight)`，每次翻倍后若仍 >= `maxPx` 则继续翻倍；
+     *   这样解码后长边落在 `[maxPx, 2 * maxPx)` 区间，既大幅降内存，又在高 DPI 屏上保持清晰。
+     */
+    fun computeInSampleSize(srcWidth: Int, srcHeight: Int, maxPx: Int): Int {
+        if (srcWidth <= 0 || srcHeight <= 0 || maxPx <= 0) return 1
+        val longest = maxOf(srcWidth, srcHeight)
+        var sample = 1
+        while (longest / (sample * 2) >= maxPx) {
+            sample *= 2
+        }
+        return sample
+    }
+
     private fun prefer(me: String?, login: String?): String? =
         if (me.isNullOrBlank()) login else me
 }

@@ -1,6 +1,6 @@
 package com.nongyu.appplus.explore.ui
 
-import android.graphics.BitmapFactory
+import com.nongyu.appplus.profile.data.AvatarImageLoader
 import android.net.Uri
 import android.text.method.LinkMovementMethod
 import android.widget.TextView
@@ -982,7 +982,10 @@ private fun loadLocalBitmap(path: String?): ImageBitmap? {
     if (path.isNullOrBlank()) return null
     val f = File(path)
     if (!f.isFile || f.length() <= 0L) return null
-    return runCatching { BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() }.getOrNull()
+    return AvatarImageLoader.decodeSampledFile(
+        f.absolutePath,
+        maxPx = AvatarImageLoader.CHAT_THUMB_MAX_PX,
+    )?.asImageBitmap()
 }
 
 private suspend fun uploadLocalFile(context: android.content.Context, path: String): String? {

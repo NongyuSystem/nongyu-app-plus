@@ -918,7 +918,11 @@ private fun PostAttachmentImage(
 
     LaunchedEffect(url) {
         bitmap = withContext(Dispatchers.IO) {
-            AvatarImageLoader.load(context, url)?.asImageBitmap()
+            AvatarImageLoader.load(
+                context,
+                url,
+                maxPx = AvatarImageLoader.POST_ATTACHMENT_MAX_PX,
+            )?.asImageBitmap()
         }
     }
 

@@ -61,6 +61,7 @@ import com.nongyu.appplus.net.model.NetJson
 import com.nongyu.appplus.net.model.OpenDirectBody
 import com.nongyu.appplus.net.model.PublicProfileDto
 import com.nongyu.appplus.net.model.SendFriendRequestBody
+import com.nongyu.appplus.profile.data.AvatarImageLoader
 import com.nongyu.appplus.shell.model.AppPageId
 import com.nongyu.appplus.shell.state.PageNavigator
 import kotlinx.coroutines.Dispatchers
@@ -121,7 +122,11 @@ fun ExploreUserDetailSheet(
             }
 
             val loadedCover = profBody?.coverUrl?.takeIf { it.isNotBlank() }?.let { url ->
-                bitmapLoader(context, url)?.asImageBitmap()
+                AvatarImageLoader.load(
+                    context,
+                    url,
+                    maxPx = AvatarImageLoader.COVER_MAX_PX,
+                )?.asImageBitmap()
             }
 
             withContext(Dispatchers.Main) {

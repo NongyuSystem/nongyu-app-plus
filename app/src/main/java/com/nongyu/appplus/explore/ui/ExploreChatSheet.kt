@@ -217,7 +217,7 @@ internal fun ExploreChatSheet(
                     if (!sent) {
                         showTextToast(context, "实时通道未连接，图片未发送", uiScale = uiScale)
                     }
-                } else {
+                } else if (resp?.code() != 413) {
                     val errMsg = NetJson.backendErrorMessage(resp).orEmpty()
                     showTextToast(context, errMsg.ifBlank { "图片上传失败" }, uiScale = uiScale)
                 }
@@ -787,7 +787,11 @@ internal fun ExploreChatSheet(
                                                 LaunchedEffect(imageUrl) {
                                                     if (imageUrl.isNotBlank()) {
                                                         withContext(Dispatchers.IO) {
-                                                            AvatarImageLoader.load(context, imageUrl)?.asImageBitmap()
+                                                            AvatarImageLoader.load(
+                                                                context,
+                                                                imageUrl,
+                                                                maxPx = AvatarImageLoader.CHAT_THUMB_MAX_PX,
+                                                            )?.asImageBitmap()
                                                         }?.let { imgBitmap = it }
                                                     }
                                                 }
@@ -1404,7 +1408,11 @@ private fun ChatImagePreviewDialog(
     var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(url) {
         bitmap = withContext(Dispatchers.IO) {
-            AvatarImageLoader.load(context, url)?.asImageBitmap()
+            AvatarImageLoader.load(
+                context,
+                url,
+                maxPx = AvatarImageLoader.FULL_PREVIEW_MAX_PX,
+            )?.asImageBitmap()
         }
     }
     Dialog(

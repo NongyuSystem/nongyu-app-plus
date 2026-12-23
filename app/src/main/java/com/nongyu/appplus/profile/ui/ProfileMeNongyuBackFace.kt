@@ -153,7 +153,13 @@ internal fun ProfileMeNongyuBackFace(
             val unread = if (unreadResp?.isSuccessful == true) unreadResp.body()?.count ?: 0 else 0
 
             val coverBmp = resolvedCoverUrl.takeIf { it.isNotEmpty() }
-                ?.let { AvatarImageLoader.load(context, it)?.asImageBitmap() }
+                ?.let {
+                    AvatarImageLoader.load(
+                        context,
+                        it,
+                        maxPx = AvatarImageLoader.COVER_MAX_PX,
+                    )?.asImageBitmap()
+                }
 
             withContext(Dispatchers.Main) {
                 campusLabel = resolvedCampus
