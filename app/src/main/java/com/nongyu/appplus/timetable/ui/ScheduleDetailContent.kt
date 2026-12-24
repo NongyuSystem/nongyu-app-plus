@@ -158,19 +158,29 @@ fun ScheduleDetailContent(
 
         val isExam = entry.id.startsWith("exam_") || entry.title.startsWith("考试 · ")
         if (isExam) {
-            Box(
+            // 与普通日程同构：外层滚动区给内层无限高度约束，内层量出自然高度。
+            // 之前内层自带 verticalScroll，首帧卡片仍是导航栏高度时会把自然高度量成被截断的值，
+            // 再回灌成卡片目标高度，导致只显示标题行。
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onSizeChanged { bodyPx = it.height; footerPx = 0 },
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
             ) {
-                ExamDetailBody(
-                    entry = entry,
-                    uiScale = uiScale,
-                    onRemove = {
-                        onDelete()
-                        onClose()
-                    },
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { bodyPx = it.height; footerPx = 0 },
+                ) {
+                    ExamDetailBody(
+                        entry = entry,
+                        uiScale = uiScale,
+                        onRemove = {
+                            onDelete()
+                            onClose()
+                        },
+                    )
+                }
             }
         } else {
             // 可编辑字段区（内部单列量出自然高度；底部操作行固定在滚动区外）
@@ -550,9 +560,7 @@ private fun ExamDetailBody(
     val slotText = "$weekText$dayText $periodText".trim()
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(s(6.dp)),
     ) {
         Row(
