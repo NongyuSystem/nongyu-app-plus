@@ -273,6 +273,16 @@ object NetHolder {
     }
 
     /**
+     * 农屿元宇宙房间 HTTP 接口（后端 `internal/metaverse/handler.go`）。需 Bearer。
+     */
+    fun metaverse(context: Context): com.nongyu.appplus.net.api.MetaverseApi {
+        val r = retrofitRef ?: synchronized(this) {
+            retrofitRef ?: buildRetrofit(context.applicationContext).also { retrofitRef = it }
+        }
+        return r.create(com.nongyu.appplus.net.api.MetaverseApi::class.java)
+    }
+
+    /**
      * 学工「回校签到」（后端 `internal/school/xsgz/signin_handler.go`）。需 Bearer。
      */
     fun signTask(context: Context): com.nongyu.appplus.net.api.SignTaskApi {

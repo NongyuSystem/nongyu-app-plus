@@ -14,8 +14,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,16 +37,35 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import com.nongyu.appplus.design.showTextToast
+import com.nongyu.appplus.island.data.MetaverseWsClient
+import com.nongyu.appplus.island.data.MetaverseWsEvent
+import com.nongyu.appplus.island.data.MetaverseWsState
+import com.nongyu.appplus.island.logic.LocalAvatarState
+import com.nongyu.appplus.island.logic.MetaverseMovement
+import com.nongyu.appplus.island.logic.MetaverseRoomReducer
+import com.nongyu.appplus.island.logic.MetaverseRoomState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import com.nongyu.appplus.net.NetHolder
+import com.nongyu.appplus.net.model.NetJson
 import com.nongyu.appplus.shell.state.ProvideCustomBottomBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -55,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -105,9 +128,150 @@ fun IslandScreen(
     if (!visible && !isTabRoot) return
 
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var cameraMode by remember { mutableStateOf(IslandCameraMode.GOD_VIEW) }
     var godYaw by remember { mutableFloatStateOf(0.42f) }
     val fixedPitch = 0.24f
+
+    val wsClient = remember(context) { MetaverseWsClient(context) }
+    val wsState by wsClient.state.collectAsState()
+    var joiningRoom by remember { mutableStateOf(false) }
+    var roomState by remember { mutableStateOf(MetaverseRoomState()) }
+    var activeRoomKey by remember { mutableStateOf("") }
+    var showRoomMenu by remember { mutableStateOf(false) }
+    var lastChatSendMillis by remember { mutableLongStateOf(0L) }
+    var localAvatar by remember { mutableStateOf(LocalAvatarState()) }
+    var joyVec by remember { mutableStateOf(Offset.Zero) }
+    var isJoystickDragging by remember { mutableStateOf(false) }
+    var hudRetracted by remember { mutableStateOf(false) }
+    var remotePositions by remember { mutableStateOf<Map<Long, Pair<Double, Double>>>(emptyMap()) }
+
+    LaunchedEffect(isJoystickDragging, cameraMode) {
+        if (cameraMode != IslandCameraMode.THIRD_PERSON) {
+            hudRetracted = false
+        } else if (isJoystickDragging) {
+            hudRetracted = true
+        } else {
+            // 松手后短暂停留 450ms 再丝滑恢复四周组件，避免微调摇杆时闪烁
+            kotlinx.coroutines.delay(450L)
+            hudRetracted = false
+        }
+    }
+
+    val retractT by animateFloatAsState(
+        targetValue = if (hudRetracted) 1f else 0f,
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "islandHudRetract",
+    )
+
+    val exitIsland: () -> Unit = {
+        wsClient.leaveAndDisconnect()
+        roomState = MetaverseRoomState()
+        activeRoomKey = ""
+        showRoomMenu = false
+        localAvatar = LocalAvatarState()
+        joyVec = Offset.Zero
+        isJoystickDragging = false
+        hudRetracted = false
+        remotePositions = emptyMap()
+        cameraMode = IslandCameraMode.GOD_VIEW
+    }
+
+    // 岛内 60fps 本地移动推进、远端实体平滑插值与 10Hz 位置上报
+    LaunchedEffect(visible, cameraMode) {
+        if (!visible || cameraMode != IslandCameraMode.THIRD_PERSON) return@LaunchedEffect
+        var lastNanos = 0L
+        var lastSendMs = 0L
+        var lastSentMoving = false
+        while (true) {
+            withFrameNanos { now ->
+                val dtSec = if (lastNanos == 0L) 0f else ((now - lastNanos) * 1e-9f).coerceIn(0f, 0.05f)
+                lastNanos = now
+
+                val nextLocal = MetaverseMovement.step(localAvatar, joyVec.x, joyVec.y, dtSec)
+                if (nextLocal != localAvatar) {
+                    localAvatar = nextLocal
+                }
+
+                // 远端实体平滑插值
+                val targetRemote = roomState.entities.filterKeys { it != roomState.selfUserId }
+                if (targetRemote.isNotEmpty() || remotePositions.isNotEmpty()) {
+                    val alpha = (dtSec * 10.0).coerceIn(0.0, 1.0)
+                    val smoothed = LinkedHashMap<Long, Pair<Double, Double>>(targetRemote.size)
+                    targetRemote.forEach { (uid, ent) ->
+                        val tx = ent.pos.getOrElse(0) { 0.0 }
+                        val tz = ent.pos.getOrElse(2) { 0.0 }
+                        val prev = remotePositions[uid]
+                        smoothed[uid] = if (prev == null) {
+                            tx to tz
+                        } else {
+                            MetaverseMovement.lerp(prev.first, tx, alpha) to
+                                MetaverseMovement.lerp(prev.second, tz, alpha)
+                        }
+                    }
+                    remotePositions = smoothed
+                }
+
+                // 按 10Hz 上报移动帧；停止时补发一帧 idle
+                val nowMs = System.currentTimeMillis()
+                val shouldSend = wsState == MetaverseWsState.CONNECTED && (
+                    (localAvatar.moving && nowMs - lastSendMs >= MetaverseMovement.MOVE_SEND_INTERVAL_MS) ||
+                        (!localAvatar.moving && lastSentMoving)
+                    )
+                if (shouldSend) {
+                    val nextSeq = localAvatar.seq + 1L
+                    localAvatar = localAvatar.copy(seq = nextSeq)
+                    wsClient.sendMove(
+                        seq = nextSeq,
+                        state = localAvatar.stateName,
+                        x = localAvatar.x,
+                        y = 0.0,
+                        z = localAvatar.z,
+                        rotY = localAvatar.rotY,
+                    )
+                    lastSendMs = nowMs
+                    lastSentMoving = localAvatar.moving
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(wsClient) {
+        wsClient.events.collect { ev ->
+            when (ev) {
+                is MetaverseWsEvent.RoomSnapshot -> {
+                    roomState = MetaverseRoomReducer.applySnapshot(
+                        roomKey = ev.roomKey,
+                        mapKey = ev.mapKey,
+                        mapVersion = ev.mapVersion,
+                        selfUserId = ev.selfUserId,
+                        entities = ev.entities,
+                        recentChats = ev.recentChats,
+                    )
+                }
+                is MetaverseWsEvent.UserJoined -> {
+                    roomState = MetaverseRoomReducer.applyUserJoined(roomState, ev.entity)
+                }
+                is MetaverseWsEvent.UserLeft -> {
+                    roomState = MetaverseRoomReducer.applyUserLeft(roomState, ev.userId)
+                }
+                is MetaverseWsEvent.StateBatch -> {
+                    roomState = MetaverseRoomReducer.applyStateBatch(roomState, ev.entities)
+                }
+                is MetaverseWsEvent.AvatarChanged -> {
+                    roomState = MetaverseRoomReducer.applyAvatarChanged(roomState, ev.userId, ev.avatarHash)
+                }
+                is MetaverseWsEvent.Chat -> {
+                    roomState = MetaverseRoomReducer.applyChat(roomState, ev.bubble)
+                }
+                is MetaverseWsEvent.Error -> {
+                    showTextToast(context, ev.message.ifBlank { "房间操作失败" }, uiScale = uiScale)
+                }
+                is MetaverseWsEvent.MapUpdate -> Unit
+            }
+        }
+    }
+
     val enterProgress by animateFloatAsState(
         targetValue = if (cameraMode == IslandCameraMode.THIRD_PERSON) 1f else 0f,
         animationSpec = tween(durationMillis = 1550, easing = FastOutSlowInEasing),
@@ -120,8 +284,9 @@ fun IslandScreen(
     val groundAlpha = IslandSceneMath.smoothStep(((enterProgress - 0.52f) / 0.34f).coerceIn(0f, 1f))
     val mascotScale = 0.65f + 0.35f * IslandSceneMath.smoothStep(((enterProgress - 0.56f) / 0.34f).coerceIn(0f, 1f))
     val mistAlpha = (kotlin.math.sin(((enterProgress - 0.25f) / 0.55f).coerceIn(0f, 1f) * Math.PI).toFloat().coerceIn(0f, 1f)) * 0.58f
-    // 第 4 段（0.76~1.00）：四周按键（左上返回 / 右上更多 / 底部聊天框）显现
+    // 第 4 段（0.76~1.00）：四周按键（左上返回 / 右上更多 / 底部聊天框）显现；滑动摇杆时丝滑收回
     val hudAlpha = IslandSceneMath.smoothStep(((enterProgress - 0.76f) / 0.24f).coerceIn(0f, 1f))
+    val chromeAlpha = hudAlpha * (1f - retractT)
 
     var islandChatText by remember { mutableStateOf("") }
     if (visible && cameraMode == IslandCameraMode.THIRD_PERSON) {
@@ -130,6 +295,7 @@ fun IslandScreen(
             imeAware = true,
             showOrb = false,
             heightDp = 50f,
+            barAlpha = (1f - retractT).coerceIn(0f, 1f),
         ) {
             IslandChatBottomBar(
                 text = islandChatText,
@@ -137,9 +303,21 @@ fun IslandScreen(
                 onTextChange = { islandChatText = it },
                 onSend = {
                     val msg = islandChatText.trim()
-                    if (msg.isNotEmpty()) {
-                        showTextToast(context, "已发送：$msg", uiScale = uiScale)
-                        islandChatText = ""
+                    val now = System.currentTimeMillis()
+                    when {
+                        msg.isEmpty() -> Unit
+                        msg.length > 200 -> showTextToast(context, "消息最多 200 字", uiScale = uiScale)
+                        wsState != MetaverseWsState.CONNECTED -> showTextToast(context, "正在连接房间，请稍后重试", uiScale = uiScale)
+                        now - lastChatSendMillis < 1000L -> showTextToast(context, "发言过快，请稍后再试", uiScale = uiScale)
+                        else -> {
+                            val clientId = UUID.randomUUID().toString()
+                            if (wsClient.sendChat(msg, clientId)) {
+                                lastChatSendMillis = now
+                                islandChatText = ""
+                            } else {
+                                showTextToast(context, "发送失败，请检查网络", uiScale = uiScale)
+                            }
+                        }
                     }
                 },
             )
@@ -147,7 +325,7 @@ fun IslandScreen(
     }
 
     BackHandler(enabled = visible && cameraMode == IslandCameraMode.THIRD_PERSON) {
-        cameraMode = IslandCameraMode.GOD_VIEW
+        exitIsland()
     }
     BackHandler(enabled = visible && !isTabRoot && cameraMode == IslandCameraMode.GOD_VIEW, onBack = onDismiss)
 
@@ -190,6 +368,7 @@ fun IslandScreen(
             host.start()
         }
         onDispose {
+            wsClient.leaveAndDisconnect()
             host.destroy()
         }
     }
@@ -212,13 +391,37 @@ fun IslandScreen(
         enterProgress = enterProgress,
     )
 
-    // 统一进入岛屿入口：进入前检查网络，断网则弹窗提示且不播放进场动画
+    // 统一进入岛屿入口：先检查网络，再拉取公共房间列表并建立 WS 连接进房
     val tryEnterIsland: () -> Unit = {
-        if (cameraMode == IslandCameraMode.GOD_VIEW) {
-            if (isNetworkConnected(context)) {
-                cameraMode = IslandCameraMode.THIRD_PERSON
-            } else {
+        if (cameraMode == IslandCameraMode.GOD_VIEW && !joiningRoom) {
+            if (!isNetworkConnected(context)) {
                 showTextToast(context, "网络不可用请稍后重试", uiScale = uiScale)
+            } else {
+                joiningRoom = true
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) {
+                        runCatching { NetHolder.metaverse(context).listRooms(type = "public") }.getOrNull()
+                    }
+                    joiningRoom = false
+                    when {
+                        res == null -> showTextToast(context, "网络不可用请稍后重试", uiScale = uiScale)
+                        res.isSuccessful -> {
+                            val roomKey = res.body()?.items?.firstOrNull()?.roomKey
+                                ?.takeIf { it.isNotBlank() } ?: "plaza-1"
+                            activeRoomKey = roomKey
+                            wsClient.connectAndJoin(roomKey)
+                            cameraMode = IslandCameraMode.THIRD_PERSON
+                        }
+                        else -> {
+                            val err = NetJson.parseErrorEnvelope(res.errorBody())
+                            showTextToast(
+                                context,
+                                err?.message?.takeIf { it.isNotBlank() } ?: "进入岛屿失败（${res.code()}）",
+                                uiScale = uiScale,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -458,11 +661,13 @@ fun IslandScreen(
                 )
             }
 
-            // 进入岛屿后的简单地面场景 + 中央白膜小人
+            // 进入岛屿后的简单地面场景 + 多人同屏白膜小人
             if (groundAlpha > 0.01f) {
                 SimpleIslandGroundLayer(
                     alpha = groundAlpha,
                     yaw = godYaw,
+                    localAvatar = localAvatar,
+                    remotePositions = remotePositions,
                     mascotScale = mascotScale,
                     breathTimeSec = cloud2dTimeSec,
                     uiScale = uiScale,
@@ -481,59 +686,128 @@ fun IslandScreen(
         }
 
         if (visible && hudAlpha > 0.01f) {
-            // 左上角：返回浮岛
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .statusBarsPadding()
-                    .padding(start = 16.dp, top = 12.dp)
-                    .alpha(hudAlpha)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xE8FFFDF7))
-                    .border(1.dp, Color(0x281E6B4B), RoundedCornerShape(999.dp))
-                    .clickable { cameraMode = IslandCameraMode.GOD_VIEW }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
+            // 左上角：返回浮岛（滑动摇杆时丝滑上收）
+            if (chromeAlpha > 0.01f) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, top = 12.dp)
+                        .offset { IntOffset(0, (-18f * retractT * uiScale).roundToInt()) }
+                        .alpha(chromeAlpha)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xE8FFFDF7))
+                        .border(1.dp, Color(0x281E6B4B), RoundedCornerShape(999.dp))
+                        .clickable(enabled = !hudRetracted, onClick = exitIsland)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Text(
+                        text = "‹",
+                        color = Color(0xFF1E6B4B),
+                        fontSize = (16f * uiScale).sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "返回",
+                        color = Color(0xFF1C3126),
+                        fontSize = (13f * uiScale).sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+
+                // 顶部居中：当前房间标识与实时在线人数
+                val roomLabel = roomState.roomKey.ifBlank { activeRoomKey }.ifBlank { "plaza-1" }
+                val onlineLabel = when (wsState) {
+                    MetaverseWsState.CONNECTED -> "${roomState.entities.size.coerceAtLeast(1)} 人在线"
+                    MetaverseWsState.CONNECTING -> "连接中…"
+                    MetaverseWsState.DISCONNECTED -> "已断开"
+                }
                 Text(
-                    text = "‹",
-                    color = Color(0xFF1E6B4B),
-                    fontSize = (16f * uiScale).sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "返回",
+                    text = "$roomLabel · $onlineLabel",
                     color = Color(0xFF1C3126),
-                    fontSize = (13f * uiScale).sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = (12f * uiScale).sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 15.dp)
+                        .offset { IntOffset(0, (-18f * retractT * uiScale).roundToInt()) }
+                        .alpha(chromeAlpha)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xD8FFFDF7))
+                        .border(1.dp, Color(0x221E6B4B), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
                 )
             }
 
-            // 右上角：更多（•••）按钮
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(end = 16.dp, top = 12.dp)
-                    .alpha(hudAlpha)
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xE8FFFDF7))
-                    .border(1.dp, Color(0x281E6B4B), CircleShape)
-                    .clickable {
-                        showTextToast(context, "岛屿更多功能开发中", uiScale = uiScale)
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    repeat(3) {
-                        Box(
+            // 底部聊天对话列表：滑动摇杆时保留显示，平滑下沉贴近底部
+            if (roomState.chats.isNotEmpty()) {
+                val listBottomDp = ((90f - 62f * retractT) * uiScale).dp
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 124.dp, bottom = listBottomDp)
+                        .alpha(hudAlpha),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    roomState.chats.takeLast(5).forEach { bubble ->
+                        val isSelf = roomState.selfUserId > 0L && bubble.userId == roomState.selfUserId
+                        Text(
+                            text = "${if (isSelf) "我" else "用户 ${bubble.userId}"}: ${bubble.body}",
+                            color = Color(0xFF1C3126),
+                            fontSize = (12f * uiScale).sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .size(3.5.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF1C3126)),
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isSelf) Color(0xE8DDF4E7) else Color(0xD8FFFDF7))
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
                         )
+                    }
+                }
+            }
+
+            // 动态隐藏式虚拟摇杆：默认完全隐藏，触碰地面区域那一刻在指尖位置激活
+            IslandVirtualJoystick(
+                uiScale = uiScale,
+                onDragActiveChange = { isJoystickDragging = it },
+                onVectorChange = { joyVec = it },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .padding(bottom = ((76f * (1f - retractT)) * uiScale).dp),
+            )
+
+            // 右上角：更多（•••）按钮（滑动摇杆时丝滑上收）
+            if (chromeAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(end = 16.dp, top = 12.dp)
+                        .offset { IntOffset(0, (-18f * retractT * uiScale).roundToInt()) }
+                        .alpha(chromeAlpha)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xE8FFFDF7))
+                        .border(1.dp, Color(0x281E6B4B), CircleShape)
+                        .clickable(enabled = !hudRetracted) {
+                            showRoomMenu = true
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        repeat(3) {
+                            Box(
+                                modifier = Modifier
+                                    .size(3.5.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF1C3126)),
+                            )
+                        }
                     }
                 }
             }
@@ -569,6 +843,21 @@ fun IslandScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+
+        if (showRoomMenu && visible && cameraMode == IslandCameraMode.THIRD_PERSON) {
+            IslandRoomMenuDialog(
+                currentRoomKey = roomState.roomKey.ifBlank { activeRoomKey },
+                selfUserId = roomState.selfUserId,
+                uiScale = uiScale,
+                onSwitchRoom = { roomKey, password ->
+                    activeRoomKey = roomKey
+                    localAvatar = LocalAvatarState()
+                    remotePositions = emptyMap()
+                    wsClient.connectAndJoin(roomKey, password)
+                },
+                onDismiss = { showRoomMenu = false },
+            )
         }
 
         if (!isTabRoot) {
@@ -1173,17 +1462,23 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawScallopedGrayWh
 }
 
 /**
- * 进入岛屿后的简单地面层 + 中央白膜小人。
+ * 进入岛屿后的简单地面层 + 多人同屏白膜小人。
  */
 @Composable
 private fun SimpleIslandGroundLayer(
     alpha: Float,
     yaw: Float,
+    localAvatar: LocalAvatarState,
+    remotePositions: Map<Long, Pair<Double, Double>>,
     mascotScale: Float,
     breathTimeSec: Float,
     uiScale: Float,
 ) {
-    val bobDp = (kotlin.math.sin(breathTimeSec * 2.8f) * 2.5f).dp
+    val walkBob = if (localAvatar.moving) {
+        kotlin.math.abs(kotlin.math.sin(breathTimeSec * 12f)) * 7f
+    } else {
+        kotlin.math.sin(breathTimeSec * 2.8f) * 2.5f
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1192,179 +1487,368 @@ private fun SimpleIslandGroundLayer(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val horizonY = h * 0.36f
 
-            // 天空渐变
+            // 参照 messenger.abeto.co 的微型球面星球渲染：
+            // 1. 柔和暖调晴空背景 + 地平线光晕
             drawRect(
                 brush = Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0.0f to Color(0xFFA7D4F0),
-                        0.70f to Color(0xFFD9EFF8),
-                        1.0f to Color(0xFFEFF7F1),
+                        0.0f to Color(0xFF9ACCE8),
+                        0.45f to Color(0xFFCDE8F5),
+                        0.72f to Color(0xFFF3F0E1),
+                        1.0f to Color(0xFFE7EFE8),
                     ),
-                    startY = 0f,
-                    endY = horizonY,
                 ),
-                size = androidx.compose.ui.geometry.Size(w, horizonY + 4f),
             )
 
-            // 远方柔和山丘轮廓（随水平拖动轻微视差移动）
-            val hillShift = ((yaw * 120f) % w + w) % w - w * 0.5f
-            val hillPath = Path().apply {
-                moveTo(0f, horizonY)
-                quadraticTo(w * 0.22f + hillShift * 0.12f, horizonY - h * 0.048f, w * 0.48f, horizonY - h * 0.012f)
-                quadraticTo(w * 0.78f + hillShift * 0.10f, horizonY - h * 0.062f, w, horizonY - h * 0.01f)
-                lineTo(w, horizonY + 6f)
-                lineTo(0f, horizonY + 6f)
-                close()
-            }
-            drawPath(path = hillPath, color = Color(0xFFB5DBC5))
+            // 微型星球几何参数（圆心落在屏幕下方，顶弧优雅横跨画面中部）
+            val planetRadius = w * 1.18f
+            val planetCx = w * 0.5f
+            val horizonPeakY = h * 0.44f
+            val planetCy = horizonPeakY + planetRadius
+            val planetCenter = Offset(planetCx, planetCy)
 
-            // 俯视感简单草地地面
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color(0xFFA9DAA9),
-                        0.32f to Color(0xFF8CC991),
-                        1.0f to Color(0xFF62A870),
-                    ),
-                    startY = horizonY,
-                    endY = h,
-                ),
-                topLeft = Offset(0f, horizonY),
-                size = androidx.compose.ui.geometry.Size(w, h - horizonY),
-            )
-
-            // 极淡透视辅助网格
-            val lineColor = Color(0x28FFFFFF)
-            val groundH = h - horizonY
-            for (i in 1..7) {
-                val t = i / 7f
-                val y = horizonY + groundH * (t * t)
-                drawLine(
-                    color = lineColor,
-                    start = Offset(0f, y),
-                    end = Offset(w, y),
-                    strokeWidth = 1.2f * uiScale.coerceAtLeast(1f),
-                )
-            }
-            val vanishX = w * 0.5f
-            val rayShift = (yaw * 0.35f) % 1f
-            for (i in -5..5) {
-                val bottomX = w * (0.5f + (i + rayShift) * 0.24f)
-                drawLine(
-                    color = lineColor,
-                    start = Offset(vanishX, horizonY),
-                    end = Offset(bottomX, h),
-                    strokeWidth = 1.2f * uiScale.coerceAtLeast(1f),
-                )
-            }
-
-            // 地平线柔和雾带
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color(0x00EFF7F1),
-                        0.5f to Color(0x88EFF7F1),
-                        1.0f to Color(0x00EFF7F1),
-                    ),
-                    startY = horizonY - h * 0.03f,
-                    endY = horizonY + h * 0.035f,
-                ),
-                topLeft = Offset(0f, horizonY - h * 0.03f),
-                size = androidx.compose.ui.geometry.Size(w, h * 0.065f),
-            )
-
-            // 中央白膜小人（简洁黏土白膜风格：地面阴影 + 双腿 + 圆润躯干 + 双臂 + 头部）
-            val cx = w * 0.5f
-            val footY = h * 0.60f
-            val s = uiScale.coerceAtLeast(0.85f) * mascotScale
-            val bobPx = bobDp.toPx()
-
-            // 地面接触阴影
-            drawOval(
-                color = Color(0x381B442D),
-                topLeft = Offset(cx - 34f * s, footY - 9f * s),
-                size = androidx.compose.ui.geometry.Size(68f * s, 18f * s),
-            )
-
-            val clayMain = Brush.radialGradient(
-                colorStops = arrayOf(
-                    0.0f to Color(0xFFFFFFFF),
-                    0.65f to Color(0xFFECEFF2),
-                    1.0f to Color(0xFFD2D8DF),
-                ),
-                center = Offset(cx - 10f * s, footY - 68f * s + bobPx),
-                radius = 52f * s,
-            )
-            val clayLimb = Color(0xFFE3E7EC)
-            val clayStroke = Color(0x408F9BA8)
-            val sw = 1.6f * s
-
-            // 双腿
-            drawRoundRect(
-                color = clayLimb,
-                topLeft = Offset(cx - 17f * s, footY - 30f * s),
-                size = androidx.compose.ui.geometry.Size(12f * s, 28f * s),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f * s, 6f * s),
-            )
-            drawRoundRect(
-                color = clayLimb,
-                topLeft = Offset(cx + 5f * s, footY - 30f * s),
-                size = androidx.compose.ui.geometry.Size(12f * s, 28f * s),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f * s, 6f * s),
-            )
-
-            // 双臂
-            drawRoundRect(
-                color = clayLimb,
-                topLeft = Offset(cx - 31f * s, footY - 66f * s + bobPx),
-                size = androidx.compose.ui.geometry.Size(11f * s, 28f * s),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.5f * s, 5.5f * s),
-            )
-            drawRoundRect(
-                color = clayLimb,
-                topLeft = Offset(cx + 20f * s, footY - 66f * s + bobPx),
-                size = androidx.compose.ui.geometry.Size(11f * s, 28f * s),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.5f * s, 5.5f * s),
-            )
-
-            // 圆润躯干
-            drawRoundRect(
-                brush = clayMain,
-                topLeft = Offset(cx - 21f * s, footY - 72f * s + bobPx),
-                size = androidx.compose.ui.geometry.Size(42f * s, 46f * s),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(16f * s, 16f * s),
-            )
-            drawRoundRect(
-                color = clayStroke,
-                topLeft = Offset(cx - 21f * s, footY - 72f * s + bobPx),
-                size = androidx.compose.ui.geometry.Size(42f * s, 46f * s),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(16f * s, 16f * s),
-                style = Stroke(width = sw),
-            )
-
-            // 圆润白膜头部
-            val headCenter = Offset(cx, footY - 96f * s + bobPx)
-            val headRadius = 24f * s
+            // 2. 大气光晕（星球边缘一圈柔亮微光）
             drawCircle(
                 brush = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0.0f to Color(0xFFFFFFFF),
-                        0.68f to Color(0xFFEDF0F3),
-                        1.0f to Color(0xFFD0D7DE),
+                        0.82f to Color(0x4DFFFDF5),
+                        0.93f to Color(0x26DFF4FF),
+                        1.0f to Color(0x00DFF4FF),
                     ),
-                    center = Offset(headCenter.x - 7f * s, headCenter.y - 8f * s),
-                    radius = headRadius * 1.45f,
+                    center = planetCenter,
+                    radius = planetRadius * 1.16f,
                 ),
-                radius = headRadius,
-                center = headCenter,
+                radius = planetRadius * 1.16f,
+                center = planetCenter,
             )
+
+            // 3. 球面主体（暖阳受光左上 → 清新草绿 → 底部微深青绿）
+            val planetPath = Path().apply {
+                addOval(
+                    androidx.compose.ui.geometry.Rect(
+                        left = planetCx - planetRadius,
+                        top = planetCy - planetRadius,
+                        right = planetCx + planetRadius,
+                        bottom = planetCy + planetRadius,
+                    ),
+                )
+            }
             drawCircle(
-                color = clayStroke,
-                radius = headRadius,
-                center = headCenter,
-                style = Stroke(width = sw),
+                brush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color(0xFFBDE39E),
+                        0.42f to Color(0xFF8ECA88),
+                        0.78f to Color(0xFF66AC74),
+                        1.0f to Color(0xFF4F8E63),
+                    ),
+                    center = Offset(planetCx - planetRadius * 0.24f, horizonPeakY + planetRadius * 0.14f),
+                    radius = planetRadius * 1.18f,
+                ),
+                radius = planetRadius,
+                center = planetCenter,
+            )
+
+            // 4. 在球面内部裁剪绘制手绘感草地色块与弯曲经纬线（随移动坐标滚动球面）
+            val rollX = ((localAvatar.x.toFloat() * 0.12f - yaw * 0.20f) % 1f + 1f) % 1f
+            val rollZ = ((localAvatar.z.toFloat() * 0.16f) % 1f + 1f) % 1f
+            clipPath(planetPath) {
+                // 柔和色块草坡（模仿 Abeto 微缩星球的层次色斑）
+                val patches = listOf(
+                    Triple(0.18f, 0.20f, 0.24f),
+                    Triple(0.62f, 0.34f, 0.28f),
+                    Triple(0.84f, 0.16f, 0.18f),
+                    Triple(0.36f, 0.56f, 0.22f),
+                    Triple(0.08f, 0.48f, 0.20f),
+                )
+                patches.forEachIndexed { idx, (px, pz, pr) ->
+                    val ax = ((px - rollX + 1.5f) % 1.0f) - 0.5f
+                    val az = ((pz - rollZ + 1.5f) % 1.0f)
+                    val screenX = planetCx + ax * w * 1.45f
+                    val screenY = horizonPeakY + az * (h - horizonPeakY) * 1.08f
+                    val rx = w * pr * (0.75f + az * 0.4f)
+                    val ry = rx * 0.36f
+                    drawOval(
+                        color = if (idx % 2 == 0) Color(0x30D8F0AE) else Color(0x2244865B),
+                        topLeft = Offset(screenX - rx, screenY - ry),
+                        size = androidx.compose.ui.geometry.Size(rx * 2f, ry * 2f),
+                    )
+                }
+
+                // 弯曲纬线（沿球面弧度向下弯折）
+                val lineColor = Color(0x26FFFFFF)
+                val sw = 1.25f * uiScale.coerceAtLeast(1f)
+                for (i in 0..5) {
+                    val t = ((i + rollZ) / 6f).coerceIn(0.04f, 1f)
+                    val arcY = horizonPeakY + (h - horizonPeakY) * (t * t)
+                    val bend = (1f - t) * h * 0.06f + h * 0.025f
+                    val latPath = Path().apply {
+                        moveTo(-w * 0.1f, arcY + bend)
+                        quadraticTo(planetCx, arcY - bend * 0.45f, w * 1.1f, arcY + bend)
+                    }
+                    drawPath(latPath, color = lineColor, style = Stroke(width = sw))
+                }
+
+                // 弯曲经线（随 rollX 左右滚过球顶）
+                for (i in -5..5) {
+                    val offsetFrac = (i + rollX - 0.5f) * 0.22f
+                    val topX = planetCx + offsetFrac * w * 0.72f
+                    val botX = planetCx + offsetFrac * w * 1.85f
+                    val ctrlX = planetCx + offsetFrac * w * 1.18f
+                    val lonPath = Path().apply {
+                        moveTo(topX, horizonPeakY - 10f)
+                        quadraticTo(ctrlX, (horizonPeakY + h) * 0.5f, botX, h + 12f)
+                    }
+                    drawPath(lonPath, color = lineColor, style = Stroke(width = sw))
+                }
+            }
+
+            // 5. 球面顶部柔亮轮廓线
+            drawArc(
+                color = Color(0x66FFFFFF),
+                startAngle = 222f,
+                sweepAngle = 96f,
+                useCenter = false,
+                topLeft = Offset(planetCx - planetRadius, planetCy - planetRadius),
+                size = androidx.compose.ui.geometry.Size(planetRadius * 2f, planetRadius * 2f),
+                style = Stroke(width = 2.2f * uiScale.coerceAtLeast(1f)),
+            )
+
+            // 6. 按深度（screenY）从远到近绘制本人与同房其他白膜小人（贴合球面弧度）
+            val baseCx = w * 0.5f
+            val baseFootY = horizonPeakY + h * 0.145f
+            val baseScale = uiScale.coerceAtLeast(0.85f) * mascotScale
+            val bobPx = walkBob.dp.toPx()
+
+            data class DrawItem(val userId: Long, val cx: Float, val footY: Float, val scale: Float, val isSelf: Boolean, val bob: Float)
+            val drawList = buildList {
+                add(DrawItem(0L, baseCx, baseFootY, baseScale, true, bobPx))
+                remotePositions.forEach { (uid, pos) ->
+                    val dx = (pos.first - localAvatar.x).toFloat()
+                    val dz = (pos.second - localAvatar.z).toFloat()
+                    val depthScale = (1f + dz * 0.045f).coerceIn(0.45f, 1.45f)
+                    val sx = baseCx + dx * 62f * uiScale * depthScale
+                    // 随横向距离沿球面顶弧自然下沉
+                    val curveDrop = ((sx - planetCx) / planetRadius).let { u -> u * u * planetRadius * 0.42f }
+                    val sy = (baseFootY + dz * 34f * uiScale + curveDrop).coerceIn(horizonPeakY + 22f, h - 18f)
+                    val remoteBob = kotlin.math.sin(breathTimeSec * 2.8f + uid * 1.1f) * 2.2f * depthScale
+                    add(DrawItem(uid, sx, sy, baseScale * depthScale, false, remoteBob))
+                }
+            }.sortedBy { it.footY }
+
+            drawList.forEach { item ->
+                drawWhiteClayAvatar(
+                    cx = item.cx,
+                    footY = item.footY,
+                    s = item.scale,
+                    bobPx = item.bob,
+                    tint = if (item.isSelf) Color(0xFFFFFFFF) else Color(0xFFE6F4EE),
+                    accentColor = if (item.isSelf) Color(0xFF1E6B4B) else Color(0xFF4A90E2),
+                )
+            }
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWhiteClayAvatar(
+    cx: Float,
+    footY: Float,
+    s: Float,
+    bobPx: Float,
+    tint: Color,
+    accentColor: Color,
+) {
+    // 地面接触阴影
+    drawOval(
+        color = Color(0x381B442D),
+        topLeft = Offset(cx - 34f * s, footY - 9f * s),
+        size = androidx.compose.ui.geometry.Size(68f * s, 18f * s),
+    )
+
+    val clayMain = Brush.radialGradient(
+        colorStops = arrayOf(
+            0.0f to tint,
+            0.65f to Color(0xFFECEFF2),
+            1.0f to Color(0xFFD2D8DF),
+        ),
+        center = Offset(cx - 10f * s, footY - 68f * s + bobPx),
+        radius = 52f * s,
+    )
+    val clayLimb = Color(0xFFE3E7EC)
+    val clayStroke = Color(0x408F9BA8)
+    val sw = 1.6f * s
+
+    // 双腿
+    drawRoundRect(
+        color = clayLimb,
+        topLeft = Offset(cx - 17f * s, footY - 30f * s),
+        size = androidx.compose.ui.geometry.Size(12f * s, 28f * s),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f * s, 6f * s),
+    )
+    drawRoundRect(
+        color = clayLimb,
+        topLeft = Offset(cx + 5f * s, footY - 30f * s),
+        size = androidx.compose.ui.geometry.Size(12f * s, 28f * s),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f * s, 6f * s),
+    )
+
+    // 双臂
+    drawRoundRect(
+        color = clayLimb,
+        topLeft = Offset(cx - 31f * s, footY - 66f * s + bobPx),
+        size = androidx.compose.ui.geometry.Size(11f * s, 28f * s),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.5f * s, 5.5f * s),
+    )
+    drawRoundRect(
+        color = clayLimb,
+        topLeft = Offset(cx + 20f * s, footY - 66f * s + bobPx),
+        size = androidx.compose.ui.geometry.Size(11f * s, 28f * s),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.5f * s, 5.5f * s),
+    )
+
+    // 圆润躯干
+    drawRoundRect(
+        brush = clayMain,
+        topLeft = Offset(cx - 21f * s, footY - 72f * s + bobPx),
+        size = androidx.compose.ui.geometry.Size(42f * s, 46f * s),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(16f * s, 16f * s),
+    )
+    drawRoundRect(
+        color = clayStroke,
+        topLeft = Offset(cx - 21f * s, footY - 72f * s + bobPx),
+        size = androidx.compose.ui.geometry.Size(42f * s, 46f * s),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(16f * s, 16f * s),
+        style = Stroke(width = sw),
+    )
+
+    // 区分本人/他人的极简颈圈点缀
+    drawRoundRect(
+        color = accentColor.copy(alpha = 0.72f),
+        topLeft = Offset(cx - 12f * s, footY - 71f * s + bobPx),
+        size = androidx.compose.ui.geometry.Size(24f * s, 5f * s),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.5f * s, 2.5f * s),
+    )
+
+    // 圆润白膜头部
+    val headCenter = Offset(cx, footY - 96f * s + bobPx)
+    val headRadius = 24f * s
+    drawCircle(
+        brush = Brush.radialGradient(
+            colorStops = arrayOf(
+                0.0f to tint,
+                0.68f to Color(0xFFEDF0F3),
+                1.0f to Color(0xFFD0D7DE),
+            ),
+            center = Offset(headCenter.x - 7f * s, headCenter.y - 8f * s),
+            radius = headRadius * 1.45f,
+        ),
+        radius = headRadius,
+        center = headCenter,
+    )
+    drawCircle(
+        color = clayStroke,
+        radius = headRadius,
+        center = headCenter,
+        style = Stroke(width = sw),
+    )
+}
+
+/**
+ * 岛屿内动态隐藏式虚拟摇杆：
+ * - 默认完全隐藏，保持微缩星球画面干净；
+ * - 触碰地面区域（下半屏）那一刻在指尖位置激活并通知 HUD 进入收回态；
+ * - 松手或取消后自动隐藏并复位。
+ */
+@Composable
+private fun IslandVirtualJoystick(
+    uiScale: Float,
+    onDragActiveChange: (Boolean) -> Unit,
+    onVectorChange: (Offset) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val outerSize = (96f * uiScale).dp
+    val knobSize = (40f * uiScale).dp
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val outerRadiusPx = with(density) { (outerSize / 2f).toPx() }
+    val knobRadiusPx = with(density) { (knobSize / 2f).toPx() }
+    val maxRadiusPx = with(density) { ((outerSize - knobSize) / 2f).toPx() }
+
+    var active by remember { mutableStateOf(false) }
+    var originPx by remember { mutableStateOf(Offset.Zero) }
+    var knobOffset by remember { mutableStateOf(Offset.Zero) }
+    val joyAlpha by animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = tween(durationMillis = if (active) 120 else 200, easing = FastOutSlowInEasing),
+        label = "floatingJoystickAlpha",
+    )
+
+    Box(
+        modifier = modifier.pointerInput(maxRadiusPx) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                // 仅在地面触控区激活（避开顶部按钮区）
+                if (down.position.y < size.height * 0.30f) {
+                    return@awaitEachGesture
+                }
+                originPx = down.position
+                knobOffset = Offset.Zero
+                active = true
+                onDragActiveChange(true)
+                try {
+                    drag(down.id) { change ->
+                        change.consume()
+                        val raw = change.position - originPx
+                        val dist = kotlin.math.hypot(raw.x, raw.y)
+                        val clamped = if (dist > maxRadiusPx && dist > 0f) {
+                            raw * (maxRadiusPx / dist)
+                        } else {
+                            raw
+                        }
+                        knobOffset = clamped
+                        onVectorChange(
+                            Offset(
+                                x = (clamped.x / maxRadiusPx).coerceIn(-1f, 1f),
+                                y = (clamped.y / maxRadiusPx).coerceIn(-1f, 1f),
+                            ),
+                        )
+                    }
+                } finally {
+                    active = false
+                    knobOffset = Offset.Zero
+                    onVectorChange(Offset.Zero)
+                    onDragActiveChange(false)
+                }
+            }
+        },
+    ) {
+        if (joyAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            (originPx.x - outerRadiusPx).roundToInt(),
+                            (originPx.y - outerRadiusPx).roundToInt(),
+                        )
+                    }
+                    .size(outerSize)
+                    .alpha(joyAlpha)
+                    .clip(CircleShape)
+                    .background(Color(0x58FFFDF7))
+                    .border(1.5.dp, Color(0x451E6B4B), CircleShape),
+            )
+            Box(
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            (originPx.x + knobOffset.x - knobRadiusPx).roundToInt(),
+                            (originPx.y + knobOffset.y - knobRadiusPx).roundToInt(),
+                        )
+                    }
+                    .size(knobSize)
+                    .alpha(joyAlpha)
+                    .clip(CircleShape)
+                    .background(Color(0xCC1E6B4B))
+                    .border(1.5.dp, Color(0xAAFFFFFF), CircleShape),
             )
         }
     }
