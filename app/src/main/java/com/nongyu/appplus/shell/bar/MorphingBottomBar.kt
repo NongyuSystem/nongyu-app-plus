@@ -19,7 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import com.nongyu.appplus.design.NongyuTheme
@@ -42,6 +44,7 @@ fun MorphingBottomBar(
     horizontalPadding: Dp,
     verticalPadding: Dp,
     imeAware: Boolean = barMode == BarMode.Input,
+    barAlpha: Float = 1f,
     modifier: Modifier = Modifier,
     content: @Composable (BarMode) -> Unit,
 ) {
@@ -57,6 +60,10 @@ fun MorphingBottomBar(
             .padding(horizontal = horizontalPadding, vertical = verticalPadding)
             .fillMaxWidth()
             .height(barHeight)
+            .graphicsLayer {
+                alpha = barAlpha.coerceIn(0f, 1f)
+                translationY = (1f - barAlpha.coerceIn(0f, 1f)) * size.height * 0.65f
+            }
             // 详见 docs/specs/界面层.md §8.4 A 不能用 .alpha(navAlpha) 作用于整个容器
             .featheredEdge(colors.navBar.colorItem, barCorner)
             .clip(RoundedCornerShape(barCorner))

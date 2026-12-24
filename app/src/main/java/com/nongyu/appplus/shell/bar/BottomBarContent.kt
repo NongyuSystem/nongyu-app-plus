@@ -72,6 +72,7 @@ fun ShellBottomBar(
         horizontalPadding = shellDp(HORIZONTAL_PADDING_DP.dp),
         verticalPadding = shellDp(VERTICAL_PADDING_DP.dp),
         imeAware = barMode == BarMode.Input || (barMode == BarMode.Contextual && contextualBar?.imeAware == true),
+        barAlpha = if (barMode == BarMode.Contextual) contextualBar?.barAlpha ?: 1f else 1f,
         modifier = modifier,
     ) { showing ->
         BottomBarContent(

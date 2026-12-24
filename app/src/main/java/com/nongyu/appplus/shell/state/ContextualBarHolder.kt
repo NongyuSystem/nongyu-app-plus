@@ -20,6 +20,8 @@ data class ActiveContextualBar(
     val imeAware: Boolean = false,
     /** 自定义底栏期望高度（dp，未乘 uiScale）；null 时使用常态导航栏高度。 */
     val customHeightDp: Float? = null,
+    /** 底栏整体显隐透明度（0..1，用于摇杆拖动时平滑收起底栏且不退回 4-Tab 栏）。 */
+    val barAlpha: Float = 1f,
 )
 
 /**
@@ -85,6 +87,7 @@ fun ProvideCustomBottomBar(
     imeAware: Boolean = true,
     showOrb: Boolean = false,
     heightDp: Float? = null,
+    barAlpha: Float = 1f,
     content: @Composable () -> Unit,
 ) {
     val activeBar = ActiveContextualBar(
@@ -93,6 +96,7 @@ fun ProvideCustomBottomBar(
         showOrb = showOrb,
         imeAware = imeAware,
         customHeightDp = heightDp,
+        barAlpha = barAlpha,
     )
     SideEffect {
         ContextualBarHolder.set(activeBar)
