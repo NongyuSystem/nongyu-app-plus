@@ -54,7 +54,11 @@ class ShellNavigationState {
 
     /** 是否隐藏底部导航栏与星云球。 */
     fun shouldHideBottomBar(selectedTab: Int): Boolean =
-        islandOpen || (selectedTab == AppPageId.TAB_EXPLORE && exploreSubpage == AppPageId.EXPLORE_ME_SCAN)
+        islandOpen ||
+            (selectedTab == AppPageId.TAB_EXPLORE &&
+                (exploreSubpage == AppPageId.EXPLORE_ME_SCAN ||
+                    exploreSubpage == AppPageId.EXPLORE_POST ||
+                    exploreSubpage?.startsWith("${AppPageId.EXPLORE_POST}:") == true))
 
     /** 统一清空所有独立根页面与待消费的页内导航请求。 */
     fun resetOverlays() {

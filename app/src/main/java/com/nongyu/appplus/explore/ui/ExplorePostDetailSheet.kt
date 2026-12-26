@@ -1,6 +1,17 @@
 package com.nongyu.appplus.explore.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,9 +42,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -81,13 +94,12 @@ internal fun ExplorePostDetailSheet(
     val context = LocalContext.current
     val colors = NongyuTheme.colors
 
-    val bg = if (isNight) Color(0xFF0E1412) else Color(0xFFF4F7F5)
-    val cardBg = if (isNight) Color(0xFF19221D) else colors.surface.colorCard
-    val cardSoftBg = if (isNight) Color(0xFF212D27) else Color(0xFFEEF4F0)
-    val cardBorder = if (isNight) Color(0xFF2A3730) else colors.surface.colorOutline
-    val titleColor = if (isNight) Color(0xFFEEF4F0) else colors.surface.colorText
-    val subColor = if (isNight) Color(0xFF9EB0A5) else colors.surface.colorTextSecondary
-    val accent = colors.brand.colorBrand
+    val cardBg = if (isNight) Color(0xFF19221D) else Color.White
+    val cardSoftBg = if (isNight) Color(0xFF212D27) else Color(0xFFF2F7F4)
+    val cardBorder = if (isNight) Color(0xFF2A3730) else Color(0xFFDDE7E0)
+    val titleColor = if (isNight) Color(0xFFEEF4F0) else Color(0xFF142019)
+    val subColor = if (isNight) Color(0xFF9EB0A5) else Color(0xFF5F7066)
+    val accent = if (isNight) colors.brand.colorBrand else Color(0xFF1F7A54)
     val dangerColor = if (isNight) Color(0xFFF87171) else Color(0xFFDC2626)
 
     val scope = rememberCoroutineScope()
@@ -103,10 +115,13 @@ internal fun ExplorePostDetailSheet(
     var favoriteCount by remember(postId) { mutableIntStateOf(0) }
     var replyCount by remember(postId) { mutableIntStateOf(0) }
     var commentOpen by remember(postId) { mutableStateOf(false) }
+    var commentsPage by rememberSaveable(postId) { mutableStateOf(false) }
     var commentDraft by remember(postId) { mutableStateOf("") }
     var interactionBusy by remember(postId) { mutableStateOf(false) }
     val scrollState = rememberScrollState()
-    val showBarTitle by remember { derivedStateOf { scrollState.value > 48 } }
+    val threshold = with(LocalDensity.current) { 48.dp.roundToPx() }
+    val showBarTitle by remember(threshold) { derivedStateOf { scrollState.value > threshold } }
+    val titleProgress by animateFloatAsState(if (showBarTitle) 1f else 0f, tween(180), label = "postTitle")
     var replyReactions by remember(postId) {
         mutableStateOf<Map<Long, Pair<Boolean, Int>>>(emptyMap())
     }
@@ -157,7 +172,13 @@ internal fun ExplorePostDetailSheet(
         reportNote = ""
     }
 
-    BackHandler(enabled = reportTarget == null, onBack = onDismiss)
+    BackHandler(enabled = reportTarget == null) {
+        when {
+            commentOpen -> commentOpen = false
+            commentsPage -> { commentsPage = false; replyTarget = null }
+            else -> onDismiss()
+        }
+    }
     BackHandler(enabled = reportTarget != null) {
         reportTarget = null
         reportReason = null
@@ -167,52 +188,45 @@ internal fun ExplorePostDetailSheet(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(bg),
+            .background(cardBg).imePadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(cardBg)
-                    .border(1.dp, cardBorder)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .height(50.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(cardSoftBg)
-                        .border(1.dp, cardBorder, CircleShape)
-                        .clickable(onClick = onDismiss),
+                        .size(50.dp)
+                        .clickable { if (commentsPage) { commentsPage = false; commentOpen = false; replyTarget = null } else onDismiss() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_me_back),
                         contentDescription = "返回",
                         tint = titleColor,
-                        modifier = Modifier.size(17.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
                 Text(
-                    text = post?.title?.ifBlank { "无标题" }.orEmpty(),
+                    text = if (commentsPage) "评论详情" else post?.title?.ifBlank { "无标题" }.orEmpty(),
                     color = titleColor,
-                    fontSize = (15f * uiScale).sp,
+                    fontSize = (15.5f * uiScale).sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .alpha(if (showBarTitle) 1f else 0f),
+                        .offset(y = (4f * (1f - titleProgress)).dp).alpha(titleProgress),
                 )
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(cardSoftBg)
-                        .border(1.dp, cardBorder, CircleShape)
-                        .clickable(enabled = post != null) {
+                        .size(50.dp)
+                        .clickable(enabled = post != null && !commentsPage) {
                             val c = post ?: return@clickable
                             openReport(
                                 "post",
@@ -222,14 +236,12 @@ internal fun ExplorePostDetailSheet(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = "⋮",
-                        color = titleColor,
-                        fontSize = (18f * uiScale).sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Canvas(Modifier.size(18.dp)) {
+                        for (x in listOf(5, 12, 19)) drawCircle(subColor, size.width / 18f, Offset(size.width * x / 24f, center.y))
+                    }
                 }
             }
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(cardBorder.copy(alpha = titleProgress)))
 
             val likeActive = if (isNight) Color(0xFFFB7185) else Color(0xFFE11D48)
             val favActive = if (isNight) Color(0xFFFBBF24) else Color(0xFFC76A0B)
@@ -274,103 +286,138 @@ internal fun ExplorePostDetailSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .verticalScroll(if (commentsPage) rememberScrollState() else scrollState)
+                        .padding(start = 16.dp, end = 16.dp, top = 15.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = postBoardLabel(current.board),
-                            color = Color.White,
-                            fontSize = (10.5f * uiScale).sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(accent)
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                    if (commentsPage) {
+                        Text("全部评论", color = titleColor, fontSize = (17f * uiScale).sp, fontWeight = FontWeight.ExtraBold)
+                        Text("${replies.size} 条评论 · 按热度排序", color = subColor, fontSize = (11.5f * uiScale).sp)
+                        ExploreBilibiliComments(
+                            replies = replies,
+                            reactions = replyReactions,
+                            expanded = expandedComments,
+                            replyTarget = replyTarget,
+                            uiScale = uiScale,
+                            titleColor = titleColor,
+                            subColor = subColor,
+                            accent = accent,
+                            likeActive = likeActive,
+                            onReplyClick = { rid, floor ->
+                                replyTarget = if (replyTarget?.first == rid) null else rid to floor
+                                commentOpen = true
+                            },
+                            onToggleExpand = { rid ->
+                                expandedComments = if (rid in expandedComments) expandedComments - rid else expandedComments + rid
+                            },
+                            onReportComment = { rid, floor, body -> openReport("comment", rid, "#${floor}楼：$body") },
+                            onToggleLike = { rid ->
+                                if (!interactionBusy) {
+                                    val prev = replyReactions[rid] ?: (false to 0)
+                                    val next = !prev.first
+                                    replyReactions = replyReactions + (rid to (next to prev.second + if (next) 1 else -1))
+                                    interactionBusy = true
+                                    scope.launch {
+                                        val ok = ExplorePostInteractionRepository.setCommentLike(context, postId, rid, next).isSuccess
+                                        interactionBusy = false
+                                        if (!ok) {
+                                            replyReactions = replyReactions + (rid to prev)
+                                            showTextToast(context, "评论点赞失败，请稍后重试", uiScale, long = true)
+                                        }
+                                    }
+                                }
+                            },
                         )
-                        if (current.status == "pending" || current.status == "rejected") {
+                    } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val (chipInk, chipFill) = when (current.board) {
+                            "notice" -> Color(0xFFC76A0B) to Color(0xFFFFF3E5)
+                            "activity" -> Color(0xFF7C3AED) to Color(0xFFF3E8FF)
+                            "sc", "second_class" -> Color(0xFF1F7A54) to Color(0xFFE5F3EC)
+                            else -> Color(0xFF2463EB) to Color(0xFFEAF2FF)
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             Text(
-                                text = if (current.status == "pending") "审核中" else "未通过",
-                                color = dangerColor,
+                                text = postBoardLabel(current.board),
+                                color = chipInk,
                                 fontSize = (10.5f * uiScale).sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(dangerColor.copy(alpha = 0.14f))
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                    .clip(CircleShape)
+                                    .background(chipFill)
+                                    .padding(horizontal = 9.dp, vertical = 2.dp),
                             )
+                            if (current.status == "pending" || current.status == "rejected") {
+                                Text(
+                                    text = if (current.status == "pending") "审核中" else "未通过",
+                                    color = dangerColor,
+                                    fontSize = (10.5f * uiScale).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(dangerColor.copy(alpha = 0.14f))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = current.title?.ifBlank { "无标题" }.orEmpty(),
+                            color = titleColor,
+                            fontSize = (19f * uiScale).sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            lineHeight = (27f * uiScale).sp,
+                        )
+
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(26.dp).background(Color(0xFFE5F3EC), CircleShape), contentAlignment = Alignment.Center) {
+                                Text(if (current.anonymous) "匿" else "农", color = Color(0xFF1F7A54),
+                                    fontSize = (11f * uiScale).sp, fontWeight = FontWeight.Bold)
+                            }
+                            Text(
+                                text = buildString {
+                                    append(formatPostTime(current.publishedAt))
+                                    append(" · ")
+                                    append(
+                                        when {
+                                            current.isMine == true -> "我发布的"
+                                            current.anonymous -> "匿名用户"
+                                            else -> "农屿用户"
+                                        },
+                                    )
+                                    if (!current.editedAt.isNullOrBlank()) append(" · 已编辑")
+                                    if (current.isMine == true && current.clickCount > 0) append(" · 浏览 ${current.clickCount}")
+                                },
+                                color = subColor,
+                                fontSize = (11.5f * uiScale).sp,
+                            )
+
                         }
                     }
-
-                    Text(
-                        text = current.title?.ifBlank { "无标题" }.orEmpty(),
-                        color = titleColor,
-                        fontSize = (18f * uiScale).sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = (25f * uiScale).sp,
-                    )
-
-                    Text(
-                        text = buildString {
-                            append(formatPostTime(current.publishedAt))
-                            append(" · ")
-                            append(
-                                when {
-                                    current.isMine == true -> "我发布的"
-                                    current.anonymous -> "匿名用户"
-                                    else -> "农屿用户"
-                                },
-                            )
-                            if (!current.editedAt.isNullOrBlank()) append(" · 已编辑")
-                            if (current.isMine == true) append(" · 浏览 ${current.clickCount}")
-                        },
-                        color = subColor,
-                        fontSize = (11.5f * uiScale).sp,
-                    )
-
-                    if (!current.body.isNullOrBlank()) {
-                        Text(
-                            text = current.body.orEmpty(),
-                            color = titleColor,
-                            fontSize = (14f * uiScale).sp,
-                            lineHeight = (22f * uiScale).sp,
-                        )
+                    Spacer(Modifier.fillMaxWidth().height(1.dp).background(cardBorder))
+                    current.body?.takeIf { it.isNotBlank() }?.let {
+                        PostBody(it, titleColor, subColor, accent, cardSoftBg, uiScale)
                     }
-
-                    val detailRows = current.detail.orEmpty().entries
-                        .mapNotNull { (key, value) -> postDetailFieldLabel(key, value) }
+                    val detailRows = current.detail.orEmpty().mapNotNull { (key, value) -> postDetailFieldLabel(key, value) }
                     if (detailRows.isNotEmpty()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(cardSoftBg)
-                                .border(1.dp, cardBorder, RoundedCornerShape(14.dp))
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            detailRows.forEach { (label, value) ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(
-                                        text = label,
-                                        color = subColor,
-                                        fontSize = (12f * uiScale).sp,
-                                    )
-                                    Text(
-                                        text = value,
-                                        color = titleColor,
-                                        fontSize = (12f * uiScale).sp,
-                                        fontWeight = FontWeight.Medium,
-                                    )
+                        Column(Modifier.fillMaxWidth().background(cardSoftBg, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            detailRows.chunked(2).forEach { pair ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    pair.forEach { (label, value) ->
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(label, color = subColor, fontSize = (10f * uiScale).sp)
+                                            Text(value, color = if (label.endsWith("时间")) accent else titleColor,
+                                                fontSize = (12f * uiScale).sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-
                     if (!current.moderationReason.isNullOrBlank()) {
                         Text(
                             text = "审核说明：${current.moderationReason}",
@@ -399,6 +446,8 @@ internal fun ExplorePostDetailSheet(
                     )
 
                     ExploreBilibiliComments(
+                        previewOnly = true,
+                        onOpenAll = { commentsPage = true; commentOpen = false },
                         replies = replies,
                         reactions = replyReactions,
                         expanded = expandedComments,
@@ -410,6 +459,7 @@ internal fun ExplorePostDetailSheet(
                         likeActive = likeActive,
                         onReplyClick = { rid, floor ->
                             replyTarget = if (replyTarget?.first == rid) null else rid to floor
+                            commentsPage = true
                             commentOpen = true
                         },
                         onToggleExpand = { rid ->
@@ -449,6 +499,7 @@ internal fun ExplorePostDetailSheet(
                     )
                 }
             }
+            }
             if (current != null) {
                 ExplorePostDetailActionBar(
                     replyCount = replyCount,
@@ -457,19 +508,26 @@ internal fun ExplorePostDetailSheet(
                     liked = liked,
                     favorited = favorited,
                     commentOpen = commentOpen,
+                    commentsPage = commentsPage,
                     commentDraft = commentDraft,
                     replyTargetFloor = replyTarget?.second,
                     busy = interactionBusy,
                     uiScale = uiScale,
                     barBg = cardBg,
-                    inputBg = cardSoftBg,
+                    inputBg = if (isNight) cardSoftBg else Color(0xFFEEF3F0),
                     barBorder = cardBorder,
                     titleColor = titleColor,
                     subColor = subColor,
                     accent = accent,
                     likeActive = likeActive,
                     favActive = favActive,
-                    onOpenComment = { commentOpen = true },
+                    onOpenComment = {
+                        if (commentsPage) commentOpen = true
+                        else {
+                            commentsPage = true
+                            commentOpen = false
+                        }
+                    },
                     onDraftChange = { commentDraft = it },
                     onCancelReply = {
                         replyTarget = null
@@ -754,6 +812,7 @@ private fun ExplorePostDetailActionBar(
     liked: Boolean,
     favorited: Boolean,
     commentOpen: Boolean,
+    commentsPage: Boolean,
     commentDraft: String,
     replyTargetFloor: Int?,
     busy: Boolean,
@@ -777,14 +836,13 @@ private fun ExplorePostDetailActionBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(barBg)
-            .border(1.dp, barBorder)
-            .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .navigationBarsPadding(),
     ) {
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(barBorder))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(57.dp).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Box(
                 modifier = Modifier
@@ -810,10 +868,12 @@ private fun ExplorePostDetailActionBar(
                                 modifier = Modifier.clickable(onClick = onCancelReply),
                             )
                         }
+                        val focus = remember { FocusRequester() }
+                        LaunchedEffect(replyTargetFloor) { focus.requestFocus() }
                         BasicTextField(
                             value = commentDraft,
                             onValueChange = onDraftChange,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).focusRequester(focus),
                             textStyle = TextStyle(
                                 color = titleColor,
                                 fontSize = (13f * uiScale).sp,
@@ -844,6 +904,7 @@ private fun ExplorePostDetailActionBar(
                     )
                 }
             }
+            if (!commentsPage) {
             DetailActionIcon(
                 iconRes = R.drawable.ic_me_message,
                 count = replyCount,
@@ -871,6 +932,7 @@ private fun ExplorePostDetailActionBar(
                 uiScale = uiScale,
                 onClick = onToggleLike,
             )
+            }
         }
     }
 }
@@ -907,6 +969,38 @@ private fun DetailActionIcon(
 }
 
 @Composable
+private fun PostBody(body: String, ink: Color, muted: Color, accent: Color, soft: Color, scale: Float) {
+    val lines = remember(body) { body.lines() }
+    val heading = remember { Regex("^#{1,6} +") }
+    Column(Modifier.fillMaxWidth()) {
+        lines.forEachIndexed { index, raw ->
+            val line = raw.trim()
+            val size = (14f * scale).sp
+            val height = (24f * scale).sp
+            when {
+                line.isBlank() -> if (index > 0 && index < lines.lastIndex && !heading.containsMatchIn(lines[index + 1])) {
+                    Spacer(Modifier.height(4.dp))
+                }
+                heading.containsMatchIn(line) -> Text(line.trimStart('#', ' '),
+                    Modifier.padding(top = if (index > 0) 14.dp else 0.dp, bottom = 5.dp),
+                    color = accent, fontSize = (15f * scale).sp, fontWeight = FontWeight.Bold, lineHeight = height)
+                line.startsWith(">") -> Box(Modifier.fillMaxWidth().padding(vertical = 9.dp)
+                    .drawBehind { drawRect(accent, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), this.size.height)) }.padding(start = 3.dp)) {
+                    Text(line.drop(1).trimStart(), Modifier.fillMaxWidth()
+                        .background(soft, RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
+                        .padding(horizontal = 11.dp, vertical = 7.dp), color = muted, fontSize = size, lineHeight = height)
+                }
+                line.startsWith("- ") || line.startsWith("* ") -> Row {
+                    Text(" •  ", color = ink, fontSize = size, lineHeight = (26.6f * scale).sp)
+                    Text(line.drop(2), color = ink, fontSize = size, lineHeight = (26.6f * scale).sp)
+                }
+                else -> Text(raw, color = ink, fontSize = size, lineHeight = height)
+            }
+        }
+    }
+}
+
+@Composable
 private fun PostAttachmentImage(
     url: String,
     isNight: Boolean,
@@ -915,44 +1009,40 @@ private fun PostAttachmentImage(
 ) {
     val context = LocalContext.current
     var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
-
-    LaunchedEffect(url) {
-        bitmap = withContext(Dispatchers.IO) {
-            AvatarImageLoader.load(
-                context,
-                url,
-                maxPx = AvatarImageLoader.POST_ATTACHMENT_MAX_PX,
-            )?.asImageBitmap()
+    var loading by remember(url) { mutableStateOf(true) }
+    var fullscreen by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(url, loading) {
+        if (loading) {
+            bitmap = withContext(Dispatchers.IO) {
+                AvatarImageLoader.load(
+                    context,
+                    url,
+                    maxPx = AvatarImageLoader.POST_ATTACHMENT_MAX_PX,
+                )?.asImageBitmap()
+            }
+            loading = false
         }
     }
-
     val loaded = bitmap
-    if (loaded != null) {
-        Image(
-            bitmap = loaded,
-            contentDescription = "帖子附件",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(200.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .border(1.dp, cardBorder, RoundedCornerShape(14.dp)),
-        )
-    } else {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(120.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (isNight) Color(0xFF212D27) else Color(0xFFEEF4F0))
-                .border(1.dp, cardBorder, RoundedCornerShape(14.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "附件加载中...",
-                color = if (isNight) Color(0xFF9EB0A5) else Color(0xFF6B7A72),
-                fontSize = (12f * uiScale).sp,
-            )
+    val muted = if (isNight) Color(0xFF9EB0A5) else Color(0xFF5F7066)
+    val shape = RoundedCornerShape(12.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.fillMaxWidth().height(220.dp).clip(shape).border(1.dp, cardBorder, shape)
+            .clickable(enabled = !loading) { if (loaded == null) loading = true else fullscreen = true },
+            contentAlignment = Alignment.Center) {
+            if (loaded != null) Image(loaded, "帖子附件", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Text(if (loading) "附件加载中…" else "加载失败，点击重试", color = muted, fontSize = (12f * uiScale).sp)
+        }
+        if (loaded != null) {
+            val name = android.net.Uri.parse(url).lastPathSegment.orEmpty().ifBlank { "图片附件" }
+            Text("$name · 点击可看大图", Modifier.padding(horizontal = 2.dp), color = muted,
+                fontSize = (10f * uiScale).sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            if (fullscreen) {
+                Dialog(onDismissRequest = { fullscreen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                    Image(loaded, "点击关闭大图", Modifier.fillMaxSize().background(Color.Black).clickable { fullscreen = false },
+                        contentScale = ContentScale.Fit)
+                }
+            }
         }
     }
 }
@@ -966,6 +1056,8 @@ private fun PostAttachmentImage(
 @Composable
 private fun ExploreBilibiliComments(
     replies: List<PostReplyDto>,
+    previewOnly: Boolean = false,
+    onOpenAll: () -> Unit = {},
     reactions: Map<Long, Pair<Boolean, Int>>,
     expanded: Set<Long>,
     replyTarget: Pair<Long, Int>?,
@@ -979,7 +1071,11 @@ private fun ExploreBilibiliComments(
     onToggleLike: (Long) -> Unit,
     onReportComment: (Long, Int, String) -> Unit,
 ) {
-    val roots = remember(replies) { buildCommentTree(replies) }
+    var newest by remember { mutableStateOf(false) }
+    val roots = remember(replies, newest) {
+        val tree = buildCommentTree(replies)
+        if (newest) tree.sortedByDescending { it.reply.publishedAt } else tree
+    }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -989,17 +1085,23 @@ private fun ExploreBilibiliComments(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "评论 ${replies.size}",
+                text = if (newest) "最新评论" else "热门评论",
                 color = titleColor,
                 fontSize = (14f * uiScale).sp,
                 fontWeight = FontWeight.SemiBold,
             )
+            Text("  ${replies.size}", color = accent, fontSize = (12f * uiScale).sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            Text(
-                text = "按热度",
-                color = subColor,
-                fontSize = (11.5f * uiScale).sp,
-            )
+            Row(Modifier.clickable { newest = !newest }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Canvas(Modifier.size(14.dp)) {
+                    listOf(16, 11, 7).forEachIndexed { index, length ->
+                        val y = size.height * (7 + index * 5) / 24f
+                        drawLine(subColor, Offset(size.width / 6, y), Offset(size.width * (4 + length) / 24f, y), 1.dp.toPx())
+                    }
+                }
+                Text(if (newest) "按时间" else "按热度", color = subColor, fontSize = (11.5f * uiScale).sp)
+            }
         }
         if (roots.isEmpty()) {
             Text(
@@ -1060,6 +1162,15 @@ private fun ExploreBilibiliComments(
                 )
             }
         }
+        if (previewOnly && replies.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                .background(accent.copy(alpha = 0.08f))
+                .clickable(onClick = onOpenAll).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("查看全部评论", Modifier.weight(1f), color = accent, fontSize = (12f * uiScale).sp, fontWeight = FontWeight.SemiBold)
+                Text("${replies.size} 条  ›", color = subColor, fontSize = (11.5f * uiScale).sp)
+            }
+        }
     }
 }
 
@@ -1083,77 +1194,42 @@ private fun CommentRow(
     val rid = node.reply.id ?: return
     val likedNow = reactions[rid]?.first == true
     val likeNow = reactions[rid]?.second ?: node.reply.likeCount
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(
-            text = buildString {
-                append("#${node.floor}")
-                append(" · ")
-                append(formatPostTime(node.reply.publishedAt))
-                if (replyToFloor != null) append(" · 回复 @${replyToFloor}楼")
-            },
-            color = subColor,
-            fontSize = (10.5f * uiScale).sp,
-        )
-        Text(
-            text = node.reply.body.orEmpty(),
-            color = titleColor,
-            fontSize = (13.5f * uiScale).sp,
-            lineHeight = (20f * uiScale).sp,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(
-                text = if (isReplyTarget) "正在回复" else "回复",
-                color = if (isReplyTarget) accent else subColor,
-                fontSize = (12f * uiScale).sp,
-                fontWeight = if (isReplyTarget) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier.clickable { onReplyClick(rid, node.floor) },
-            )
-            if (trailingText != null) {
-                Text(
-                    text = trailingText,
-                    color = subColor,
-                    fontSize = (11.5f * uiScale).sp,
-                    modifier = Modifier.clickable(onClick = onTrailingClick),
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                modifier = Modifier.clickable { onToggleLike(rid) },
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_me_heart),
-                    contentDescription = "评论点赞",
-                    tint = if (likedNow) likeActive else subColor,
-                    modifier = Modifier.size(14.dp),
-                )
-                if (likeNow > 0) {
-                    Text(
-                        text = likeNow.toString(),
-                        color = if (likedNow) likeActive else subColor,
-                        fontSize = (11f * uiScale).sp,
-                    )
+    val child = replyToFloor != null
+    val (fill, ink) = when (node.floor % 4) {
+        1 -> Color(0xFFE5F3EC) to Color(0xFF1F7A54)
+        2 -> Color(0xFFFDE8D0) to Color(0xFFB5651D)
+        3 -> Color(0xFFEAF2FF) to Color(0xFF2463EB)
+        else -> Color(0xFFF3E8FF) to Color(0xFF7C3AED)
+    }
+    Row(Modifier.fillMaxWidth().padding(start = if (child) 46.dp else 0.dp, top = 10.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(if (child) 28.dp else 36.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
+            Text("匿", color = ink, fontSize = (if (child) 11f else 14f).sp, fontWeight = FontWeight.Bold)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("匿名用户 · #${node.floor}" + if (child) "  回复 @${replyToFloor}楼" else "",
+                color = subColor, fontSize = (12f * uiScale).sp)
+            Text(node.reply.body.orEmpty(), color = titleColor, fontSize = ((if (child) 12.5f else 13.5f) * uiScale).sp,
+                lineHeight = (20f * uiScale).sp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(formatPostTime(node.reply.publishedAt), Modifier.weight(1f), color = subColor, fontSize = (10.5f * uiScale).sp)
+                Row(Modifier.clickable { onToggleLike(rid) }, verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val tint = if (likedNow) likeActive else subColor
+                    Icon(painterResource(R.drawable.ic_me_heart), "评论点赞", Modifier.size(15.dp), tint = tint)
+                    if (likeNow > 0) Text(likeNow.toString(), color = tint, fontSize = (10.5f * uiScale).sp)
                 }
+                Text("⋯", Modifier.clickable { onReportComment(rid, node.floor, node.reply.body.orEmpty()) },
+                    color = subColor, fontSize = 16.sp)
             }
-            Text(
-                text = "⋮",
-                color = subColor,
-                fontSize = (15f * uiScale).sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable {
-                    onReportComment(rid, node.floor, node.reply.body.orEmpty())
-                },
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (isReplyTarget) "正在回复" else "回复", Modifier.clickable { onReplyClick(rid, node.floor) },
+                    color = if (isReplyTarget) accent else subColor, fontSize = (11.5f * uiScale).sp)
+                if (trailingText != null) Text(trailingText, Modifier.clip(RoundedCornerShape(8.dp))
+                    .background(accent.copy(alpha = .08f)).clickable(onClick = onTrailingClick)
+                    .padding(horizontal = 10.dp, vertical = 7.dp), color = accent, fontSize = (11.5f * uiScale).sp)
+            }
         }
     }
 }
@@ -1213,6 +1289,9 @@ private fun postBoardLabel(board: String?): String = when (board) {
     "course_review" -> "课程评价"
     "teacher_review" -> "教师评价"
     "feedback" -> "建议反馈"
+    "notice" -> "校园通知"
+    "activity" -> "校园活动"
+    "sc", "second_class" -> "第二课堂"
     "courtyard" -> "校园广场"
     else -> "校园动态"
 }
@@ -1222,6 +1301,8 @@ private fun postDetailFieldLabel(key: String, value: JsonElement): Pair<String, 
     val label = when (key) {
         "courseName" -> "课程"
         "teacherName" -> "教师"
+        "location" -> "地点"
+        "shotAt", "takenAt" -> "拍摄时间"
         "rating" -> "评分"
         else -> key
     }
