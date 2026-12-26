@@ -30,9 +30,10 @@ object NetConfig {
     /**
      * Retrofit 的 base URL。
      *
-     * - debug：默认直连公网测试后端（真实网络连接）；本机联调可用
-     *   `-PdebugBaseUrl=http://127.0.0.1:3000/` 配合 `adb reverse tcp:3000 tcp:3000`
-     *   覆盖回本机后端。
+     * - debug：**必须为本地后端**。默认 `http://127.0.0.1:3000`，
+     *   蓝叠联调走 `adb reverse tcp:3000 tcp:3000`；本机模拟器 reverse 不通时用
+     *   `-PdebugBaseUrl=http://10.0.2.2:3000/` 覆盖。**禁止默认指向公网测试后端**
+     *   （维护者 2026-12-27 明确要求，见 AGENTS.md「网络层后端地址」节）。
      * - release：**测试版指向公网开发后端**（2026-11-19 维护者指定）。
      *
      * ## ⚠️ release 用的是 HTTP 明文地址，需要配套放行
@@ -46,15 +47,12 @@ object NetConfig {
         get() = if (BuildConfig.DEBUG) DEBUG_BASE_URL else RELEASE_BASE_URL
 
     /**
-     * debug 后端地址，默认由 `app/build.gradle.kts` 的 `DEBUG_BASE_URL` 注入
-     * （公网测试后端 `http://103.236.88.53:57979/`，真实网络连接）。
+     * debug 后端地址，默认 `127.0.0.1:3000`（由 `app/build.gradle.kts` 的 `DEBUG_BASE_URL` 注入）。
      *
-     * 本机联调时可在构建时用 Gradle 属性覆盖：
-     * - 真机/模拟器配合 `adb reverse`：`-PdebugBaseUrl=http://127.0.0.1:3000/`
-     * - 模拟器宿主别名：`-PdebugBaseUrl=http://10.0.2.2:3000/`
-     *
-     * 默认公网地址与上述覆盖地址均已包含在 `src/debug/res/xml/network_security_config.xml`
-     * 的明文放行清单里；换成其它明文主机需同步该清单。
+     * 本机模拟器实例的 `adb reverse` 通道不稳定（注册成功但设备侧连不上），
+     * 可在构建时用 Gradle 属性覆盖成模拟器宿主别名：
+     * `-PdebugBaseUrl=http://10.0.2.2:3000/`
+     * 该地址已包含在 `src/debug/res/xml/network_security_config.xml` 的明文放行清单里。
      */
     private val DEBUG_BASE_URL: String get() = BuildConfig.DEBUG_BASE_URL
 

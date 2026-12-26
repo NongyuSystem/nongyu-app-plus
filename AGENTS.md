@@ -76,7 +76,7 @@ Windows 下用 `gradlew.bat`。详细版本约束与踩坑见 `README.md`（尤�
 - **发版前必做链路**：
   1. 递增 `app/build.gradle.kts` 的 `versionCode` 与 `versionName`。
   2. 本地跑通 `./gradlew :app:testUserDebugUnitTest :app:assembleUserRelease`。
-  3. 将 `app/build/outputs/apk/user/release/app-user-release.apk` 装机做**人工冒烟测试**（注意 release 默认连公网测试后端 `http://103.236.88.53:57979/`；debug 默认同为该后端，本机联调时可用 `-PdebugBaseUrl` 覆盖回本地后端）。
+  3. 将 `app/build/outputs/apk/user/release/app-user-release.apk` 装机做**人工冒烟测试**（注意 release 连公网测试后端 `http://103.236.88.53:57979/`，与 debug 的本地后端 Redis 数据完全隔离）。
   4. 人工确认无误后推送 `master` 并确认 `ci.yml` 全绿，再推送 `v<versionName>` 标签触发自动发版。
 
 
@@ -168,6 +168,20 @@ Windows 下用 `gradlew.bat`。详细版本约束与踩坑见 `README.md`（尤�
 详见 `docs/specs/网络层-N2-N5-实施记录.md` §3.1。
 响应形状见规格 §3.2.1「响应形状地图」：本后端成功响应**无 Result 信封**，
 必须按端点各自解，禁止写通用解包器。
+
+### 网络层后端地址（强制，2026-12-27 维护者定）
+
+**debug 后端配置必须为本地，禁止默认指向公网测试后端。**
+
+- `debug` 默认 `http://127.0.0.1:3000/`，配 `adb reverse tcp:3000 tcp:3000`；
+  模拟器 reverse 不通时用 `-PdebugBaseUrl=http://10.0.2.2:3000/` 覆盖，**仍指向本机**。
+- `release` 才连公网测试后端 `http://103.236.88.53:57979/`。
+- 禁止把 debug 默认地址改成公网服务器：那会让本机联调打到远端、掩盖本地后端问题、
+  污染远端数据，且 debug/release 的 Redis 数据不再隔离。
+- `app/src/debug/res/xml/network_security_config.xml` 只放行本地联调地址，
+  不加公网测试后端 IP；公网地址的明文放行只在 `src/main` 那份配置里。
+
+> 背景：提交 `ea4b7bc` 曾把 debug 默认改为直连公网测试后端，已撤销（2026-12-27）。
 
 ## 包结构（硬约束）
 
