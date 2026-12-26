@@ -1,0 +1,10 @@
+{
+  "applicationId": "com.nongyu.appplus",
+  "versionCode": 102,
+  "versionName": "0.0.94test",
+  "minSdk": 26,
+  "minSupportedVersionCode": 0,
+  "changelog": "feat(explore): 帖子详情页对齐最新原型，支持评论独立页与多级展开",
+  "sha256": "c8ffa19f2571b60c179b7b6fe8afaa4d7e4a38325a6b95c9bd6f19fddf01ad81",
+  "size": 31123328
+}
