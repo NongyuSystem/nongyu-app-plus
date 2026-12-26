@@ -186,6 +186,10 @@ sealed interface Page {
         data object MeLikes : ExploreSub { override val childPath = "me:likes" }
         data object MeFavorites : ExploreSub { override val childPath = "me:favorites" }
         data object MeViews : ExploreSub { override val childPath = "me:views" }
+        /** 发起侧「我的互动」三个模式（与接收侧作品工作台 me:* 区分）。 */
+        data object MyLikes : ExploreSub { override val childPath = "my:likes" }
+        data object MyFavorites : ExploreSub { override val childPath = "my:favorites" }
+        data object MyComments : ExploreSub { override val childPath = "my:comments" }
         data object UserDetail : ExploreSub { override val childPath = "user" }
         data object Settings : ExploreSub { override val childPath = "settings" }
 

@@ -122,6 +122,7 @@ internal fun ExploreMeSheet(
     receivedStatsKind: ReceivedStatsKind? = null,
     onOpenReceivedStats: (ReceivedStatsKind) -> Unit = {},
     onCloseReceivedStats: () -> Unit = {},
+    onOpenMyActivity: (MyActivityMode) -> Unit = {},
     onOpenPost: (Long) -> Unit = {},
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -735,7 +736,7 @@ internal fun ExploreMeSheet(
 
             Spacer(Modifier.height(10.dp))
 
-            // 5. 三个同列：我的点赞、我的收藏、我的浏览
+            // 5. 发起侧我的互动：点赞、收藏、评论；浏览记录暂无后端接口，保留占位
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -751,7 +752,7 @@ internal fun ExploreMeSheet(
                     titleColor = titleColor,
                     subColor = subColor,
                     uiScale = uiScale,
-                    onClick = { showTextToast(context, "我的点赞列表（下一步接入）") },
+                    onClick = { onOpenMyActivity(MyActivityMode.MY_LIKES) },
                 )
                 Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(cardBorder))
                 ActionListRow(
@@ -761,7 +762,17 @@ internal fun ExploreMeSheet(
                     titleColor = titleColor,
                     subColor = subColor,
                     uiScale = uiScale,
-                    onClick = { showTextToast(context, "我的收藏列表（下一步接入）") },
+                    onClick = { onOpenMyActivity(MyActivityMode.MY_FAVORITES) },
+                )
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(cardBorder))
+                ActionListRow(
+                    iconRes = R.drawable.ic_me_message,
+                    tint = blueColor,
+                    label = "我的评论",
+                    titleColor = titleColor,
+                    subColor = subColor,
+                    uiScale = uiScale,
+                    onClick = { onOpenMyActivity(MyActivityMode.MY_COMMENTS) },
                 )
                 Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(cardBorder))
                 ActionListRow(

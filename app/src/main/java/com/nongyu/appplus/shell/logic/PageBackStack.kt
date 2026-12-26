@@ -81,6 +81,9 @@ class PageBackStack {
                 path == AppPageId.EXPLORE_ME_LIKES ||
                     path == AppPageId.EXPLORE_ME_FAVORITES ||
                     path == AppPageId.EXPLORE_ME_VIEWS -> "explore:workbench"
+                path == AppPageId.EXPLORE_MY_LIKES ||
+                    path == AppPageId.EXPLORE_MY_FAVORITES ||
+                    path == AppPageId.EXPLORE_MY_COMMENTS -> "explore:me"
                 path == AppPageId.EXPLORE_ME_FRIENDS ||
                     path == AppPageId.EXPLORE_ME_MESSAGES -> "explore:social"
                 path == AppPageId.PROFILE_SETTING ||

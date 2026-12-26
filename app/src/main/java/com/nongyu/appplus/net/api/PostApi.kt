@@ -2,6 +2,8 @@ package com.nongyu.appplus.net.api
 
 import com.nongyu.appplus.net.model.CreatePostRequest
 import com.nongyu.appplus.net.model.CreateReplyRequest
+import com.nongyu.appplus.net.model.MyCommentsListDto
+import com.nongyu.appplus.net.model.MyReactionsListDto
 import com.nongyu.appplus.net.model.PostDetailDto
 import com.nongyu.appplus.net.model.PostEnvelopeDto
 import com.nongyu.appplus.net.model.PostListDto
@@ -37,8 +39,12 @@ import retrofit2.http.Query
  * | POST /posts | HTTP 201 加 data |
  * | PATCH /posts/:id | data |
  * | POST /posts/:id/replies | HTTP 201 加 data |
- * | 删除 / 点赞 / 收藏 / 回复点赞 | status |
+ * | 删除 / 点赞 / 收藏 / 回复点赞 | status（后端可能附带 count/state 等额外字段，由 `ignoreUnknownKeys` 忽略） |
  * | posts/reviews 两条 | items + next + query |
+ * | posts/me/reactions、posts/me/comments | items + next（发起侧我的互动） |
+ *
+ * 所有响应 DTO 都按端点各自建模，不共用通用解包器；`items` + `next` 分页中 `next` 为不透明游标，
+ * 原样回填到下一页的 `cursor` 查询参数。
  *
  * ## ⚠️ 鉴权：全部端点都需要 Bearer（2026-11-23 后端收紧）
  * 后端提交 481afec 清空 publicReadablePaths，所有业务端点一律要求认证。
@@ -87,6 +93,26 @@ interface PostApi {
         @Query("cursor") cursor: String? = null,
         @Query("limit") limit: Int? = null,
     ): Response<ReceivedInteractionsListDto>
+
+    /**
+     * `GET /posts/me/reactions` —— 发起侧我的点赞/收藏明细分页列表。需 Bearer。
+     *
+     * @param type `like` / `favorite` / `all`
+     * @param cursor 上一页返回的 `next` 游标，原样透传
+     */
+    @GET("posts/me/reactions")
+    suspend fun myReactions(
+        @Query("type") type: String,
+        @Query("cursor") cursor: String? = null,
+        @Query("limit") limit: Int? = null,
+    ): Response<MyReactionsListDto>
+
+    /** `GET /posts/me/comments` —— 发起侧我的评论/回复明细分页列表。需 Bearer。 */
+    @GET("posts/me/comments")
+    suspend fun myComments(
+        @Query("cursor") cursor: String? = null,
+        @Query("limit") limit: Int? = null,
+    ): Response<MyCommentsListDto>
 
     /** GET /posts/:id —— 详情，需 Bearer。回复在 replies，不在 data 里。 */
     @GET("posts/{id}")

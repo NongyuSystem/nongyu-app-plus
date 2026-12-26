@@ -63,6 +63,9 @@ object AllPageSearchCatalog {
         SearchablePageItem(AppPageId.EXPLORE_ME_LIKES, "我的点赞", "查看点赞过的帖子", "社交", listOf("点赞", "喜欢", "likes")),
         SearchablePageItem(AppPageId.EXPLORE_ME_FAVORITES, "我的收藏", "查看收藏的帖子内容", "社交", listOf("收藏", "favorites")),
         SearchablePageItem(AppPageId.EXPLORE_ME_VIEWS, "浏览历史", "查看最近浏览的帖子", "社交", listOf("历史", "足迹", "views")),
+        SearchablePageItem(AppPageId.EXPLORE_MY_LIKES, "我点赞的帖子", "查看我发起的点赞记录", "社交", listOf("点赞", "喜欢", "likes", "我的互动")),
+        SearchablePageItem(AppPageId.EXPLORE_MY_FAVORITES, "我收藏的帖子", "查看我发起的收藏记录", "社交", listOf("收藏", "favorites", "我的互动")),
+        SearchablePageItem(AppPageId.EXPLORE_MY_COMMENTS, "我的评论", "查看我发表的评论与回复", "社交", listOf("评论", "回复", "comments", "我的互动")),
 
         // 设置与关于
         SearchablePageItem(AppPageId.TIMETABLE_SETTING, "课表设置", "调整周次、时间与提醒偏好", "设置", listOf("课表", "设置", "提醒")),

@@ -302,3 +302,59 @@ data class ReceivedInteractionsListDto(
     val items: List<ReceivedInteractionItemDto> = emptyList(),
     val next: String? = null,
 )
+
+/**
+ * 发起侧「我的互动」列表中的帖子摘要（后端 `postBriefView`）。
+ *
+ * `coverUrl` 是后端相对路径（如 `/posts/attachments/...`），用 [com.nongyu.appplus.profile.data.AvatarImageLoader]
+ * 加载（它负责拼 BASE_URL 与签名/鉴权）。
+ */
+@Serializable
+data class MyActivityPostDto(
+    val id: Long = 0L,
+    val title: String = "",
+    val board: String = "",
+    val coverUrl: String = "",
+    val likeCount: Int = 0,
+    val favoriteCount: Int = 0,
+    val replyCount: Int = 0,
+    val clickCount: Int = 0,
+)
+
+/** `GET /posts/me/reactions` 单条：我发起的一次点赞或收藏。 */
+@Serializable
+data class MyReactionItemDto(
+    val id: Long = 0L,
+    val type: String = "",
+    val createdAt: String = "",
+    val post: MyActivityPostDto = MyActivityPostDto(),
+)
+
+/** `GET /posts/me/reactions` 响应：`{"items":[...],"next":"..."}`。 */
+@Serializable
+data class MyReactionsListDto(
+    val items: List<MyReactionItemDto> = emptyList(),
+    val next: String? = null,
+)
+
+/** `GET /posts/me/comments` 单条：我发表的一条评论或回复。 */
+@Serializable
+data class MyCommentItemDto(
+    val id: Long = 0L,
+    val postId: Long = 0L,
+    /** `> 0` 表示回复另一条评论；0/缺失表示一级评论。 */
+    val parentReplyId: Long = 0L,
+    val body: String = "",
+    val publishedAt: String = "",
+    val likeCount: Int = 0,
+    val likedByMe: Boolean = false,
+    val isMine: Boolean = false,
+    val post: MyActivityPostDto = MyActivityPostDto(),
+)
+
+/** `GET /posts/me/comments` 响应：`{"items":[...],"next":"..."}`。 */
+@Serializable
+data class MyCommentsListDto(
+    val items: List<MyCommentItemDto> = emptyList(),
+    val next: String? = null,
+)

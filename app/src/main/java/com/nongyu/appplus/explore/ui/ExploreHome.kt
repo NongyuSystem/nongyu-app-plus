@@ -181,6 +181,7 @@ fun ExploreHome(
     var showMeMessagesSheet by remember { mutableStateOf(false) }
     var meChatTarget by remember { mutableStateOf<ChatLaunchTarget?>(null) }
     var receivedStatsKind by remember { mutableStateOf<ReceivedStatsKind?>(null) }
+    var myActivityMode by remember { mutableStateOf<MyActivityMode?>(null) }
     /** 正在查看的帖子 id；null 表示未打开帖子详情。 */
     var postDetailId by remember { mutableStateOf<Long?>(null) }
 
@@ -195,6 +196,7 @@ fun ExploreHome(
         showMeMessagesSheet,
         meChatTarget,
         receivedStatsKind,
+        myActivityMode,
         postDetailId,
     ) {
         onSubpageChange(
@@ -220,6 +222,12 @@ fun ExploreHome(
                     com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_FAVORITES
                 showMeSheet && receivedStatsKind == ReceivedStatsKind.VIEWS ->
                     com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_VIEWS
+                showMeSheet && myActivityMode == MyActivityMode.MY_LIKES ->
+                    com.nongyu.appplus.shell.model.AppPageId.EXPLORE_MY_LIKES
+                showMeSheet && myActivityMode == MyActivityMode.MY_FAVORITES ->
+                    com.nongyu.appplus.shell.model.AppPageId.EXPLORE_MY_FAVORITES
+                showMeSheet && myActivityMode == MyActivityMode.MY_COMMENTS ->
+                    com.nongyu.appplus.shell.model.AppPageId.EXPLORE_MY_COMMENTS
                 showMeSheet -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME
                 else -> null
             },
@@ -229,6 +237,7 @@ fun ExploreHome(
     LaunchedEffect(pendingNavigation?.id) {
         val nav = pendingNavigation ?: return@LaunchedEffect
         receivedStatsKind = null
+        myActivityMode = null
         if (nav.targetPage != com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_CHAT &&
             !nav.targetPage.startsWith("${com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_CHAT}:")
         ) {
@@ -368,6 +377,23 @@ fun ExploreHome(
                     com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_LIKES -> ReceivedStatsKind.LIKES
                     com.nongyu.appplus.shell.model.AppPageId.EXPLORE_ME_FAVORITES -> ReceivedStatsKind.FAVORITES
                     else -> ReceivedStatsKind.VIEWS
+                }
+            }
+            com.nongyu.appplus.shell.model.AppPageId.EXPLORE_MY_LIKES,
+            com.nongyu.appplus.shell.model.AppPageId.EXPLORE_MY_FAVORITES,
+            com.nongyu.appplus.shell.model.AppPageId.EXPLORE_MY_COMMENTS -> {
+                showComposerSheet = false
+                showMeNewFriendsDialog = false
+                showMeQrDialog = false
+                showMeScanSheet = false
+                showMeCreateGroupDialog = false
+                showMeFriendsSheet = false
+                showMeMessagesSheet = false
+                showMeSheet = true
+                myActivityMode = when (nav.targetPage) {
+                    com.nongyu.appplus.shell.model.AppPageId.EXPLORE_MY_LIKES -> MyActivityMode.MY_LIKES
+                    com.nongyu.appplus.shell.model.AppPageId.EXPLORE_MY_FAVORITES -> MyActivityMode.MY_FAVORITES
+                    else -> MyActivityMode.MY_COMMENTS
                 }
             }
             com.nongyu.appplus.shell.model.AppPageId.EXPLORE_USER -> {
@@ -1331,6 +1357,36 @@ fun ExploreHome(
                     com.nongyu.appplus.shell.state.PageNavigator.navigateTo(target)
                 },
                 onCloseReceivedStats = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
+                onOpenMyActivity = { mode ->
+                    val target = when (mode) {
+                        MyActivityMode.MY_LIKES -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_MY_LIKES
+                        MyActivityMode.MY_FAVORITES -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_MY_FAVORITES
+                        MyActivityMode.MY_COMMENTS -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_MY_COMMENTS
+                    }
+                    com.nongyu.appplus.shell.state.PageNavigator.navigateTo(target)
+                },
+                onOpenPost = { postId ->
+                    com.nongyu.appplus.shell.state.PageNavigator.navigateTo(
+                        com.nongyu.appplus.shell.model.AppPageId.explorePostDetail(postId),
+                    )
+                },
+                onDismiss = { com.nongyu.appplus.shell.state.PageNavigator.goBack() },
+            )
+        }
+
+        myActivityMode?.let { mode ->
+            ExploreMeMyActivitySheet(
+                mode = mode,
+                uiScale = uiScale,
+                isNight = isNight,
+                onSelectMode = { next ->
+                    val target = when (next) {
+                        MyActivityMode.MY_LIKES -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_MY_LIKES
+                        MyActivityMode.MY_FAVORITES -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_MY_FAVORITES
+                        MyActivityMode.MY_COMMENTS -> com.nongyu.appplus.shell.model.AppPageId.EXPLORE_MY_COMMENTS
+                    }
+                    com.nongyu.appplus.shell.state.PageNavigator.navigateTo(target)
+                },
                 onOpenPost = { postId ->
                     com.nongyu.appplus.shell.state.PageNavigator.navigateTo(
                         com.nongyu.appplus.shell.model.AppPageId.explorePostDetail(postId),

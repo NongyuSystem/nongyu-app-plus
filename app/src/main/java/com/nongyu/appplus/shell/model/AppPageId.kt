@@ -63,6 +63,10 @@ object AppPageId {
     const val EXPLORE_ME_LIKES = "explore:me:likes"
     const val EXPLORE_ME_FAVORITES = "explore:me:favorites"
     const val EXPLORE_ME_VIEWS = "explore:me:views"
+    // 发起侧「我的互动」三个模式（与接收侧作品工作台 EXPLORE_ME_* 区分）
+    const val EXPLORE_MY_LIKES = "explore:my:likes"
+    const val EXPLORE_MY_FAVORITES = "explore:my:favorites"
+    const val EXPLORE_MY_COMMENTS = "explore:my:comments"
     const val EXPLORE_USER = "explore:user"
     const val EXPLORE_SETTINGS = "explore:settings"
 

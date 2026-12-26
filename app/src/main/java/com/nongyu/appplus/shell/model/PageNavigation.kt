@@ -73,7 +73,10 @@ object PageNavigationParser {
             trimmed == AppPageId.TIMETABLE_COLOR_SCHEME -> ParsedPageTarget.TimetableColorScheme
             trimmed == AppPageId.EXPLORE -> ParsedPageTarget.Tab(2)
             trimmed == AppPageId.EXPLORE_SETTINGS -> ParsedPageTarget.ExploreSettings
-            trimmed.startsWith("explore:") ->
+            trimmed == AppPageId.EXPLORE_MY_LIKES ||
+                trimmed == AppPageId.EXPLORE_MY_FAVORITES ||
+                trimmed == AppPageId.EXPLORE_MY_COMMENTS ||
+                trimmed.startsWith("explore:") ->
                 ParsedPageTarget.ExplorePage(trimmed)
             trimmed == AppPageId.PROFILE || trimmed.startsWith("profile:") ->
                 ParsedPageTarget.ProfilePage(trimmed)
