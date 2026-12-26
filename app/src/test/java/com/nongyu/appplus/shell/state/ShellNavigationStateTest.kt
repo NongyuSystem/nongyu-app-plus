@@ -96,4 +96,17 @@ class ShellNavigationStateTest {
         assertTrue(state.learningPlatformOpen)
         assertTrue(state.rootOverlayOpen)
     }
+
+    @Test
+    fun shouldHideBottomBar_hidesForExplorePostDetail() {
+        val state = ShellNavigationState()
+
+        assertFalse(state.shouldHideBottomBar(AppPageId.TAB_EXPLORE))
+
+        state.exploreSubpage = AppPageId.explorePostDetail(42L)
+        assertTrue(state.shouldHideBottomBar(AppPageId.TAB_EXPLORE))
+
+        state.exploreSubpage = AppPageId.EXPLORE_ME
+        assertFalse(state.shouldHideBottomBar(AppPageId.TAB_EXPLORE))
+    }
 }
