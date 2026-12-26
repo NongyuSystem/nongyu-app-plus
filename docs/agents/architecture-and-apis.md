@@ -82,5 +82,5 @@
 - JSON 序列化：`net/model/NetJson.kt`（`NetJson`）
 - 鉴权与会话：`net/auth/SessionStore.kt`（`SessionStore`）、`net/auth/AuthTokenProvider.kt`
 - 用户画像缓存：`net/profile/ProfileStore.kt`（`ProfileStore`）
-- 端到端 HTTP 工厂与环境配置：`net/api/http/OkHttpFactory.kt`、`net/NetConfig.kt`（debug=`http://127.0.0.1:3000/`，release=`http://103.236.88.53:57979/`）
+- 端到端 HTTP 工厂与环境配置：`net/api/http/OkHttpFactory.kt`、`net/NetConfig.kt`（debug/release 默认均为公网测试后端 `http://103.236.88.53:57979/`；本机联调可用 `-PdebugBaseUrl` 覆盖 debug）
 - 既有业务接口目录（`net/api/`）：`AboutApi`、`CacheApi`、`ClassroomApi`、`ConfigApi`、`FeedApi`、`IdentityApi`、`MessageApi`、`PostApi`、`PresenceApi`、`PublishApi`、`ReleaseApi`、`SchoolApi`、`SchoolSiteApi`、`SecondClassApi`、`SecondClassSessionApi`、`SocialApi`、`TasksApi`、`WeatherApi`、`WebVpnApi`

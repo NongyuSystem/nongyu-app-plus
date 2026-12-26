@@ -76,7 +76,7 @@ Windows 下用 `gradlew.bat`。详细版本约束与踩坑见 `README.md`（尤�
 - **发版前必做链路**：
   1. 递增 `app/build.gradle.kts` 的 `versionCode` 与 `versionName`。
   2. 本地跑通 `./gradlew :app:testUserDebugUnitTest :app:assembleUserRelease`。
-  3. 将 `app/build/outputs/apk/user/release/app-user-release.apk` 装机做**人工冒烟测试**（注意 release 连公网测试后端，与 debug 的本地后端 Redis 数据完全隔离）。
+  3. 将 `app/build/outputs/apk/user/release/app-user-release.apk` 装机做**人工冒烟测试**（注意 release 默认连公网测试后端 `http://103.236.88.53:57979/`；debug 默认同为该后端，本机联调时可用 `-PdebugBaseUrl` 覆盖回本地后端）。
   4. 人工确认无误后推送 `master` 并确认 `ci.yml` 全绿，再推送 `v<versionName>` 标签触发自动发版。
 
 

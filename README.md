@@ -62,15 +62,16 @@ Windows 下用 `gradlew.bat`。
 
 | 构建类型 | BASE_URL |
 | --- | --- |
-| debug | `http://127.0.0.1:3000/` |
+| debug | `http://103.236.88.53:57979/`（公网测试后端，真实网络连接）|
 | release | `http://103.236.88.53:57979/`（公网测试后端）|
 
-> ⚠️ debug 与 release 指向**不同后端，Redis 数据完全隔离**。
-> 用 release 包排查「课表为空 / 数据不对」时，先确认它连的是哪台服务，别拿本机调试数据去对。
+> debug 默认与 release 指向同一台公网测试后端（真实客户端联调）；本机联调时可用
+> `-PdebugBaseUrl=http://127.0.0.1:3000/`（配 `adb reverse tcp:3000 tcp:3000`）或
+> `-PdebugBaseUrl=http://10.0.2.2:3000/` 覆盖回本地后端。
 
 生产域名尚未落地。release 若留空串，`UrlBuilder.normalize` 会抛带明确文案的异常，不会静默变成坏 URL。
 
-调 debug 包时需把本机 3000 端口映射到设备：`adb reverse tcp:3000 tcp:3000`。
+覆盖回本机 3000 端口时需把本机端口映射到设备：`adb reverse tcp:3000 tcp:3000`。
 
 ## 包结构
 

@@ -54,7 +54,7 @@ git pull
    adb install -r app\build\outputs\apk\user\release\app-user-release.apk
    ```
    - 验证 R8 混淆、资源收缩后核心流程不崩溃。
-   - 注意：`release` 默认连接公网测试后端 `http://103.236.88.53:57979/`，与 `debug`（`127.0.0.1:3000`）Redis 数据完全隔离。
+   - 注意：`release` 默认连接公网测试后端 `http://103.236.88.53:57979/`；`debug` 默认也连该公网测试后端（真实网络连接），本机联调可用 `-PdebugBaseUrl=http://127.0.0.1:3000/` 覆盖回本地后端。
 4. **推送 `master` 并等待 CI 通过**：人工确认 Release 测试无误后，提交版本号改动并推送到 `master`，确认 GitHub Actions `CI`（`ci.yml`）全绿。
 5. **打 Tag 触发自动发版**：
    ```powershell
