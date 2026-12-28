@@ -152,7 +152,13 @@ class LearningPlatformRepository(
             if (result != null && result.added > 0) append("，新增 ${result.added} 个")
             if (result != null && result.updated > 0) append("，更新 ${result.updated} 个")
         }
-        return LearningPlatformLoad(board = newBoard, recipes = recipes, message = message)
+        // 本轮已经同步完：配方状态更新为「暂不需要同步」，否则界面会继续显示
+        // 同步前的「需要同步 · 从未同步过」，与刚刷新的同步水位自相矛盾。
+        return LearningPlatformLoad(
+            board = newBoard,
+            recipes = recipes.copy(needSync = false, reason = null),
+            message = message,
+        )
     }
 
     private fun List<com.nongyu.appplus.net.model.TaskCookieDto>.toPairs(): List<RecipeFetcher.CookiePair> =

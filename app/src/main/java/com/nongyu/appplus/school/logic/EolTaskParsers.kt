@@ -46,6 +46,12 @@ object EolCourseParser {
     private val classIdPattern = Regex("""(?i)classTasks\?classid=(\d+)""")
     private val courseIdPattern = Regex("""(?i)courseid=(\d+)""")
 
+    /**
+     * 真实课程行里同一个 classid 会出现两次链接：课程名链接（第 2 列）与「已完成 11 / 11」
+     * 这类进度链接（第 6 列）。后者不能当课程名，否则标题会变成进度文本。
+     */
+    private val progressText = Regex("""^(已完成|未完成|待完成|学习中)""")
+
     fun parse(html: String): List<EolCourse> {
         val rows = rowWithId.findAll(html).map { it.groupValues[1] }.toList()
             .ifEmpty { anyRow.findAll(html).map { it.groupValues[1] }.toList() }
@@ -55,20 +61,29 @@ object EolCourseParser {
     private fun parseRow(row: String): EolCourse? {
         var classId: String? = null
         var courseName = ""
+        var fallbackClassId: String? = null
+        var fallbackName = ""
         var courseId: String? = null
         anchor.findAll(row).forEach { match ->
             val href = match.groupValues[1]
             val text = cleanText(match.groupValues[2])
             val cid = classIdPattern.find(href)?.groupValues?.get(1)
             if (cid != null && text.isNotBlank()) {
-                classId = cid
-                courseName = text
+                if (fallbackClassId == null) {
+                    fallbackClassId = cid
+                    fallbackName = text
+                }
+                if (classId == null && !progressText.containsMatchIn(text)) {
+                    classId = cid
+                    courseName = text
+                }
             }
             if (courseId == null) {
                 courseId = courseIdPattern.find(href)?.groupValues?.get(1)
             }
         }
-        val cid = classId ?: return null
+        val cid = classId ?: fallbackClassId ?: return null
+        if (courseName.isBlank()) courseName = fallbackName
         if (courseName.isBlank()) return null
         return EolCourse(classId = cid, courseName = courseName, courseId = courseId)
     }

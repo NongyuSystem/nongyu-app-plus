@@ -52,6 +52,8 @@ class LearningPlatformRepositoryTest {
         assertEquals(2, api.boardCalls)
         assertEquals(2, result.board?.items?.size)
         assertTrue(result.message.orEmpty().contains("已同步 1 门课程 / 1 个任务"))
+        assertEquals(false, result.recipes?.needSync)
+        assertEquals(null, result.recipes?.reason)
     }
 
     @Test

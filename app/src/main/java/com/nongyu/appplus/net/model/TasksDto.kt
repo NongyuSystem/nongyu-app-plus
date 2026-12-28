@@ -103,7 +103,8 @@ data class TaskSyncResultDto(
     val added: Int = 0,
     val updated: Int = 0,
     val unchanged: Int = 0,
-    val newTaskKeys: List<String> = emptyList(),
+    // 后端在「没有新任务」时可能回 null（Go nil slice），这里允许为空并在消费处 orEmpty()。
+    val newTaskKeys: List<String>? = null,
     val shouldNotify: Boolean = false,
 )
 

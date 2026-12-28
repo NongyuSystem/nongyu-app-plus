@@ -41,6 +41,52 @@ class EolTaskParsersTest {
     }
 
     @Test
+    fun `课程行同时含课程名链接与进度链接时取课程名而不取已完成进度`() {
+        val html = """
+            <table id="mytable">
+              <tbody>
+                <tr id="row0">
+                  <td>1</td>
+                  <td>
+                    <a href="/Courses/Default?courseid=36657"><img src="/Images/info.gif"></a>
+                    <a href="/Students/ClassTasks?classid=300529243">算法分析与设计</a>
+                  </td>
+                  <td>信息工程学院</td>
+                  <td>6</td>
+                  <td><a href="/Students/CLassTasks?classid=300529243"><span>已完成 </span><span>6<span> /</span>6</span></a></td>
+                </tr>
+              </tbody>
+            </table>
+        """.trimIndent()
+
+        val courses = EolCourseParser.parse(html)
+
+        assertEquals(1, courses.size)
+        assertEquals("300529243", courses[0].classId)
+        assertEquals("算法分析与设计", courses[0].courseName)
+        assertEquals("36657", courses[0].courseId)
+    }
+
+    @Test
+    fun `课程行只有进度链接时仍回退取该文本`() {
+        val html = """
+            <table id="mytable">
+              <tbody>
+                <tr id="row0">
+                  <td>1</td>
+                  <td><a href="/Students/ClassTasks?classid=300529506">已完成 5 / 5</a></td>
+                </tr>
+              </tbody>
+            </table>
+        """.trimIndent()
+
+        val courses = EolCourseParser.parse(html)
+
+        assertEquals(1, courses.size)
+        assertEquals("已完成 5 / 5", courses[0].courseName)
+    }
+
+    @Test
     fun `未提交表按列名取任务名和截止时间`() {
         val html = """
             <table id="mytable1">
