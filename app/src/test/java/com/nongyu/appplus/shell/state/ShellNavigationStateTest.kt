@@ -98,12 +98,16 @@ class ShellNavigationStateTest {
     }
 
     @Test
-    fun shouldHideBottomBar_hidesForExplorePostDetail() {
+    fun shouldHideBottomBar_keepsBarForExplorePostDetail() {
         val state = ShellNavigationState()
 
         assertFalse(state.shouldHideBottomBar(AppPageId.TAB_EXPLORE))
 
+        // 帖子详情用上下文底栏「原地变形」承载底部互动栏，因此不能隐藏底栏
         state.exploreSubpage = AppPageId.explorePostDetail(42L)
+        assertFalse(state.shouldHideBottomBar(AppPageId.TAB_EXPLORE))
+
+        state.exploreSubpage = AppPageId.EXPLORE_ME_SCAN
         assertTrue(state.shouldHideBottomBar(AppPageId.TAB_EXPLORE))
 
         state.exploreSubpage = AppPageId.EXPLORE_ME

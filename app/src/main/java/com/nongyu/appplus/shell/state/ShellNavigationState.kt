@@ -52,13 +52,14 @@ class ShellNavigationState {
             allSearchOpen ||
             academicPage != null
 
-    /** 是否隐藏底部导航栏与星云球。 */
+    /**
+     * 是否隐藏底部导航栏与星云球。
+     *
+     * 帖子详情不隐藏底栏：它通过 [com.nongyu.appplus.shell.state.ProvideCustomBottomBar]
+     * 让底栏「原地变形」为底部互动栏（与二课详情、聊天输入栏同一套机制）。
+     */
     fun shouldHideBottomBar(selectedTab: Int): Boolean =
-        islandOpen ||
-            (selectedTab == AppPageId.TAB_EXPLORE &&
-                (exploreSubpage == AppPageId.EXPLORE_ME_SCAN ||
-                    exploreSubpage == AppPageId.EXPLORE_POST ||
-                    exploreSubpage?.startsWith("${AppPageId.EXPLORE_POST}:") == true))
+        islandOpen || (selectedTab == AppPageId.TAB_EXPLORE && exploreSubpage == AppPageId.EXPLORE_ME_SCAN)
 
     /** 统一清空所有独立根页面与待消费的页内导航请求。 */
     fun resetOverlays() {

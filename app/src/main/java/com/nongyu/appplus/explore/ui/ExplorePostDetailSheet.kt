@@ -66,10 +66,12 @@ import com.nongyu.appplus.design.NongyuTheme
 import com.nongyu.appplus.design.showTextToast
 import com.nongyu.appplus.explore.data.ExplorePostInteractionRepository
 import com.nongyu.appplus.net.NetHolder
+import com.nongyu.appplus.net.core.ApiCall
 import com.nongyu.appplus.net.model.NetJson
 import com.nongyu.appplus.net.model.PostDto
 import com.nongyu.appplus.net.model.PostReplyDto
 import com.nongyu.appplus.profile.data.AvatarImageLoader
+import com.nongyu.appplus.shell.state.ProvideCustomBottomBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -130,6 +132,8 @@ internal fun ExplorePostDetailSheet(
     var reportTarget by remember(postId) { mutableStateOf<ReportTarget?>(null) }
     var reportReason by remember(postId) { mutableStateOf<String?>(null) }
     var reportNote by remember(postId) { mutableStateOf("") }
+    /** 发帖人头像：只有「本人发布的非匿名帖」能拿到头像——见下方 [posterAvatar] 注释。 */
+    var posterAvatar by remember(postId) { mutableStateOf<ImageBitmap?>(null) }
 
     LaunchedEffect(postId, reloadKey) {
         isLoading = true
@@ -166,23 +170,44 @@ internal fun ExplorePostDetailSheet(
         }
     }
 
+    val minePoster = post?.isMine == true && post?.anonymous != true
+
+    // 发帖人头像：后端 `GET /posts/:id` 对读者匿名（响应不含 authorId），因此只有
+    // 「自己发布的非匿名帖」能确定作者就是当前用户：用 `GET /identity/me/nongyu`
+    // 拿头像地址（失败回落本地画像缓存），再经 AvatarImageLoader（自动带 NY1 签名
+    // 与 Bearer）加载。匿名帖 / 他人帖看不到作者身份，只显示「匿」/「农」字占位，
+    // 不伪造头像。
+    LaunchedEffect(postId, minePoster) {
+        if (minePoster && posterAvatar == null) {
+            posterAvatar = withContext(Dispatchers.IO) {
+                val avatarUrl = runCatching {
+                    val outcome = NetHolder.api(context).meNongyu()
+                    (outcome as? ApiCall.Outcome.Success)?.value?.avatarUrl?.trim().orEmpty()
+                }.getOrNull().orEmpty().ifBlank {
+                    NetHolder.profileStore(context).read()?.avatarUrl?.trim().orEmpty()
+                }
+                if (avatarUrl.isBlank()) {
+                    null
+                } else {
+                    AvatarImageLoader.load(context, avatarUrl)?.asImageBitmap()
+                }
+            }
+        }
+    }
+
     fun openReport(kind: String, id: Long, summary: String) {
         reportTarget = ReportTarget(kind, id, summary)
         reportReason = null
         reportNote = ""
     }
 
+    // 举报弹层走独立 Dialog 窗口，返回键由 Dialog 的 onDismissRequest 处理。
     BackHandler(enabled = reportTarget == null) {
         when {
             commentOpen -> commentOpen = false
             commentsPage -> { commentsPage = false; replyTarget = null }
             else -> onDismiss()
         }
-    }
-    BackHandler(enabled = reportTarget != null) {
-        reportTarget = null
-        reportReason = null
-        reportNote = ""
     }
 
     Box(
@@ -286,8 +311,11 @@ internal fun ExplorePostDetailSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
+                        .navigationBarsPadding()
                         .verticalScroll(if (commentsPage) rememberScrollState() else scrollState)
-                        .padding(start = 16.dp, end = 16.dp, top = 15.dp, bottom = 28.dp),
+                        // 底部给上下文底栏（高 50dp + 上下各 18dp 留白）让出空间，
+                        // 最后一张附件/最后一条评论能滚到栏上方不被盖住。
+                        .padding(start = 16.dp, end = 16.dp, top = 15.dp, bottom = (28f + 96f * uiScale).dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     if (commentsPage) {
@@ -373,9 +401,22 @@ internal fun ExplorePostDetailSheet(
                         )
 
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.size(26.dp).background(Color(0xFFE5F3EC), CircleShape), contentAlignment = Alignment.Center) {
-                                Text(if (current.anonymous) "匿" else "农", color = Color(0xFF1F7A54),
-                                    fontSize = (11f * uiScale).sp, fontWeight = FontWeight.Bold)
+                            val authorAvatar = posterAvatar
+                            if (minePoster && authorAvatar != null) {
+                                Image(
+                                    bitmap = authorAvatar,
+                                    contentDescription = "发帖人头像",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .border(1.dp, cardBorder, CircleShape),
+                                )
+                            } else {
+                                Box(Modifier.size(26.dp).background(Color(0xFFE5F3EC), CircleShape), contentAlignment = Alignment.Center) {
+                                    Text(if (current.anonymous) "匿" else "农", color = Color(0xFF1F7A54),
+                                        fontSize = (11f * uiScale).sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                             Text(
                                 text = buildString {
@@ -427,16 +468,32 @@ internal fun ExplorePostDetailSheet(
                         )
                     }
 
-                    current.attachmentUrls.orEmpty()
+                    // 附件地址：优先用后端详情下发的 `attachmentUrls`（鉴权流式代理相对路径）；
+                    // 若详情只给了对象 key（`attachments`，如 `posts/2026/12/xxx.png`），按后端
+                    // 同一路由 `GET /posts/attachments/<key>` 拼出地址，避免图片整段消失。
+                    val attachmentUrls = current.attachmentUrls.orEmpty()
                         .filter { it.isNotBlank() }
-                        .forEach { url ->
-                            PostAttachmentImage(
-                                url = url,
-                                isNight = isNight,
-                                cardBorder = cardBorder,
-                                uiScale = uiScale,
-                            )
+                        .ifEmpty {
+                            current.attachments.orEmpty().mapNotNull { rawKey ->
+                                val key = rawKey.trim()
+                                when {
+                                    key.isBlank() -> null
+                                    key.startsWith("http://") || key.startsWith("https://") ||
+                                        key.startsWith("/") -> key
+                                    else -> "/posts/attachments/$key"
+                                }
+                            }
                         }
+                    attachmentUrls.forEachIndexed { index, url ->
+                        PostAttachmentImage(
+                            url = url,
+                            index = index,
+                            total = attachmentUrls.size,
+                            isNight = isNight,
+                            cardBorder = cardBorder,
+                            uiScale = uiScale,
+                        )
+                    }
 
                     Box(
                         modifier = Modifier
@@ -501,6 +558,15 @@ internal fun ExplorePostDetailSheet(
             }
             }
             if (current != null) {
+                // 底部互动栏不画在页面里，而是用上下文底栏「原地替换」主导航栏
+                // （与二课活动详情 ProvideContextualBar、聊天输入栏 ProvideCustomBottomBar
+                // 同一套机制）：底栏容器/圆角/安全区/键盘顶起都交给外壳，页面只提供内容。
+                ProvideCustomBottomBar(
+                    id = "explore:post:$postId",
+                    imeAware = true,
+                    showOrb = false,
+                    heightDp = 50f,
+                ) {
                 ExplorePostDetailActionBar(
                     replyCount = replyCount,
                     likeCount = likeCount,
@@ -513,9 +579,7 @@ internal fun ExplorePostDetailSheet(
                     replyTargetFloor = replyTarget?.second,
                     busy = interactionBusy,
                     uiScale = uiScale,
-                    barBg = cardBg,
                     inputBg = if (isNight) cardSoftBg else Color(0xFFEEF3F0),
-                    barBorder = cardBorder,
                     titleColor = titleColor,
                     subColor = subColor,
                     accent = accent,
@@ -593,10 +657,20 @@ internal fun ExplorePostDetailSheet(
                         }
                     },
                 )
+                }
             }
         }
         val activeReport = reportTarget
         if (activeReport != null) {
+            // 举报弹层用独立 Dialog 窗口：底栏现在是外壳里的上下文底栏，窗口层级才会盖住它。
+            Dialog(
+                onDismissRequest = {
+                    reportTarget = null
+                    reportReason = null
+                    reportNote = ""
+                },
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
             ExploreReportSheet(
                 target = activeReport,
                 reason = reportReason,
@@ -622,6 +696,7 @@ internal fun ExplorePostDetailSheet(
                     showTextToast(context, "举报已提交，感谢反馈", uiScale)
                 },
             )
+            }
         }
     }
 }
@@ -817,9 +892,7 @@ private fun ExplorePostDetailActionBar(
     replyTargetFloor: Int?,
     busy: Boolean,
     uiScale: Float,
-    barBg: Color,
     inputBg: Color,
-    barBorder: Color,
     titleColor: Color,
     subColor: Color,
     accent: Color,
@@ -832,18 +905,13 @@ private fun ExplorePostDetailActionBar(
     onToggleLike: () -> Unit,
     onToggleFavorite: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(barBg)
-            .navigationBarsPadding(),
+    // 渲染在上下文底栏容器内（外壳已提供圆角容器底色、水平/垂直留白、导航栏安全区
+    // 与键盘顶起），这里只负责一行内容：输入胶囊 + 评论/收藏/点赞三个图标。
+    Row(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Spacer(Modifier.fillMaxWidth().height(1.dp).background(barBorder))
-        Row(
-            modifier = Modifier.fillMaxWidth().height(57.dp).padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -933,7 +1001,6 @@ private fun ExplorePostDetailActionBar(
                 onClick = onToggleLike,
             )
             }
-        }
     }
 }
 
@@ -1003,6 +1070,8 @@ private fun PostBody(body: String, ink: Color, muted: Color, accent: Color, soft
 @Composable
 private fun PostAttachmentImage(
     url: String,
+    index: Int,
+    total: Int,
     isNight: Boolean,
     cardBorder: Color,
     uiScale: Float,
@@ -1034,8 +1103,8 @@ private fun PostAttachmentImage(
             else Text(if (loading) "附件加载中…" else "加载失败，点击重试", color = muted, fontSize = (12f * uiScale).sp)
         }
         if (loaded != null) {
-            val name = android.net.Uri.parse(url).lastPathSegment.orEmpty().ifBlank { "图片附件" }
-            Text("$name · 点击可看大图", Modifier.padding(horizontal = 2.dp), color = muted,
+            val cap = if (total > 1) "图片 ${index + 1}/$total · 点击可看大图" else "点击可看大图"
+            Text(cap, Modifier.padding(horizontal = 2.dp), color = muted,
                 fontSize = (10f * uiScale).sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             if (fullscreen) {
                 Dialog(onDismissRequest = { fullscreen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {

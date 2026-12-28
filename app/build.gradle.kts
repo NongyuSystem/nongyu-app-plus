@@ -43,9 +43,12 @@ android {
         // v89 → v90：评教改为原生表单子页直连 POST pjsave.asp、支持深链、右上角一键评优与同步发课程评价贴。
         // v90 → v91：接入学工回校签到（周点名）、文件查询（PDF预览）、请假申请（日期时间选择器）与校外住宿（走读）。
         // v93 → v94：帖子详情页对齐最新 HTML 原型（真实照片、B 站式评论区、举报弹层、底部常驻互动栏）、
-        // 评论独立页与多级回复展开/收起，进入帖子详情时隐藏主底栏；探索页未改动。
-        versionCode = 102
-        versionName = "0.0.94test"
+        // 评论独立页与多级回复展开/收起；探索页未改动。
+        // v94 → v95：帖子详情改为上下文底栏（ProvideCustomBottomBar 原地变形为互动栏，不再隐藏底栏）；
+        // 帖子附件补齐 attachmentUrls 为空时按 attachments 拼地址；发帖人头像接入 /identity/me/nongyu
+        // （仅本人非匿名帖）。
+        versionCode = 103
+        versionName = "0.0.95test"
 
         // 调试期兜底 token（票 #43 Q5=A / 规格 §2.3）。
         // 默认空串：设了才有值，避免把真实 token 写进仓库。
