@@ -47,8 +47,10 @@ android {
         // v94 → v95：帖子详情改为上下文底栏（ProvideCustomBottomBar 原地变形为互动栏，不再隐藏底栏）；
         // 帖子附件补齐 attachmentUrls 为空时按 attachments 拼地址；发帖人头像接入 /identity/me/nongyu
         // （仅本人非匿名帖）。
-        versionCode = 103
-        versionName = "0.0.95test"
+        // v95 → v96：课程学习平台（EOL 任务板）客户端按配方抓取课程与任务、解析并回传同步，
+        // 支持标记已读/忽略、截止时间与同步时间本地格式化、WebVPN 未登录引导与学务「平台任务」待提交计数修正。
+        versionCode = 104
+        versionName = "0.0.96test"
 
         // 调试期兜底 token（票 #43 Q5=A / 规格 §2.3）。
         // 默认空串：设了才有值，避免把真实 token 写进仓库。

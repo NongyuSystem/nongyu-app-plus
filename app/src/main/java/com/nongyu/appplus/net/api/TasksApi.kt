@@ -3,6 +3,8 @@ package com.nongyu.appplus.net.api
 import com.nongyu.appplus.net.model.TaskAckRequest
 import com.nongyu.appplus.net.model.TaskBoardResponse
 import com.nongyu.appplus.net.model.TaskRecipesResponse
+import com.nongyu.appplus.net.model.TaskSyncRequest
+import com.nongyu.appplus.net.model.TaskSyncResultDto
 import kotlinx.serialization.json.JsonElement
 import retrofit2.Response
 import retrofit2.http.Body
@@ -29,4 +31,8 @@ interface TasksApi {
 
     @POST("school/tasks/sync")
     suspend fun ack(@Body body: TaskAckRequest): Response<JsonElement>
+
+    /** `op=sync`：回传 EOL 解析结果；响应字段与 ack 不同。 */
+    @POST("school/tasks/sync")
+    suspend fun sync(@Body body: TaskSyncRequest): Response<TaskSyncResultDto>
 }

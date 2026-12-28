@@ -41,6 +41,10 @@ import com.nongyu.appplus.net.model.TaskBoardItemDto
 import com.nongyu.appplus.net.model.TaskBoardResponse
 import com.nongyu.appplus.net.model.TaskRecipesResponse
 import com.nongyu.appplus.profile.ui.ProfileSubpageScaffold
+import com.nongyu.appplus.school.data.LearningPlatformRepository
+import com.nongyu.appplus.school.logic.TaskTimeFormat
+import com.nongyu.appplus.webvpn.data.WebVpnDialogScheduler
+import com.nongyu.appplus.webvpn.model.WebVpnTrigger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,7 +52,8 @@ import kotlinx.coroutines.withContext
 /**
  * 课程学习平台（EOL 任务板）根页面。
  *
- * SSOT 页面码：`learning_platform`（深链 `nongyu://page/learning_platform`），当前不接入可见 UI 入口。
+ * SSOT 页面码：`learning_platform`（深链 `nongyu://page/learning_platform`），
+ * 入口为学务工作台的「课程学习平台」卡片与「平台任务」指标卡。
  * 只使用后端 `internal/school/tasks/` 已提供的真实接口，不含任何 mock 数据。
  */
 @Composable
@@ -71,6 +76,7 @@ fun LearningPlatformScreen(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var board by remember { mutableStateOf<TaskBoardResponse?>(null) }
     var recipes by remember { mutableStateOf<TaskRecipesResponse?>(null) }
+    var syncMessage by remember { mutableStateOf<String?>(null) }
     var statusFilter by remember { mutableStateOf<String?>(null) }
     var includeDismissed by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableIntStateOf(0) }
@@ -79,23 +85,14 @@ fun LearningPlatformScreen(
         if (!visible) return@LaunchedEffect
         loading = true
         errorMsg = null
-        val api = NetHolder.tasks(context)
-        val boardRes = withContext(Dispatchers.IO) {
-            runCatching { api.board(includeDismissed = includeDismissed) }.getOrNull()
+        syncMessage = null
+        val snapshot = withContext(Dispatchers.IO) {
+            LearningPlatformRepository(NetHolder.tasks(context)).load(includeDismissed)
         }
-        val recipeRes = withContext(Dispatchers.IO) {
-            runCatching { api.recipes() }.getOrNull()
-        }
-        if (boardRes == null) {
-            errorMsg = "请求任务板失败（网络异常）"
-        } else if (!boardRes.isSuccessful) {
-            errorMsg = "任务板接口返回 HTTP ${boardRes.code()}"
-        } else {
-            board = boardRes.body()
-        }
-        if (recipeRes?.isSuccessful == true) {
-            recipes = recipeRes.body()
-        }
+        board = snapshot.board
+        recipes = snapshot.recipes
+        errorMsg = snapshot.error
+        syncMessage = snapshot.message
         loading = false
     }
 
@@ -104,7 +101,7 @@ fun LearningPlatformScreen(
             val api = NetHolder.tasks(context)
             val res = withContext(Dispatchers.IO) {
                 runCatching {
-                    api.ack(TaskAckRequest(action = action, taskKeys = listOf(taskKey)))
+                    api.ack(TaskAckRequest(op = "ack", action = action, taskKeys = listOf(taskKey)))
                 }.getOrNull()
             }
             if (res?.isSuccessful == true) {
@@ -169,21 +166,54 @@ fun LearningPlatformScreen(
                     )
                 }
                 val syncState = board?.syncState
+                val lastSyncText = TaskTimeFormat.format(syncState?.lastSyncAt).ifBlank { "尚未同步" }
                 Text(
-                    text = "上次同步：${syncState?.lastSyncAt?.ifBlank { "尚未同步" } ?: "尚未同步"}${if (syncState?.stale == true) "（数据可能过期）" else ""}",
+                    text = "上次同步：$lastSyncText${if (syncState?.stale == true) "（数据可能过期）" else ""}",
                     fontSize = 12.sp,
                     color = subColor,
                 )
                 recipes?.let { r ->
+                    val recipeText = buildString {
+                        append(if (r.needSync) "需要同步" else "暂不需要同步")
+                        when (r.session) {
+                            "ok" -> append(" · WebVPN 已连接")
+                            "unavailable" -> append(" · WebVPN 未登录")
+                        }
+                        if (!r.reason.isNullOrBlank()) append(" · ${r.reason}")
+                    }
                     Text(
-                        text = "抓取配方：needSync=${r.needSync} · session=${r.session.ifBlank { "unknown" }}${if (!r.reason.isNullOrBlank()) " · ${r.reason}" else ""}",
+                        text = recipeText,
                         fontSize = 11.sp,
                         color = subColor,
                     )
                 }
-                if (!summary?.nearestDeadline.isNullOrBlank()) {
+                if (!syncMessage.isNullOrBlank()) {
                     Text(
-                        text = "最近截止：${summary?.nearestDeadline}",
+                        text = syncMessage.orEmpty(),
+                        fontSize = 11.sp,
+                        color = accent,
+                    )
+                }
+                val webVpnNeeded = recipes?.let { it.needSync && it.session != "ok" } == true ||
+                    syncMessage?.contains("WebVPN") == true
+                if (webVpnNeeded) {
+                    Text(
+                        text = "去登录 WebVPN",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                WebVpnDialogScheduler.request(WebVpnTrigger.MANUAL)
+                            }
+                            .padding(vertical = 4.dp, horizontal = 6.dp),
+                    )
+                }
+                val nearestDeadline = TaskTimeFormat.format(summary?.nearestDeadline)
+                if (nearestDeadline.isNotBlank()) {
+                    Text(
+                        text = "最近截止：$nearestDeadline",
                         fontSize = 12.sp,
                         color = accent,
                     )
@@ -233,7 +263,7 @@ fun LearningPlatformScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = if (allItems.isEmpty()) "暂无任务板数据（当前后端尚无独立课程列表接口，需先完成 EOL 同步）" else "当前筛选下暂无任务",
+                        text = if (allItems.isEmpty()) "暂无任务，请刷新同步；若仍未出现，请检查 WebVPN 登录" else "当前筛选下暂无任务",
                         fontSize = 13.sp,
                         color = subColor,
                     )
@@ -364,7 +394,7 @@ private fun TaskBoardItemCard(
         Text(
             text = buildString {
                 if (!item.taskType.isNullOrBlank()) append("${item.taskType} · ")
-                append("截止：${item.deadline?.ifBlank { "无" } ?: "无"}")
+                append("截止：${TaskTimeFormat.format(item.deadline).ifBlank { "无" }}")
                 if (item.isNew) append(" · 新")
             },
             fontSize = 11.sp,

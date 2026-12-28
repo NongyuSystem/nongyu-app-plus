@@ -100,8 +100,8 @@ fun AcademicHomeScreen(
             runCatching {
                 val res = NetHolder.tasks(context).board(includeDismissed = false)
                 if (res.isSuccessful) {
-                    res.body()?.items?.count { it.status == "pending" || it.status == "open" }
-                        ?: res.body()?.items?.size
+                    // 「平台任务」指标展示待处理（未提交）数量；已提交/已锁定不计入。
+                    res.body()?.summary?.unsubmitted
                 } else {
                     null
                 }

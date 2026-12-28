@@ -57,11 +57,54 @@ data class TaskSyncStateDto(
     val stale: Boolean = false,
 )
 
+/**
+ * `POST /school/tasks/sync` 的 `op=ack` 载荷：标记已读 / 忽略任务。
+ *
+ * `op` 不能给默认值：`NetJson` 未开 `encodeDefaults`，带默认值的字段不会序列化，
+ * 缺了 `op` 后端会按 `op=sync` 处理（回 200 但什么都不改）。
+ */
 @Serializable
 data class TaskAckRequest(
-    val op: String = "ack",
+    val op: String,
     val action: String,
     val taskKeys: List<String>,
+)
+
+/** `POST /school/tasks/sync` 的 `op=sync` 载荷：客户端回传解析出的课程任务。 */
+@Serializable
+data class TaskSyncRequest(
+    val op: String,
+    val semester: String = "",
+    val fetchedAt: String = "",
+    val courses: List<TaskSyncCourse> = emptyList(),
+)
+
+@Serializable
+data class TaskSyncCourse(
+    val classId: String,
+    val courseName: String,
+    val tasks: List<TaskSyncTask> = emptyList(),
+)
+
+@Serializable
+data class TaskSyncTask(
+    val taskId: String,
+    val taskName: String,
+    val taskType: String = "",
+    val deadline: String = "",
+    val status: String,
+    val canSubmit: Boolean = false,
+    val canResubmit: Boolean = false,
+)
+
+/** `POST /school/tasks/sync` 在 `op=sync` 时的回执。 */
+@Serializable
+data class TaskSyncResultDto(
+    val added: Int = 0,
+    val updated: Int = 0,
+    val unchanged: Int = 0,
+    val newTaskKeys: List<String> = emptyList(),
+    val shouldNotify: Boolean = false,
 )
 
 @Serializable
