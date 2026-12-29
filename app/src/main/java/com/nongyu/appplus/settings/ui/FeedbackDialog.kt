@@ -60,7 +60,7 @@ import java.util.Date
 import java.util.Locale
 
 private const val MAX_SCREENSHOTS = 4
-private const val MAX_LOG_BYTES = 32 * 1024
+private const val MAX_LOG_BYTES = 64 * 1024
 
 internal fun resolveFeedbackCategoryKey(rawCategory: String): String = when (rawCategory.trim()) {
     "课程表", "timetable" -> "timetable"
@@ -575,7 +575,7 @@ private fun buildUriMultipart(
 }.getOrNull()
 
 private fun captureRecentLogcat(): String = runCatching {
-    val process = ProcessBuilder("logcat", "-d", "-t", "200")
+    val process = ProcessBuilder("logcat", "-d", "-t", "400")
         .redirectErrorStream(true)
         .start()
     val raw = process.inputStream.bufferedReader().use { it.readText() }
