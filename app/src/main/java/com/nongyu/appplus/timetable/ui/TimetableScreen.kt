@@ -204,10 +204,26 @@ fun TimetableScreen(
             (maxHeight - statusBarPadding).coerceAtLeast(0.dp)
         }
 
+        // 周次上限：随考试日程最大周次决定（无 >16 周日程时留一考周 = 17）。
+        // 放在 thisWeek 之前，让「今天属于第几周」与切周上限用同一个 maxWeek，
+        // 否则今天落在第 17 周仍被 weekOfTerm 默认上限 16 钳住，表头正推后高亮错日。
+        val hasPostTermSchedules = remember(schedules) {
+            schedules.any { entry -> entry.weeksList.any { it > TOTAL_WEEKS } }
+        }
+        val maxWeek = remember(schedules, hasPostTermSchedules) {
+            if (hasPostTermSchedules) {
+                maxOf(TOTAL_WEEKS, schedules.flatMap { it.weeksList }.maxOrNull() ?: TOTAL_WEEKS)
+            } else {
+                TOTAL_WEEKS + 1
+            }
+        }
+
         // ---- 切周 / 切天 状态（#18）----
         val today = remember { LocalDate.now() }
         val termStart by TermStartHolder.termStart
-        val thisWeek = remember(today, termStart) { weekOfTerm(today, termStart) }
+        val thisWeek = remember(today, termStart, maxWeek) {
+            weekOfTerm(today, termStart, maxWeek = maxWeek)
+        }
         var currentWeek by remember { mutableStateOf(thisWeek) }
         // 开学日期变化后，把当前显示周同步到新的"本周"（首次不触发，避免覆盖用户手动切周）
         var lastTermStart by remember { mutableStateOf(termStart) }
@@ -331,16 +347,6 @@ fun TimetableScreen(
             loaded = true
         }
 
-        val hasPostTermSchedules = remember(schedules) {
-            schedules.any { entry -> entry.weeksList.any { it > TOTAL_WEEKS } }
-        }
-        val maxWeek = remember(schedules, hasPostTermSchedules) {
-            if (hasPostTermSchedules) {
-                maxOf(TOTAL_WEEKS, schedules.flatMap { it.weeksList }.maxOrNull() ?: TOTAL_WEEKS)
-            } else {
-                TOTAL_WEEKS + 1
-            }
-        }
         val isExamSetupPromptWeek = currentWeek > TOTAL_WEEKS && !hasPostTermSchedules
         val weekCourses = remember(currentWeek, deletedIds, allCourses) {
             allCourses
@@ -492,7 +498,7 @@ fun TimetableScreen(
                 TimetableGrid(
                     uiScale = uiScale,
                     currentWeek = currentWeek,
-                    totalWeeks = if (hasPostTermSchedules) maxWeek else TOTAL_WEEKS,
+                    totalWeeks = maxWeek,
                     courses = weekCourses,
                     // 按天模式只渲染那一天；-1 表示按周
                     onlyDay = if (dayMode) currentDay else null,

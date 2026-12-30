@@ -51,8 +51,10 @@ android {
         // 支持标记已读/忽略、截止时间与同步时间本地格式化、WebVPN 未登录引导与学务「平台任务」待提交计数修正。
         // v96 → v97：修复课表表头第 1 周日期在 weekOfTerm 钳制后固定停在 9/14 的问题，
         // 表头改为从开学日期正推，改开学日期全链路生效。
-        versionCode = 105
-        versionName = "0.0.97test"
+        // v97 → v98：thisWeek / showingThisWeek / totalWeeks 与切周上限 maxWeek 对齐，
+        // 修复考试日程周次 >16 时「今天」高亮错日（12/30 显示 12/23）。
+        versionCode = 106
+        versionName = "0.0.98test"
 
         // 调试期兜底 token（票 #43 Q5=A / 规格 §2.3）。
         // 默认空串：设了才有值，避免把真实 token 写进仓库。

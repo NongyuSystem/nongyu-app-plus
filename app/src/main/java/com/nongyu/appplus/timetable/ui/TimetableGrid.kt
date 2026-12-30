@@ -314,7 +314,9 @@ fun TimetableGrid(
         mondayOfTermWeek(termStart, currentWeek)
     }
     // 只有「显示的这一周」就是本周时，才把今天高亮；切到别的周不高亮任何一天。
-    val showingThisWeek = currentWeek == weekOfTerm(LocalDate.now(), termStart)
+    // 用与切周上限一致的 totalWeeks，否则第 17 周及以后会被默认上限 16 钳住，
+    // 表头按开学日正推后把「今天」贴到错误日期（实测 12/30 显示成 12/23）。
+    val showingThisWeek = currentWeek == weekOfTerm(LocalDate.now(), termStart, maxWeek = totalWeeks)
 
     // 维护者第 6 条：
     // - 日期盒：淡淡的品牌绿；今天是更明显一点的淡绿（第 5 条「再淡一点」——比旧版整列铺底淡得多）。

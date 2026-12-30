@@ -88,4 +88,20 @@ class TermStartHolderTest {
             assertEquals("开学日 $start 的第 1 周应等于自身", start, mondayOfTermWeek(start, 1))
         }
     }
+
+    @Test
+    fun `thisWeek 与 showingThisWeek 用同一个 maxWeek 时高亮日期等于今天`() {
+        // 课表切周上限由考试日程最大周次决定（如 19 周），无考周日程时为 17。
+        // 若 thisWeek / showingThisWeek 仍用 weekOfTerm 默认 16，
+        // 今天 12/30 会被钳到第 16 周，高亮 12/23。
+        val termStart = LocalDate.of(2026, 9, 7)
+        val today = LocalDate.of(2026, 12, 30)
+        listOf(17, 19).forEach { maxWeek ->
+            val thisWeek = weekOfTerm(today, termStart, maxWeek = maxWeek)
+            assertEquals(17, thisWeek)
+            val highlighted = mondayOfTermWeek(termStart, thisWeek)
+                .plusDays(today.dayOfWeek.value - 1L)
+            assertEquals("maxWeek=$maxWeek 时高亮应为今天", today, highlighted)
+        }
+    }
 }
