@@ -1,26 +1,72 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/bg_widget_card"
-    android:orientation="vertical"
-    android:padding="10dp">
-
-    <TextView
-        android:id="@+id/tv_full_header"
+<LinearLayout
+        android:id="@+id/widget_root" xmlns:android="http://schemas.android.com/apk/res/android"
+        android:orientation="vertical"
+        android:padding="7dp"
+        android:background="@drawable/widget_glass"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="完整课表"
-        android:textColor="#0F7A4D"
-        android:textSize="14sp"
-        android:textStyle="bold" />
+        android:layout_height="match_parent">
 
-    <ImageView
+<LinearLayout
+        android:gravity="center_vertical"
+        android:layout_marginBottom="2dp"
+        android:layout_width="match_parent"
+        android:layout_height="26dp">
+<TextView
+        android:id="@+id/tv_full_header"
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:paddingStart="4dp"
+        android:textColor="#122E2C"
+        android:textStyle="bold"
+        android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="9sp"
+        android:autoSizeMaxTextSize="14sp"
+        android:autoSizeStepGranularity="1sp"
+        android:maxLines="1"/>
+<TextView
+        android:id="@+id/week_prev"
+        android:layout_marginStart="4dp"
+        android:layout_width="36dp"
+        android:layout_height="26dp"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:background="@drawable/widget_week_button"
+        android:textColor="#20765C"
+        android:textSize="20dp"
+        android:text="‹"
+        android:contentDescription="上一周"/>
+<TextView
+        android:id="@+id/week_home"
+        android:layout_marginStart="4dp"
+        android:layout_width="48dp"
+        android:layout_height="26dp"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:background="@drawable/widget_week_button"
+        android:textColor="#20765C"
+        android:textSize="12dp"
+        android:text="本周"
+        android:contentDescription="返回本周"/>
+<TextView
+        android:id="@+id/week_next"
+        android:layout_marginStart="4dp"
+        android:layout_width="36dp"
+        android:layout_height="26dp"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:background="@drawable/widget_week_button"
+        android:textColor="#20765C"
+        android:textSize="20dp"
+        android:text="›"
+        android:contentDescription="下一周"/>
+</LinearLayout>
+<ImageView
         android:id="@+id/full_grid"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:layout_marginTop="6dp"
-        android:scaleType="fitXY" />
+        android:scaleType="fitXY"
+        android:contentDescription="七天课程表"/>
 </LinearLayout>

@@ -19,39 +19,47 @@ internal object WeekWidgetGrid {
         days: Int,
         entries: List<CourseEntry>,
         config: TimetableColorConfig = CoursePalette.activeConfig,
+        monday: LocalDate = today.minusDays(today.dayOfWeek.value - 1L),
+        height: Int = 900,
     ): Bitmap {
         val slots = CoursePalette.assignHueSlots(entries.map { it.name })
-        val bitmap = Bitmap.createBitmap(800, 700, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(800, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-        val col = 748f / days
-        val row = 620f / PERIOD_COUNT
-        val monday = today.minusDays(today.dayOfWeek.value - 1L)
-        fun box(x: Float, y: Float, w: Float, h: Float, rgb: Int) {
-            paint.color = rgb or 0xff000000.toInt()
+        val gutter = 60f
+        val header = 68f
+        val col = (bitmap.width - gutter) / days
+        val row = (bitmap.height - header) / PERIOD_COUNT
+        val bounds = android.graphics.Rect()
+        fun box(x: Float, y: Float, w: Float, h: Float, rgb: Int, alpha: Int = 225) {
+            paint.color = (rgb and 0xffffff) or (alpha shl 24)
             canvas.drawRoundRect(RectF(x+3, y+3, x+w-3, y+h-3), 13f, 13f, paint)
         }
         fun label(text: String, x: Float, y: Float, size: Float, rgb: Int, bold: Boolean = false) {
             paint.textSize = size
             paint.isFakeBoldText = bold
             paint.color = rgb or 0xff000000.toInt()
-            canvas.drawText(text, x, y - (paint.ascent()+paint.descent())/2, paint)
+            paint.getTextBounds(text, 0, text.length, bounds)
+            canvas.drawText(text, x, y - bounds.exactCenterY(), paint)
         }
-        label("${today.monthValue}月", 25f, 37f, 21f, 0x456557)
+        box(0f, 0f, gutter, header, 0xDDEDE5)
+        label("${monday.monthValue}月", gutter / 2, header / 2, 19f, 0x365F50, true)
         for (p in 0 until PERIOD_COUNT) {
-            label((p+1).toString(), 25f, 80+row*(p+.5f), 22f, 0x597368)
+            val top = header + p * row
+            box(0f, top, gutter, row, 0xE7F0EB)
+            label((p + 1).toString(), gutter / 2, top + row / 2, 22f, 0x456557, true)
         }
         for (d in 0 until days) {
             val date = monday.plusDays(d.toLong())
-            val x = 52 + d*col
+            val x = gutter + d*col
             val center = x+col/2
             val active = today == date
             val ink = if (active) 0xFFFFFF else 0x3B584C
-            box(x, 0f, col, 78f, if (active) 0x27765A else 0xE7F0EB)
-            label(WEEKDAY_LABELS[d], center, 23f, 22f, ink)
-            label(date.dayOfMonth.toString(), center, 54f, 26f, ink, true)
+            box(x, 0f, col, header, if (active) 0x27765A else 0xE7F0EB)
+            label(WEEKDAY_LABELS[d], center, 20f, 20f, ink)
+            label(date.dayOfMonth.toString(), center, 47f, 24f, ink, true)
             for (p in 0 until PERIOD_COUNT step 2) {
-                box(x, 80+p*row, col, row*2, if (active) 0xEDF6F0 else 0xF4F6F5)
+                box(x, header + p*row, col, row*2, 0xFFFFFF, if (active) 82 else 52)
             }
             val pending = entries.filter { it.day == d }.sortedBy { it.startPeriod }
             var i = 0
@@ -63,39 +71,87 @@ internal object WeekWidgetGrid {
                     end = maxOf(end, pending[i++].endPeriod)
                     count++
                 }
-                val y = 80+(course.startPeriod-1)*row
+                val y = header + (course.startPeriod-1)*row
                 val h = (end-course.startPeriod+1)*row
                 val slot = slots[course.name] ?: CoursePalette.preferredSlot(course.name)
                 box(x, y, col, h, CoursePalette.backgroundArgb(slot, course.isSpanning, config).toInt())
                 val detail = if (count > 1) "共${count}门" else course.room
-                val showDetail = h >= row*2 && detail.isNotBlank()
-                val size = if (h < row*2) 21f else 24f
-                val width = col-14
+                val single = h < row * 2
+                val width = col - 14f
+                var size = if (single) 19f else if (row < 80) 21f else 23f
                 paint.textSize = size
                 paint.isFakeBoldText = true
-                val title = course.name.trim()
-                val cut = paint.breakText(title, true, width, null)
-                val split = cut in 1 until title.length && h >= row*2
-                val half = (title.length + 1) / 2
-                val at = if (half < cut && paint.measureText(title.substring(half)) <= width) half else cut
-                val lines = if (split) listOf(title.take(at), title.drop(at)) else listOf(title)
-                val mid = y+h/2
-                lines.forEachIndexed { index, line ->
+                val maxLines = if (single) 1 else if (h >= 150) 4 else if (h >= 115) 3 else 2
+                var title = wrap(paint, course.name, width, maxLines)
+                while (size > 16f && (title.lastOrNull()?.endsWith("…") == true ||
+                        title.size * (size + 3f) > h - 44f)) {
+                    size -= 1f
                     paint.textSize = size
-                    paint.isFakeBoldText = true
-                    val n = paint.breakText(line, true, width, null)
-                    val text = if (n == line.length) line else line.take((n-1).coerceAtLeast(0))+"…"
-                    label(text, center, mid+(index-(lines.size-1)/2f)*29-(if(showDetail) 15 else 0), size, CoursePalette.textArgb(slot).toInt(), true)
+                    title = wrap(paint, course.name, width, maxLines)
                 }
-                if (showDetail) {
-                    paint.textSize = 20f
-                    paint.isFakeBoldText = false
-                    val n = paint.breakText(detail, true, width, null)
-                    label(if (n == detail.length) detail else detail.take((n-1).coerceAtLeast(0))+"…",
-                        center, mid+lines.size*14f+4, 20f, CoursePalette.secondaryTextArgb(slot).toInt())
+                paint.isFakeBoldText = false
+                val titleHeight = title.size * (size + 3f)
+                val gap = if (detail.isBlank()) 0f else if (single) 3f else 10f
+                val available = h - titleHeight - gap - 10f
+                var roomSize = if (single) 14f else if (row < 80) 15f else 17f
+                var room: List<String>
+                do {
+                    paint.textSize = roomSize
+                    val limit = (available / (roomSize + 2f)).toInt().coerceIn(1, 3)
+                    room = wrap(paint, detail, width, limit)
+                    if (room.lastOrNull()?.endsWith("…") != true || roomSize <= 12f) break
+                    roomSize -= 1f
+                } while (true)
+                // 用实际字形高度把课名与教室作为一组居中。
+                val lines = title + room
+                val heights = lines.mapIndexed { index, line ->
+                    paint.isFakeBoldText = index < title.size
+                    paint.textSize = if (paint.isFakeBoldText) size else roomSize
+                    paint.getTextBounds(line, 0, line.length, bounds)
+                    bounds.height().toFloat()
+                }
+                val spacing = if (single) 2f else 5f
+                val total = heights.sum() + gap + spacing * ((title.size - 1).coerceAtLeast(0) +
+                    (room.size - 1).coerceAtLeast(0))
+                var top = y + (h - total) / 2
+                lines.forEachIndexed { index, line ->
+                    val heading = index < title.size
+                    if (index > 0) top += if (index == title.size) gap else spacing
+                    val color = if (heading) CoursePalette.textArgb(slot) else CoursePalette.secondaryTextArgb(slot)
+                    label(line, center, top + heights[index] / 2, if (heading) size else roomSize, color.toInt(), heading)
+                    top += heights[index]
                 }
             }
         }
         return bitmap
+    }
+
+    private fun wrap(paint: Paint, text: String, width: Float, limit: Int): List<String> {
+        val lines = mutableListOf<String>()
+        var rest = text.trim()
+        while (rest.isNotEmpty()) {
+            val cut = paint.breakText(rest, true, width, null)
+            if (cut == rest.length) {
+                lines.add(rest)
+                break
+            }
+            if (lines.size + 1 == limit || cut == 0) {
+                val n = paint.breakText(rest, true, width - paint.measureText("…"), null)
+                lines.add(rest.take(n) + "…")
+                break
+            }
+            // 不把末尾的教室编号拆到两行。
+            val prefix = rest.take(cut)
+            val boundary = prefix.trimEnd { it.isLetterOrDigit() && it.code < 128 }.length
+            val half = (rest.length + 1) / 2
+            val split = when {
+                boundary > 0 && rest[cut].code < 128 -> boundary
+                paint.isFakeBoldText && half < cut && paint.measureText(rest.drop(half)) <= width -> half
+                else -> cut
+            }
+            lines.add(rest.take(split).trimEnd())
+            rest = rest.drop(split).trimStart()
+        }
+        return lines
     }
 }

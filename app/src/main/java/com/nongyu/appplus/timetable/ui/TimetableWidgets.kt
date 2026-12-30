@@ -20,7 +20,8 @@ import android.net.Uri
 import android.os.Build
 import android.view.ViewTreeObserver
 import com.nongyu.appplus.shell.model.AppPageId
-import android.view.View
+import com.nongyu.appplus.timetable.data.mondayOfTermWeek
+import com.nongyu.appplus.timetable.model.TOTAL_WEEKS
 import android.widget.RemoteViews
 import com.nongyu.appplus.MainActivity
 import com.nongyu.appplus.R
@@ -130,6 +131,10 @@ object TimetableWidgetHost {
 }
 
 abstract class CourseWidgetProvider : AppWidgetProvider() {
+    override fun onAppWidgetOptionsChanged(
+        context: Context, manager: AppWidgetManager, id: Int, options: android.os.Bundle,
+    ) = onUpdate(context, manager, intArrayOf(id))
+
     final override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val pending = goAsync()
         val app = context.applicationContext
@@ -140,7 +145,7 @@ abstract class CourseWidgetProvider : AppWidgetProvider() {
                 val deleted = if (raw.isEmpty()) emptySet() else runBlocking {
                     CourseUserStore(app).deletedIds().first()
                 }
-                val courses = raw.filterNot { it.id in deleted }
+                val courses = if (cache.signedIn) raw.filterNot { it.id in deleted } else emptyList()
                 render(app, manager, ids, cache.signedIn, courses)
                 if (cache.signedIn && raw.isEmpty()) WidgetSyncJob.schedule(app)
             } finally {
@@ -162,123 +167,119 @@ abstract class CourseWidgetProvider : AppWidgetProvider() {
     }
 }
 
-class NextCourseWidgetProvider : CourseWidgetProvider() {
+abstract class CompactTimetableProvider : CourseWidgetProvider() {
     override fun render(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray,
-        signedIn: Boolean,
-        courses: List<CourseEntry>,
+        context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray,
+        signedIn: Boolean, courses: List<CourseEntry>,
     ) {
         val today = LocalDate.now()
-        val settings = SettingsStore(context).read()
-        val start = settings.termStartEpochDay
-        val week = weekOfTerm(today, if (start == 0L) DEFAULT_TERM_START else LocalDate.ofEpochDay(start))
-        val dayIndex = today.dayOfWeek.value - 1
-        val now = LocalTime.now()
-        val nowMinutes = now.hour * 60 + now.minute
-        val next = TimetableWidgetLogic.selectNextCourse(
-            courses = courses,
-            week = week,
-            dayIndex = dayIndex,
-            nowMinutes = nowMinutes,
-        )
-        val launchPi = TimetableWidgetHost.launchAppPendingIntent(context)
-        for (id in appWidgetIds) {
-            val views = RemoteViews(context.packageName, R.layout.widget_next_course)
-            views.setTextViewText(R.id.tv_badge, if (next.isToday) "下一节课" else "下节预告")
-            views.setTextViewText(R.id.tv_course_name, if (!signedIn) "请先登录" else if (courses.isEmpty()) "暂无课表" else next.title)
-            views.setTextViewText(R.id.tv_course_meta, if (!signedIn) "登录农屿后自动同步" else if (courses.isEmpty()) "点击查看课表" else next.subtitle)
-            views.setOnClickPendingIntent(R.id.widget_root, launchPi)
-            appWidgetManager.updateAppWidget(id, views)
+        val start = SettingsStore(context).read().termStartEpochDay
+        val term = if (start == 0L) DEFAULT_TERM_START else LocalDate.ofEpochDay(start)
+        val week = weekOfTerm(today, term)
+        val day = today.dayOfWeek.value - 1
+        val afterTerm = !today.isBefore(term.plusWeeks(TOTAL_WEEKS.toLong()))
+        val message = when {
+            !signedIn -> "请先登录农屿"
+            courses.isEmpty() -> "暂无课表，点击查看"
+            afterTerm -> "本学期已结束"
+            today < term -> "本学期尚未开始"
+            else -> null
         }
+        val small = this is NextCourseWidgetProvider
+        val views = RemoteViews(context.packageName,
+            if (small) R.layout.widget_next_course else R.layout.widget_today_timetable)
+        val cards = WidgetCards()
+        if (small) {
+            val next = TimetableWidgetLogic.selectNextCourse(
+                courses, week, day, LocalTime.now().toSecondOfDay() / 60,
+            )
+            views.setImageViewBitmap(R.id.widget_picture, cards.next(next, message))
+            views.setContentDescription(R.id.widget_picture, message ?: "${next.title} ${next.subtitle}")
+        } else {
+            val items = courses.coursesInWeek(week).filter { it.day == day }.mergeAdjacent()
+            views.setImageViewBitmap(R.id.widget_picture, cards.today(today, week, items, message))
+            views.setContentDescription(R.id.widget_picture, message ?: items.joinToString("，") {
+                "${it.name} ${TimetableWidgetLogic.periodTimeRange(it.startPeriod, it.endPeriod)} ${it.room} ${it.teacher}"
+            }.ifBlank { "今日无课" })
+        }
+        views.setOnClickPendingIntent(R.id.widget_root, TimetableWidgetHost.launchAppPendingIntent(context))
+        appWidgetManager.updateAppWidget(appWidgetIds, views)
     }
 }
 
-class TodayTimetableWidgetProvider : CourseWidgetProvider() {
-    override fun render(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray,
-        signedIn: Boolean,
-        courses: List<CourseEntry>,
-    ) {
-        val today = LocalDate.now()
-        val settings = SettingsStore(context).read()
-        val start = settings.termStartEpochDay
-        val week = weekOfTerm(today, if (start == 0L) DEFAULT_TERM_START else LocalDate.ofEpochDay(start))
-        val dayIndex = today.dayOfWeek.value - 1
-        val dayLabel = WEEKDAY_LABELS.getOrNull(dayIndex) ?: ""
-        val items = TimetableWidgetLogic.selectTodayCourses(courses, week, dayIndex)
-        val launchPi = TimetableWidgetHost.launchAppPendingIntent(context)
-        val lineIds = intArrayOf(
-            R.id.tv_today_line_1,
-            R.id.tv_today_line_2,
-            R.id.tv_today_line_3,
-            R.id.tv_today_line_4,
-        )
-
-        for (id in appWidgetIds) {
-            val views = RemoteViews(context.packageName, R.layout.widget_today_timetable)
-            views.setTextViewText(R.id.tv_today_header, "今日课表 · 第${week}周 $dayLabel")
-            if (items.isEmpty()) {
-                views.setTextViewText(lineIds[0], if (courses.isEmpty()) (if (signedIn) "暂无课表，点击查看" else "请先登录农屿") else "今日暂无排课，好好休息")
-                views.setViewVisibility(lineIds[0], View.VISIBLE)
-                for (i in 1 until lineIds.size) {
-                    views.setViewVisibility(lineIds[i], View.GONE)
-                }
-            } else {
-                for (i in lineIds.indices) {
-                    val item = items.getOrNull(i)
-                    if (item != null) {
-                        views.setTextViewText(
-                            lineIds[i],
-                            "${item.periodRange}  ${item.name} · ${item.room}",
-                        )
-                        views.setViewVisibility(lineIds[i], View.VISIBLE)
-                    } else {
-                        views.setViewVisibility(lineIds[i], View.GONE)
-                    }
-                }
-            }
-            views.setOnClickPendingIntent(R.id.widget_root, launchPi)
-            appWidgetManager.updateAppWidget(id, views)
-        }
-    }
-}
+class NextCourseWidgetProvider : CompactTimetableProvider()
+class TodayTimetableWidgetProvider : CompactTimetableProvider()
 
 class FullTimetableWidgetProvider : CourseWidgetProvider() {
+    private val actions = listOf("prev", "current", "next")
+    private fun prefs(context: Context) = context.getSharedPreferences("widget_weeks", Context.MODE_PRIVATE)
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val index = actions.indexOf(intent.action)
+        if (index < 0) return super.onReceive(context, intent)
+        val manager = AppWidgetManager.getInstance(context)
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)
+        if (manager.getAppWidgetInfo(id)?.provider != ComponentName(context, javaClass)) return
+        val target = intent.getIntExtra("week", 0).coerceIn(0, TimetableWidgetLogic.LAST_GRID_WEEK)
+        prefs(context).edit().putInt(id.toString(), target).apply()
+        onUpdate(context, manager, intArrayOf(id))
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        val edit = prefs(context).edit()
+        appWidgetIds.forEach { edit.remove(it.toString()) }
+        edit.apply()
+    }
+
     override fun render(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray,
-        signedIn: Boolean,
-        courses: List<CourseEntry>,
+        context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray,
+        signedIn: Boolean, courses: List<CourseEntry>,
     ) {
         val today = LocalDate.now()
         val settings = SettingsStore(context).read()
         val start = settings.termStartEpochDay
-        val week = weekOfTerm(today, if (start == 0L) DEFAULT_TERM_START else LocalDate.ofEpochDay(start))
-        val days = if (settings.showWeekends) 7 else 5
-        val entries = courses.coursesInWeek(week).mergeAdjacent()
+        val term = if (start == 0L) DEFAULT_TERM_START else LocalDate.ofEpochDay(start)
+        val current = weekOfTerm(today, term, maxWeek = TimetableWidgetLogic.LAST_GRID_WEEK)
         val config = TimetableColorConfig(
             preset = TimetableColorPreset.fromIndex(settings.cardColorPreset),
             customColorsArgb = settings.cardCustomColors,
         )
-        val visible = entries.filter { it.day in 0 until days }
-        val status = when {
-            !signedIn -> "请先登录农屿"
-            courses.isEmpty() -> "暂无课表"
-            visible.isEmpty() -> "暂无课程"
-            else -> "${visible.size}次课"
+        for (id in appWidgetIds) {
+            val week = prefs(context).getInt(id.toString(), 0).takeIf { it in 1..TimetableWidgetLogic.LAST_GRID_WEEK } ?: current
+            val entries = courses.coursesInWeek(week).mergeAdjacent()
+            val status = when {
+                !signedIn -> "请先登录农屿"
+                courses.isEmpty() -> "暂无课表"
+                entries.isEmpty() -> "暂无课程"
+                else -> "${entries.size}次课"
+            }
+            val views = RemoteViews(context.packageName, R.layout.widget_full_timetable)
+            views.setTextViewText(R.id.tv_full_header, "第${week}周  ·  $status")
+            val options = appWidgetManager.getAppWidgetOptions(id)
+            val landscape = context.resources.configuration.orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val width = options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+                else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) - 14
+            val height = options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+                else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) - 42
+            val pixels = if (width > 0 && height > 0) (800 * height / width).coerceIn(620, 1440) else 900
+            views.setImageViewBitmap(R.id.full_grid, WeekWidgetGrid.draw(
+                today, 7, entries, config, mondayOfTermWeek(term, week), pixels,
+            ))
+            views.setContentDescription(R.id.full_grid, entries.joinToString("，") {
+                "${WEEKDAY_LABELS[it.day]}第${it.startPeriod}至${it.endPeriod}节 ${it.name} ${it.room}"
+            }.ifBlank { status })
+            views.setOnClickPendingIntent(R.id.widget_root, TimetableWidgetHost.launchAppPendingIntent(context))
+            val targets = listOf(maxOf(1, week - 1), 0, minOf(TimetableWidgetLogic.LAST_GRID_WEEK, week + 1))
+            listOf(R.id.week_prev, R.id.week_home, R.id.week_next).forEachIndexed { i, button ->
+                val intent = Intent(context, javaClass).setAction(actions[i])
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                    .putExtra("week", targets[i])
+                views.setInt(button, "setTextColor", if (targets[i] == week) 0x66345147 else 0xff122e2c.toInt())
+                views.setOnClickPendingIntent(button, PendingIntent.getBroadcast(context, id, intent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            }
+            appWidgetManager.updateAppWidget(id, views)
         }
-        val views = RemoteViews(context.packageName, R.layout.widget_full_timetable)
-        views.setTextViewText(R.id.tv_full_header, "第${week}周  ·  $status")
-        views.setImageViewBitmap(R.id.full_grid, WeekWidgetGrid.draw(today, days, entries, config))
-        views.setContentDescription(R.id.full_grid, visible.joinToString("，") {
-            "${WEEKDAY_LABELS[it.day]}第${it.startPeriod}至${it.endPeriod}节 ${it.name} ${it.room}"
-        })
-        views.setOnClickPendingIntent(R.id.widget_root, TimetableWidgetHost.launchAppPendingIntent(context))
-        appWidgetManager.updateAppWidget(appWidgetIds, views)
     }
 }

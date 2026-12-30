@@ -87,4 +87,22 @@ class TimetableWidgetLogicTest {
         assertFalse(next.isToday)
         assertEquals("暂无待上课程", TimetableWidgetLogic.selectNextCourse(sampleCourses, 16, 6, 0).title)
     }
+    @Test
+    fun nextCardKeepsRoomTimeAndDayOffset() {
+        val next = TimetableWidgetLogic.selectNextCourse(sampleCourses, 5, 0, 23 * 60)
+        assertEquals(1, next.daysAhead)
+        assertEquals("4-B102", next.course?.room)
+        assertEquals(3, next.course?.startPeriod)
+        assertEquals(null, TimetableWidgetLogic.selectNextCourse(emptyList(), 5, 0, 0).course)
+    }
+
+    @Test
+    fun gridDoesNotRepeatLastTeachingWeekDuringExams() {
+        val start = java.time.LocalDate.of(2026, 9, 7)
+        val week = com.nongyu.appplus.timetable.data.weekOfTerm(
+            start.plusWeeks(16), start, TimetableWidgetLogic.LAST_GRID_WEEK,
+        )
+        assertEquals(17, week)
+        assertTrue(TimetableWidgetLogic.selectTodayCourses(sampleCourses, week, 0).isEmpty())
+    }
 }

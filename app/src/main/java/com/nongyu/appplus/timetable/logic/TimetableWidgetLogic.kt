@@ -9,6 +9,10 @@ import com.nongyu.appplus.timetable.model.coursesInWeek
  */
 object TimetableWidgetLogic {
 
+    // 与课表页一致，教学周结束后保留考试周，避免把上周课程当成本周。
+    const val LAST_GRID_WEEK = TOTAL_WEEKS + 1
+
+
     data class WidgetCourseItem(
         val name: String,
         val room: String,
@@ -22,6 +26,8 @@ object TimetableWidgetLogic {
         val title: String,
         val subtitle: String,
         val isToday: Boolean,
+        val course: WidgetCourseItem? = null,
+        val daysAhead: Int = 0,
     )
 
     fun periodTimeRange(startPeriod: Int, endPeriod: Int): String {
@@ -72,6 +78,7 @@ object TimetableWidgetLogic {
                 title = upcomingToday.name,
                 subtitle = "${upcomingToday.periodRange} · ${upcomingToday.timeRange} · ${upcomingToday.room}",
                 isToday = true,
+                course = upcomingToday,
             )
         }
         // 今日没有尚未开始的课，继续查找本学期后续日期（含隔周课）。
@@ -86,6 +93,8 @@ object TimetableWidgetLogic {
                     title = first.name,
                     subtitle = "第${nextWeek}周 $label ${first.timeRange} · ${first.room}",
                     isToday = false,
+                    course = first,
+                    daysAhead = offset,
                 )
             }
         }
