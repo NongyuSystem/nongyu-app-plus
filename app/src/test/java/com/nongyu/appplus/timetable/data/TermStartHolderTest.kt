@@ -54,4 +54,38 @@ class TermStartHolderTest {
         TermStartHolder.reset()
         assertEquals(DEFAULT_TERM_START, TermStartHolder.current)
     }
+
+    // ---------- 周次 → 表头日期：必须从 termStart 正推 ----------
+
+    @Test
+    fun `mondayOfTermWeek 按开学日正推，不受 weekOfTerm 钳制影响`() {
+        // 2026-12-30 距 2026-09-07 是真实第 17 周，被 weekOfTerm 钳到 16。
+        // 旧实现用「本周周一 + (currentWeek - clampedWeek)」反推，
+        // 导致开学日 9/7 与 9/14 的表头第 1 周都固定停在 9/14。
+        val today = LocalDate.of(2026, 12, 30)
+        assertEquals(16, weekOfTerm(today, LocalDate.of(2026, 9, 7)))
+        assertEquals(16, weekOfTerm(today, LocalDate.of(2026, 9, 14)))
+
+        assertEquals(LocalDate.of(2026, 9, 7), mondayOfTermWeek(LocalDate.of(2026, 9, 7), 1))
+        assertEquals(LocalDate.of(2026, 9, 14), mondayOfTermWeek(LocalDate.of(2026, 9, 14), 1))
+        assertEquals(LocalDate.of(2026, 9, 21), mondayOfTermWeek(LocalDate.of(2026, 9, 21), 1))
+        assertEquals(
+            LocalDate.of(2026, 9, 14),
+            mondayOfTermWeek(LocalDate.of(2026, 9, 7), 2),
+        )
+    }
+
+    @Test
+    fun `不同开学日的表头第 1 周一一对齐各自开学日`() {
+        val starts = listOf(
+            LocalDate.of(2026, 8, 31),
+            LocalDate.of(2026, 9, 7),
+            LocalDate.of(2026, 9, 14),
+            LocalDate.of(2026, 9, 21),
+            LocalDate.of(2026, 10, 5),
+        )
+        starts.forEach { start ->
+            assertEquals("开学日 $start 的第 1 周应等于自身", start, mondayOfTermWeek(start, 1))
+        }
+    }
 }

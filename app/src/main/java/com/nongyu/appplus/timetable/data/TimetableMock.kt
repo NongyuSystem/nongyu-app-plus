@@ -43,3 +43,19 @@ fun weekOfTerm(
  */
 fun mondayOfWeek(today: LocalDate): LocalDate =
     today.minusDays((today.dayOfWeek.value - DayOfWeek.MONDAY.value).toLong())
+
+/**
+ * 学期第 [week] 周的周一（1 起），**从 [termStart] 正推**。
+ *
+ * ## 为什么必须从 termStart 正推
+ * 不要从「本周周一」配合 `weekOfTerm(today, termStart)` 反推：
+ * `weekOfTerm` 会把超过 [TOTAL_WEEKS] 的周次钳到 16，
+ * 一旦今天落在第 17 周及以后，钳制就抹掉了 termStart 的信息，
+ * 反推结果会固定成某个与开学日期无关的日期（实测 2026-12-30 时
+ * 无论开学日设 9/7 还是 9/14，表头第 1 周都显示 9/14）。
+ *
+ * 正推公式与 JumpToDateDialog / classDaysOf / AttendanceStats 一致，
+ * 不受 `weekOfTerm` 钳制影响。
+ */
+fun mondayOfTermWeek(termStart: LocalDate, week: Int): LocalDate =
+    termStart.plusWeeks((week - 1).toLong())

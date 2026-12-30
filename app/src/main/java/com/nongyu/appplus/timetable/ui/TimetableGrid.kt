@@ -77,6 +77,7 @@ import com.nongyu.appplus.timetable.logic.weekLabelCn
 import com.nongyu.appplus.timetable.logic.totalWeeksLabelCn
 import com.nongyu.appplus.timetable.data.weekOfTerm
 import com.nongyu.appplus.timetable.data.mondayOfWeek
+import com.nongyu.appplus.timetable.data.mondayOfTermWeek
 import com.nongyu.appplus.timetable.data.TermStartHolder
 import com.nongyu.appplus.timetable.logic.RowGapKind
 import com.nongyu.appplus.timetable.model.CourseEntry
@@ -304,17 +305,16 @@ fun TimetableGrid(
         val today = LocalDate.now()
         ChronoUnit.DAYS.between(today.with(DayOfWeek.MONDAY), today).toInt().takeIf { it in 0..6 } ?: -1
     }
-    // 本学期「本周」的周一（用于判断当前显示的是不是本周）。
-    val thisWeekMonday = remember { LocalDate.now().with(DayOfWeek.MONDAY) }
-    // 显示这一周的周一：跟着 currentWeek 走，日期才会随切周变化。
-    // 之前写死 LocalDate.now()，导致切到别的周时表头日期不变、
-    // 而且「今天」在别的周也照样高亮（维护者实测反馈）。
+    // 显示这一周的周一：**从 termStart 正推**（见 mondayOfTermWeek 的说明）。
+    // 之前用「本周周一 + (currentWeek - weekOfTerm(now, termStart))」反推，
+    // 当今天超过 TOTAL_WEEKS 被钳制时，termStart 信息丢失，
+    // 导致改开学日期后第 1 周表头固定停在 9/14（维护者实测反馈）。
     val termStart by TermStartHolder.termStart
     val mondayOfWeek = remember(currentWeek, termStart) {
-        thisWeekMonday.plusWeeks((currentWeek - weekOfTerm(LocalDate.now(), termStart)).toLong())
+        mondayOfTermWeek(termStart, currentWeek)
     }
     // 只有「显示的这一周」就是本周时，才把今天高亮；切到别的周不高亮任何一天。
-    val showingThisWeek = currentWeek == weekOfTerm(LocalDate.now())
+    val showingThisWeek = currentWeek == weekOfTerm(LocalDate.now(), termStart)
 
     // 维护者第 6 条：
     // - 日期盒：淡淡的品牌绿；今天是更明显一点的淡绿（第 5 条「再淡一点」——比旧版整列铺底淡得多）。
