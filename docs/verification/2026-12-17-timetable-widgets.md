@@ -52,3 +52,11 @@ Android 36 模拟器覆盖安装、冷启动、三个 Provider 注册及未登�
 - 基于 9cdc7f6e，桌面七天课表增加第 17 周，避免考试周重复显示第 16 周课程。只读课程缓存，不接入考试安排。
 - 本机用外部 Gradle 初始化脚本复用本机 Maven 缓存，Google Services 缺失按警告处理。首次离线解析 Compose Mapping 和 Lint 失败，补齐本地仓库后重新执行 :app:lintVitalAnalyzeUserRelease :app:testUserDebugUnitTest :app:assembleUserDebug :app:assembleUserRelease 成功。全量测试 1450 项通过，无跳过。
 - 模拟器覆盖安装 107 版 Debug 和本地 Release，签名校验通过，课表深链启动正常。周组件可切到第 16 周并返回第 17 周。Release 使用本地调试签名，切换后提示登录，未核验登录后同步、推送通知、物理设备和正式签名包。
+
+## 0.0.100test（108）桌面选择器课表预览
+
+- 复现与目标：1257e79f 的三种课表只提供 initialLayout。Android 36 模拟器的系统选择器中，三者都只显示农屿图标。
+- 实现：在原有三个 widget_*_info.xml 同时声明 previewImage 和 previewLayout，后者由单个 ImageView 等比适配相同的 PNG。示意图使用虚构课程，参照 WidgetCards 和 WeekWidgetGrid 的排版，统一薄荷绿背景、小芽和课程色板。未修改已添加组件的数据、尺寸、点击行为及同步逻辑。
+- 构建和测试：使用本地 Gradle 初始化脚本加载本机依赖缓存、将缺少 Google Services 配置处理为警告。执行 gradlew.bat --offline --max-workers=2 -I D:/Android/release99-mirror.gradle :app:testUserDebugUnitTest --rerun :app:assembleUserDebug :app:assembleUserRelease 成功。1450 项通过，0 失败，SchoolRealBackendTest 因本地 3000 端口未运行对应服务跳过 1 项。新增 WidgetPickerPreviewTest 检查三种预览引用、图片解码和重复图片。
+- 模拟器：两种 APK 均通过 apksigner verify 并在 Android 36 覆盖安装。长按桌面空白处进入 Widgets，展开农屿，确认下一节课、今日课表、完整课表均有对应示例。aapt2 复核压缩后的 Release 中三组 previewImage、previewLayout 和布局 src 引用一致。
+- 未验证：本地 Release 使用本机调试签名。用户截图所用的厂商桌面、物理设备和其他系统版本尚未实测。

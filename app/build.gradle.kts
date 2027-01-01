@@ -53,8 +53,8 @@ android {
         // 表头改为从开学日期正推，改开学日期全链路生效。
         // v97 → v98：thisWeek / showingThisWeek / totalWeeks 与切周上限 maxWeek 对齐，
         // 修复考试日程周次 >16 时「今天」高亮错日（12/30 显示 12/23）。
-        versionCode = 107
-        versionName = "0.0.99test"
+        versionCode = 108
+        versionName = "0.0.100test"
 
         // 调试期兜底 token（票 #43 Q5=A / 规格 §2.3）。
         // 默认空串：设了才有值，避免把真实 token 写进仓库。
