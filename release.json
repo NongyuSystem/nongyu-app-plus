@@ -1,0 +1,10 @@
+{
+  "applicationId": "com.nongyu.appplus",
+  "versionCode": 108,
+  "versionName": "0.0.100test",
+  "minSdk": 26,
+  "minSupportedVersionCode": 0,
+  "changelog": "hotfix(widget): 修复桌面选择器中三种课表只显示应用图标的问题",
+  "sha256": "c030ccee84a0dd7788fa177ee80c48c526d7b5a2417b09a8ba9f2ebcfb9a0153",
+  "size": 31400936
+}
